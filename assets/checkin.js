@@ -265,7 +265,7 @@ const Checkin = (() => {
     }
     showWindow(`<p class="text-2xl font-bold text-emerald-800">Thanks!</p>
       <div data-later class="opacity-0 transition-opacity duration-500">
-        ${rated >= NOTE_AFTER ? `<div data-your-days class="mt-3 rounded-xl bg-stone-50 p-3 text-sm">${yourDaysHtml(true)}</div>` : ""}
+        ${rated >= NOTE_AFTER ? `<div data-your-days class="mt-3 rounded-xl bg-stone-50 p-3 text-sm">${historyIn() ? yourDaysHtml(true) : LOOKING_BACK}</div>` : ""}
         <p class="mt-4 text-base font-semibold">Would you like to share your experience from any other day?</p>
         <div class="mt-3 grid grid-cols-2 gap-2">${btn('data-go="pick"', "Yes", true)}${btn('data-go="close"', "No")}</div>
       </div>`);
@@ -313,21 +313,26 @@ const Checkin = (() => {
   const ratedDays = () => Object.values(ls.get(K.answers, {})).filter((a) => /^[1-5]$/.test(a.answer));
 
   // The note uses every day the vendor has rated, so it opens the calendar and weather of each month those days
-  // fall in. Months already open come from memory; the others load once.
+  // fall in. Months already open come from memory; the others load once, and a month that failed to load is tried
+  // again next time.
+  const ratedMonths = () => [...new Set(ratedDays().map((a) => a.date.slice(0, 7)))];
+  const historyIn = () => ratedMonths().every((month) => (cache.get(month) || {}).ok);
   async function loadHistory() {
-    const months = [...new Set(ratedDays().map((a) => a.date.slice(0, 7)))];
-    await Promise.allSettled(months.map(async (month) => {
+    await Promise.allSettled(ratedMonths().map(async (month) => {
+      if (cache.has(month) && !cache.get(month).ok) cache.delete(month);
       const [y, m] = month.split("-").map(Number);
       await loadMonth(y, m - 1);
       if (typeof Weather !== "undefined") { await Weather.load(); await Weather.ensureMonth(month); }
     }));
   }
-  // Fill in the note in the open window once the older months are in (after 4 seconds at most, then again
-  // if anything arrives later).
+  const LOOKING_BACK = `<p class="text-stone-500">Looking back over your days…</p>`;
+  // Fill in the note once every rated day's month is in. Until then the window says it's looking back: worked out
+  // from only the months already open (often just this one), the note used to swing from one view to the next
+  // (fixed 2026-11-28). After 20 seconds it shows what it has, and says how many days that covers.
   async function refreshNote(short) {
     const render = () => { const el = box().querySelector("[data-your-days]"); if (el && !box().classList.contains("hidden")) el.innerHTML = yourDaysHtml(short); };
     const done = loadHistory();
-    await Promise.race([done, new Promise((r) => setTimeout(r, 4000))]);
+    await Promise.race([done, new Promise((r) => setTimeout(r, 20000))]);
     render();
     done.then(render);
   }
@@ -349,7 +354,7 @@ const Checkin = (() => {
     }
     const w = weatherFor(key);
     const rain = w && w.kind !== "typical" ? (w.kind === "observed" ? (w.rain ?? 0) >= 0.05 : (w.marketRainChance ?? w.rainChance ?? 0) >= 60) : null;
-    return { mv, top, cats, rain };
+    return { mv, top, cats, rain, loaded: !!(res && res.ok) };
   }
 
   function yourDaysHtml(short) {
@@ -410,11 +415,16 @@ const Checkin = (() => {
     }
     upcoming.sort((a, b) => b.score - a.score || b.total - a.total);
     const list = upcoming.slice(0, short ? 3 : 5).sort((a, b) => a.key.localeCompare(b.key));
+    // What the note is based on: every rated day, unless some months couldn't load just now
+    const counted = facts.filter((f) => f.loaded).length, since = rated.map((a) => a.date).sort()[0];
+    const basis = counted === rated.length
+      ? `Based on all ${rated.length} days you've rated since ${fmtLong(since)}.`
+      : `Based on ${counted} of the ${rated.length} days you've rated; the others couldn't load just now and will count next time.`;
     return `<p class="font-semibold">Your days (${rated.length} rated)</p>
       <ul class="mt-1 list-disc pl-5 space-y-1">${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>
       ${list.length ? `<p class="mt-2 font-semibold">Upcoming days that look like your best ones:</p>
         <ul class="mt-1 list-disc pl-5 space-y-0.5">${list.map((u) => `<li>${escapeHtml(fmtLong(u.key))}${u.market ? ` (~${formatAttendance(u.total)} market visitors${u.top ? `, ${escapeHtml(u.top)}` : ""})` : u.top ? ` (${escapeHtml(u.top)})` : ""}</li>`).join("")}</ul>` : ""}
-      <p class="mt-2 text-xs text-stone-500">Worked out on this phone from your own answers; nothing here is sent anywhere.</p>`;
+      <p class="mt-2 text-xs text-stone-500">${escapeHtml(basis)} Worked out on this phone from your own answers; nothing here is sent anywhere.</p>`;
   }
 
   // In a day's details (any day from the calendar's first month through today): report that day, or change the
@@ -433,7 +443,7 @@ const Checkin = (() => {
 
   function showYourDays() {
     const enough = ratedDays().length >= NOTE_AFTER;
-    showWindow(`<h2 class="text-lg font-bold pr-10">Your days</h2><div class="mt-2 text-sm" data-your-days>${enough ? `<p class="text-stone-500">Looking back over your days…</p>` : yourDaysHtml(false)}</div>`);
+    showWindow(`<h2 class="text-lg font-bold pr-10">Your days</h2><div class="mt-2 text-sm" data-your-days>${enough ? LOOKING_BACK : yourDaysHtml(false)}</div>`);
     if (enough) refreshNote(false);
   }
   function updateYourDaysLink() {
