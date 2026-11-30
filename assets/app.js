@@ -8,7 +8,7 @@ const today = new Date();
 // The ‹ and › beside the month's name, and swipes on the calendar, step one month at a time: back to the calendar's
 // first month (the oldest events-YYYY-MM.json) and forward to next month, or to the month after it once its file is
 // up (the last-Monday update publishes it a few days early). Vendors can report any day from FIRST_MONTH on (checkin.js).
-const FIRST_MONTH = "2026-08";
+const FIRST_MONTH = "2026-09"; // August 2026 was removed (Adam, 2026-11-30): its calendar counted event attendance, not market visitors
 const minOffset = () => { const [y, m] = FIRST_MONTH.split("-").map(Number); return Math.min(0, (y - today.getFullYear()) * 12 + (m - 1 - today.getMonth())); };
 // market: true when the loaded month has estimated market visitors (the newer view).
 // pick: { from, to } while a vendor is choosing a day to rate (check-in), else null.
