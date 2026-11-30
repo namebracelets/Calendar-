@@ -1,7 +1,7 @@
 /**
  * @OnlyCurrentDoc
  *
- * French Market calendar: recovery codes and vendors' sales details.
+ * French Market calendar: recovery codes, vendors' sales details, and Ask AI.
  *
  * Lives inside the Google Sheet "French Market vendor check-ins (Responses)" (Extensions → Apps Script),
  * deployed as a web app: Deploy → New deployment → Web app, Execute as: Me, Who has access: Anyone.
@@ -13,6 +13,7 @@
  *   "Details" – each vendor's sales details (busy and slow bands, the week compared with Saturday, who
  *               buys), one row each time they save, so the latest row is current and earlier rows show
  *               what applied to earlier answers.
+ *   "Questions" – Ask AI: each question, its answer, the model, the tokens it used, and whether it was answered.
  * It reads "Form Responses 1" to bring a vendor's answers back when they enter their code on a new phone.
  *
  * Requests ({"action": ...}):
@@ -20,13 +21,33 @@
  *   claim   {code, vendorId}    → {ok} or {ok:false, taken:true}
  *   restore {code}              → {ok, found, vendorId, answers, details}
  *   details {vendorId, details} → {ok}
+ *   ask     {vendorId, question, context} → {ok, day, answer}, or {ok:false, limit:true, question, answer} (already
+ *           asked today), {ok:false, busy:true} (the day's total is used up), {ok:false, off:true} (no API key yet)
  *   ping                        → {ok}
+ *
+ * Ask AI (Adam, 2026-11-30): one question per vendor per day (Central time), answered by Claude through Anthropic's
+ * API with Adam's key. Script properties (Project Settings → Script properties):
+ *   ANTHROPIC_API_KEY  the key from the Claude Console (required; never put it in the calendar's own files)
+ *   ASK_MODEL          optional; claude-haiku-5-5 unless set (claude-sonnet-5-5 gives fuller answers, at about 20× the cost)
+ *   ASK_DAILY_CAP      optional; all vendors' questions per day together, 100 unless set
+ *   ANTHROPIC_WORKSPACE_ID  only if the Console says the key needs one
+ * A failed answer (the service busy, the credit used up) isn't counted, so the vendor can try again.
+ * After adding the key, run checkAskSetup once from the editor (it asks Google's permission to reach the API).
  */
 const RESPONSES = 'Form Responses 1';
 const CODES = 'Codes';
 const DETAILS = 'Details';
 const SALT = 'french-market-calendar';
 const MAX_MISSES = 60; // wrong codes allowed within ten minutes, from everyone together, before restores pause
+const QUESTIONS = 'Questions';
+const ASK = {
+  model: 'claude-haiku-5-5',
+  dailyCap: 100,
+  apiVersion: '2026-10-21',
+  briefingUrl: 'https://namebracelets.github.io/Calendar-/ask/briefing.md', // what Claude is told about the app and market
+  maxQuestion: 300, // characters
+  maxContext: 12000, // characters of the vendor's calendar sent with the question (about 3,000 tokens)
+};
 
 function doPost(e) {
   let p = {};
@@ -43,6 +64,10 @@ function reply_(obj) {
 }
 
 function route_(p) {
+  // Ask AI waits on Claude for a few seconds, so it takes the lock only briefly, and codes aren't held up meanwhile
+  if (String(p.action || '') === 'ask') {
+    try { return ask_(p); } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
+  }
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
@@ -169,4 +194,131 @@ function detailsFor_(vid) {
     try { return JSON.parse(rows[i][2]); } catch (err) { return null; }
   }
   return null;
+}
+
+// ---------------------------------------------------------------- Ask AI
+
+function prop_(name, fallback) {
+  const v = PropertiesService.getScriptProperties().getProperty(name);
+  return v == null || v === '' ? fallback : v;
+}
+
+function today_() { return Utilities.formatDate(new Date(), 'America/Chicago', 'yyyy-MM-dd'); }
+
+// Text a vendor or Claude wrote, kept as text: a leading = + - @ would otherwise make the Sheet read it as a formula
+function cellText_(s) { s = String(s == null ? '' : s); return /^[=+\-@']/.test(s) ? "'" + s : s; }
+
+function questionsTab_() {
+  return tab_(QUESTIONS, ['Asked', 'Vendor ID', 'Day', 'Question', 'Answer', 'Model', 'Input tokens', 'Output tokens', 'Status']);
+}
+
+// The last n questions (enough to hold all of today's), oldest first
+function recentQuestions_(sh, n) {
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  const count = Math.min(n, last - 1), start = last - count + 1;
+  return sh.getRange(start, 1, count, 9).getValues().map(function (r, i) {
+    return { row: start + i, at: r[0], vendorId: String(r[1]), day: dateText_(r[2]), question: String(r[3]), answer: String(r[4]), status: String(r[8]) };
+  });
+}
+
+function ask_(p) {
+  const key = prop_('ANTHROPIC_API_KEY', '');
+  if (!key) return { ok: false, off: true };
+  const vid = String(p.vendorId || '');
+  if (!/^[\w-]{6,80}$/.test(vid)) return { ok: false, error: 'vendor' };
+  const q = String(p.question || '').replace(/\s+/g, ' ').trim();
+  if (q.length < 3) return { ok: false, error: 'short' };
+  if (q.length > ASK.maxQuestion) return { ok: false, error: 'long' };
+  const context = String(p.context || '').slice(0, ASK.maxContext);
+  const day = today_();
+  const cap = Math.max(1, Number(prop_('ASK_DAILY_CAP', ASK.dailyCap)) || ASK.dailyCap);
+  const sh = questionsTab_();
+  // One question per vendor per day, and the day's total: checked, then the question is held while Claude answers.
+  // A question still "pending" after two minutes failed somewhere along the way and doesn't count.
+  let row;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const now = Date.now();
+    const live = recentQuestions_(sh, cap + 200).filter(function (r) {
+      return r.day === day && (r.status === 'answered' || (r.status === 'pending' && now - new Date(r.at).getTime() < 120000));
+    });
+    const mine = live.filter(function (r) { return r.vendorId === vid; });
+    if (mine.length) {
+      const done = mine.filter(function (r) { return r.status === 'answered'; })[0];
+      return { ok: false, limit: true, day: day, question: done ? done.question : '', answer: done ? done.answer : '' };
+    }
+    if (live.length >= cap) return { ok: false, busy: true };
+    sh.appendRow([new Date(), vid, "'" + day, cellText_(q), '', '', '', '', 'pending']);
+    row = sh.getLastRow();
+  } finally {
+    lock.releaseLock();
+  }
+  const model = prop_('ASK_MODEL', ASK.model);
+  let r;
+  try { r = callClaude_(key, model, briefing_(), userText_(q, context)); }
+  catch (err) { r = { error: 'fetch: ' + String((err && err.message) || err) }; }
+  if (!r.text) {
+    sh.getRange(row, 6, 1, 4).setValues([[model, '', '', cellText_('failed: ' + String(r.error).slice(0, 300))]]);
+    return { ok: false, error: 'service' };
+  }
+  sh.getRange(row, 5, 1, 5).setValues([[cellText_(r.text), model, r.inTokens, r.outTokens, 'answered']]);
+  return { ok: true, day: day, answer: r.text };
+}
+
+function userText_(q, context) {
+  return (context ? '<calendar>\n' + context + '\n</calendar>\n\n' : '') + '<question>\n' + q + '\n</question>';
+}
+
+function callClaude_(key, model, system, user) {
+  const haiku5 = /^claude-haiku-5/.test(model);
+  const body = { model: model, max_tokens: haiku5 ? 1200 : 4000, system: system, messages: [{ role: 'user', content: user }] };
+  if (haiku5) body.thinking = { type: 'disabled' }; // short, quick answers; other models keep their own thinking
+  const headers = { Authorization: 'Bearer ' + key, 'anthropic-version': ASK.apiVersion };
+  const ws = prop_('ANTHROPIC_WORKSPACE_ID', '');
+  if (ws) headers['anthropic-workspace-id'] = ws;
+  const res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post', contentType: 'application/json', headers: headers, payload: JSON.stringify(body), muteHttpExceptions: true });
+  const code = res.getResponseCode();
+  let json = null;
+  try { json = JSON.parse(res.getContentText()); } catch (err) { /* not JSON */ }
+  if (code !== 200 || !json) {
+    const e = (json && json.error) || {};
+    return { error: [code, e.type, e.details && e.details.error_code, e.message].filter(Boolean).join(' ') };
+  }
+  const text = (json.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('\n').trim();
+  if (!text) return { error: 'no answer (' + json.stop_reason + ')' };
+  const u = json.usage || {};
+  return { text: text.slice(0, 4000), inTokens: u.input_tokens || '', outTokens: u.output_tokens || '' };
+}
+
+// What Claude is told about the app and the market: ask/briefing.md on the calendar's site, read at most every six
+// hours, so it can be improved without touching this script
+const FALLBACK_BRIEFING = 'You answer questions from vendors at the French Market in New Orleans who use a free calendar app of ' +
+  'expected market visitors and estimated sales. Answer briefly and plainly, for a phone screen. If you are not sure, say so.';
+function briefing_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('briefing');
+  if (hit) return hit;
+  let text = '';
+  try {
+    const res = UrlFetchApp.fetch(prop_('ASK_BRIEFING_URL', ASK.briefingUrl), { muteHttpExceptions: true });
+    if (res.getResponseCode() === 200) text = res.getContentText();
+  } catch (err) { /* the short one below */ }
+  if (text.length < 200) return FALLBACK_BRIEFING;
+  text = text.slice(0, 90000);
+  cache.put('briefing', text, 6 * 3600);
+  return text;
+}
+
+// Run once from the editor after adding the key: Google asks permission to reach the API, and the log says whether
+// Claude answers (one short question, well under a tenth of a cent)
+function checkAskSetup() {
+  const key = prop_('ANTHROPIC_API_KEY', '');
+  if (!key) { Logger.log('No API key yet: add ANTHROPIC_API_KEY under Project Settings → Script properties.'); return; }
+  const b = briefing_();
+  Logger.log('Briefing: ' + b.length + ' characters' + (b === FALLBACK_BRIEFING ? " (the short built-in one: the site's briefing couldn't be read)" : ''));
+  const r = callClaude_(key, prop_('ASK_MODEL', ASK.model), b, userText_('In one sentence, what is this app for?', ''));
+  Logger.log(r.text ? 'Ask AI works. Claude answered: ' + r.text : 'Claude could not answer: ' + r.error);
 }

@@ -14,13 +14,16 @@ const REDESIGN = {
   // The Google script's web app link (…/exec), from apps-script/calendar-codes.gs in the answers Sheet. Blank: no codes yet.
   codesUrl: "https://script.google.com/macros/s/AKfycbyanhA41umt_b2apGWCSTIn31BYNHC0ilB4fqoYns5KEM6b2qUq7OJ150dlKDbAE0Dcow/exec", // Adam, 2026-11-30
   version: "v2026.12", // sent with answers given in this version; text, so the Sheet keeps it as written
+  // Ask AI (Adam, 2026-11-30): questions go to the same Google script, which asks Claude with Adam's API key (kept in
+  // the script's settings, never here). false shows "Coming soon" instead.
+  ask: true,
 };
 
 const Redesign = (() => {
   if (typeof Checkin === "undefined" || !Checkin._api) return { on: () => false, start() {} };
   const C = Checkin._api;
   const { ls, hooks } = C;
-  const KEY = { on: "fm:tryNew", visits: "fm:visits", setup: "fm:setup", details: "fm:details", code: "fm:code", sent: "fm:detailsSent" };
+  const KEY = { on: "fm:tryNew", visits: "fm:visits", setup: "fm:setup", details: "fm:details", code: "fm:code", sent: "fm:detailsSent", asks: "fm:asks" };
   const del = (k) => { try { localStorage.removeItem(k); } catch { /* storage blocked */ } };
 
   // ?try=new turns the new version on for this phone; &step=2 or &step=3 walks through it as on a second or third
@@ -293,9 +296,9 @@ const Redesign = (() => {
 
   // ---------------------------------------------------------------- recovery codes
 
-  async function codes(body) {
+  async function codes(body, ms = 15000) {
     const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = setTimeout(() => ctl && ctl.abort(), 15000);
+    const timer = setTimeout(() => ctl && ctl.abort(), ms);
     try {
       const res = await fetch(REDESIGN.codesUrl, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), redirect: "follow", cache: "no-store", signal: ctl ? ctl.signal : undefined });
       return JSON.parse(await res.text()); // a Google sign-in page instead of JSON means the script isn't open to everyone
@@ -1098,7 +1101,13 @@ const Redesign = (() => {
     body.fit #rd-ask form { margin-top: 4px; gap: 5px; }
     body.fit #rd-ask .rd-ask-box, body.fit #rd-ask .rd-ask-go { min-height: 30px; font-size: 12px; border-radius: 8px; }
     body.fit #rd-ask .rd-ask-go { padding: 0 14px; }
-    body.fit #rd-ask #your-days-link { margin: -12px 0; }`;
+    body.fit #rd-ask #your-days-link { margin: -12px 0; }
+    #rd-ask.rd-live .rd-ask-go { opacity: 1; cursor: pointer; }
+    #rd-ask.rd-live .rd-soon { color: #065f46; background: #ecfdf5; border-color: #6ee7b7; }
+    /* The Ask window sits at the top of the screen, so a phone's keyboard can't cover the question box */
+    #checkin-modal:has([data-rd-askwin]) > .relative { align-items: flex-start; }
+    .rd-ask-title { font-size: 24px; font-weight: 700; color: #064e3b; letter-spacing: .02em; }
+    .rd-ask-answer { white-space: pre-line; line-height: 1.5; }`;
 
   // Set up the header, the tabs and Ask AI (phones trying the new version only), and route the calendar's drawing,
   // sizing and taps through Estimated Sales while its tab is open. app.js's renderCalendar and fitToScreen are page-wide
@@ -1134,9 +1143,9 @@ const Redesign = (() => {
       <p class="rd-ask-what">Ask anything about the market, tourism, sales, or how this app works.</p>
       <form data-rd-ask-form><button type="button" class="rd-ask-box" data-rd-ask aria-label="Ask AI: coming soon">Type a question…</button><button type="submit" class="rd-ask-go" data-rd-ask>Ask</button></form>`;
     legend.after(ask);
-    const soon = () => toast("Ask AI is coming soon. Until then, tap any day for how its estimate was worked out.");
-    ask.addEventListener("click", (e) => { if (e.target.closest("[data-rd-ask]")) { e.preventDefault(); soon(); } });
-    ask.addEventListener("submit", (e) => { e.preventDefault(); soon(); });
+    const open = () => (askOn() ? askWindow() : toast("Ask AI is coming soon. Until then, tap any day for how its estimate was worked out."));
+    ask.addEventListener("click", (e) => { if (e.target.closest("[data-rd-ask]")) { e.preventDefault(); open(); } });
+    ask.addEventListener("submit", (e) => { e.preventDefault(); open(); });
     const yd = $("your-days-link");
     ui = { row, sub, month, subFull: sub.textContent.replace(/\s+/g, " ").trim(), subShort: "Event-driven crowds near the French Market",
       tabs, tabEvents: tabs.firstElementChild, tabSales: tabs.lastElementChild, legend, ask, askTop: ask.firstElementChild, linksHome: yd ? yd.parentElement : null };
@@ -1168,10 +1177,138 @@ const Redesign = (() => {
       if (e.target.closest("[data-rs-report]")) return Checkin.reportFromDetails(cell.dataset.date);
       salesDayWindow(cell.dataset.date);
     }, true);
+    askSection();
     // If the month was drawn before this file ran, label it and size the page again with the tabs in place
     const { y, m } = monthFor(state.offset);
     monthLabel(y, m);
     if (cal.querySelector(".day-cell")) fitToScreen();
+  }
+
+  // ---------------------------------------------------------------- Ask AI (Adam, 2026-11-30, 5:01 and 5:29 PM)
+  // One question a day per vendor, counted by the Google script, which asks Claude through Anthropic's API with Adam's
+  // key (in the script's settings). The question goes with the vendor's next two weeks as this phone sees them, and
+  // their sales details and report patterns, all anonymous, so the answer can be about their own days. What Claude is
+  // told about the app and the market is ask/briefing.md. Answers are kept on the phone (fm:asks, the last 30).
+
+  const ASK_MAX = 300;
+  const askOn = () => !!REDESIGN.ask && codesOn();
+  const asksHere = () => { const a = ls.get(KEY.asks, []); return Array.isArray(a) ? a : []; };
+  const askedToday = () => asksHere().find((x) => x.day === C.todayKey()) || null;
+  function saveAsk(day, q, a) {
+    const list = asksHere().filter((x) => x.day !== day);
+    list.push({ day, q, a, at: new Date().toISOString() });
+    ls.set(KEY.asks, list.slice(-30));
+    askSection();
+  }
+  // The box under Estimated Sales: "Type a question…" until today's question is asked, then "See today's answer"
+  function askSection() {
+    if (!ui || !askOn()) return;
+    const box = ui.ask.querySelector(".rd-ask-box"), done = askedToday();
+    ui.ask.classList.add("rd-live");
+    ui.ask.querySelector(".rd-soon").textContent = "1 question a day";
+    box.textContent = done ? "See today's answer" : "Type a question…";
+    box.setAttribute("aria-label", done ? "Ask AI: see today's answer" : "Ask AI: type a question");
+  }
+
+  // What goes with the question: plain lines, worked out here from the calendar, the weather and the vendor's details
+  const DAY3 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const groupList = (order, group) => (Array.isArray(order) ? order : Object.keys(GROUPS[group].items)).map((g) => GROUP_WORDS[g] || g).join(", ") + (Array.isArray(order) ? "" : " (about equally)");
+  const count = (v) => near(v).replace(/^about /, "");
+  async function askContext() {
+    await Promise.race([loadForSales(), new Promise((r) => setTimeout(r, 8000))]);
+    const m = model(), d = m.d, b = d.bands, now = new Date();
+    const L = [`Now: ${C.fmtLong(C.todayKey())}, ${now.getFullYear()}, ${now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} in New Orleans.`];
+    L.push(`Sales details (${Object.keys(d.given).length ? "the vendor's own" : "typical ones; the vendor hasn't given theirs"}):`);
+    L.push(`- Very busy: more than ${b.busy}% above their average; normal: within ${b.normal}%; very slow: more than ${b.slow}% below.`);
+    L.push(`- Their week, with Saturday = 100: ${d.week.map((v, i) => `${DAY3[i]} ${v}`).join(", ")}.`);
+    const off = C.WEEKDAY.filter((_, i) => d.off[i]);
+    if (off.length) L.push(`- Rarely or never works on: ${off.map((w) => `${w}s`).join(", ")}.`);
+    L.push(`- Who buys from them, most first: ${groupList(d.buyers.gender, "gender")}; ${groupList(d.buyers.reach, "reach")}; ${groupList(d.buyers.age, "age")}.`);
+    const n = m.reports.length;
+    L.push(n ? `Reports: ${n} rated day${n === 1 ? "" : "s"} since ${C.fmtLong(C.ratedDays().map((a) => a.date).sort()[0])}; they count for about ${Math.round(m.w * 100)}% of the estimates.` : "Reports: none yet.");
+    const rep = reportLines(m);
+    if (!rep.wait && (rep.kindList.length || rep.lines.length)) {
+      L.push("What their reports show (compared with their average for that weekday):");
+      [...rep.kindList, ...(rep.kindNote ? [rep.kindNote] : []), ...rep.lines].forEach((x) => L.push(`- ${x}`));
+    }
+    L.push("Their next 14 days (estimated sales compared with their average for that weekday in that month; market visitors against a usual day of that weekday in that month; the biggest crowds and events; weather in market hours):");
+    const ans = answersHere();
+    for (const e of twoWeeks(m)) {
+      const dd = parseDate(e.key), head = `${DAY3[e.wd]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()}${e.key === C.todayKey() ? " (today)" : ""}`;
+      if (e.missing) { L.push(`- ${head}: no calendar for this day yet.`); continue; }
+      const x = e.x, t = m.typFor(x).total;
+      const parts = [`est. ${pctText(e.pct)}`, `${near(x.total)} market visitors${t ? ` (a usual ${C.WEEKDAY[x.wd]} in ${MONTHS_LONG[dd.getMonth()]}: ${near(t)})` : ""}`];
+      const crowds = x.cats.filter(([, v]) => v >= 100).slice(0, 3); // the three biggest kinds, 100 market visitors or more
+      if (crowds.length) parts.push(`crowds: ${crowds.map(([c, v]) => `${c} ${count(v)}`).join(", ")}`);
+      const evs = x.items.filter((it) => it.ev.listingType !== "visitors" && it.v >= 100).sort((p, q) => q.v - p.v).slice(0, 3);
+      if (evs.length) parts.push(`events: ${evs.map((it) => `${String(it.ev.title || "").slice(0, 60)} (${it.ev.category || "other"}, ${count(it.v)})`).join("; ")}`);
+      parts.push(e.wx ? `weather: ${weatherText(e.wx)}` : "weather: no forecast");
+      const a = ans[e.key];
+      if (a) parts.push(a.answer === "didn't work" ? "they reported not working" : `they reported ${bandWords(a.answer).l}`);
+      L.push(`- ${head}: ${parts.join("; ")}.`);
+    }
+    const out = L.join("\n"); // the script takes up to 12,000 characters; cut at a line if it's ever longer
+    return out.length <= 11900 ? out : out.slice(0, out.lastIndexOf("\n", 11900));
+  }
+
+  // The window: at the top of the screen (so the keyboard doesn't cover the box), today's answer once it's asked
+  const askHead = `<h2 class="pr-10"><span class="rd-serif rd-ask-title">Ask AI</span></h2>`;
+  const askNote = `<p class="mt-3 text-xs text-stone-500">Answers are written by Claude, an AI made by Anthropic, using what this calendar knows about your next two weeks (sent anonymously with your question). They can be wrong. Please don't include names or contact details.</p>`;
+  const plain = (s) => escapeHtml(String(s || "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, ""));
+  function qaHtml(x) {
+    return `<div class="mt-3 rounded-xl bg-stone-50 border border-stone-200 p-3">
+      <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">Your question${x.day === C.todayKey() ? " today" : ` on ${escapeHtml(C.fmtLong(x.day))}`}</p>
+      <p class="mt-1 text-sm">${escapeHtml(x.q)}</p>
+      <p class="mt-3 text-xs font-semibold uppercase tracking-wide text-emerald-800">Answer</p>
+      <p class="mt-1 text-sm rd-ask-answer">${plain(x.a)}</p></div>`;
+  }
+  function askWindow(keep = "") {
+    endFlow();
+    const today = askedToday();
+    const earlier = asksHere().filter((x) => x.day !== C.todayKey()).slice(-5).reverse();
+    const more = earlier.length ? `<details class="mt-3"><summary class="min-h-10 inline-flex items-center text-sm font-semibold text-emerald-800 underline cursor-pointer">Your earlier questions (${earlier.length})</summary>${earlier.map(qaHtml).join("")}</details>` : "";
+    if (today) {
+      return C.showWindow(`<div data-rd-askwin>${askHead}${qaHtml(today)}
+        <p class="mt-3 text-sm font-semibold text-stone-700">Your next question unlocks tomorrow.</p>${askNote}${more}
+        <div class="mt-4">${C.btn('data-rd="done"', "Back to the calendar")}</div></div>`);
+    }
+    C.showWindow(`<div data-rd-askwin>${askHead}
+      <p class="mt-1 text-sm text-stone-700">One question a day about the market, tourism, sales, or how this app works.</p>
+      <form data-rd-form="ask" class="mt-3" autocomplete="off">
+        <textarea id="rd-askq" data-rd-askq maxlength="${ASK_MAX}" rows="3" placeholder="Type your question…" aria-label="Your question"
+          class="w-full rounded-xl border border-stone-300 px-3 py-2" style="font-size:16px;resize:none">${escapeHtml(keep)}</textarea>
+        <div class="mt-1 flex items-start justify-between gap-2"><p data-rd-msg class="text-sm" aria-live="polite"></p><span data-rd-count class="shrink-0 text-xs text-stone-500">${keep.length}/${ASK_MAX}</span></div>
+        <div class="mt-2">${C.btn('data-rd="ask-send"', "Ask", true)}</div>
+      </form>${askNote}${more}</div>`);
+    const box = C.box().querySelector("#rd-askq");
+    if (box) { try { box.focus({ preventScroll: true }); } catch { box.focus(); } }
+  }
+  let asking = false;
+  async function sendAsk() {
+    const box = C.box().querySelector("#rd-askq");
+    if (asking || !box) return;
+    const q = box.value.replace(/\s+/g, " ").trim();
+    if (q.length < 3) return say("Please type your question first.");
+    asking = true;
+    const btn = C.box().querySelector('[data-rd="ask-send"]');
+    if (btn) { btn.disabled = true; btn.textContent = "Thinking…"; }
+    say("Asking… this usually takes a few seconds.", true);
+    let r = null;
+    try { r = await codes({ action: "ask", vendorId: C.vendorId(), question: q, context: await askContext() }, 60000); } catch { /* below */ }
+    asking = false;
+    const day = (r && r.day) || C.todayKey();
+    if (r && r.ok) saveAsk(day, q, r.answer);
+    if (r && r.limit && r.answer) saveAsk(day, r.question || q, r.answer);
+    if (C.box().classList.contains("hidden") || !C.box().querySelector("[data-rd-askwin]")) return; // closed meanwhile: kept for next time
+    if (r && (r.ok || (r.limit && r.answer))) return askWindow();
+    askWindow(q);
+    say(!r ? "We couldn't reach Ask AI just now. Please check your connection and try again."
+      : r.limit ? "You've already asked today's question. Your next question unlocks tomorrow."
+      : r.busy ? "Ask AI has answered all it can for today. Please try again tomorrow."
+      : r.off || r.error === "unknown action" ? "Ask AI isn't switched on yet. Please try again soon."
+      : r.error === "long" ? `That's a little long: please keep it under ${ASK_MAX} characters.`
+      : r.error === "short" ? "Please type your question first."
+      : "Ask AI couldn't answer just now. Please try again in a little while.");
   }
 
   // A short note at the top of the screen for a few seconds (the windows sit at the bottom on phones)
@@ -1240,6 +1377,7 @@ const Redesign = (() => {
     if (a === "see-days" || a === "your-days") return showYourDaysWindow();
     if (a === "method") return methodWindow(t.dataset.key);
     if (a === "day-report") return Checkin.reportFromDetails(t.dataset.key);
+    if (a === "ask-send") return sendAsk();
     if (a === "done") { endFlow(); return C.closeWindow(); }
     if (a === "report-recent") { endFlow(); C.closeWindow(); if (!C.showFirstQuestion()) toast("You've reported every recent day. Tap any day on the calendar to report it."); else ls.set(C.K.day, C.todayKey()); return; }
     if (a === "report") { endFlow(); C.closeWindow(); return C.startPicking(); }
@@ -1256,8 +1394,14 @@ const Redesign = (() => {
     e.preventDefault();
     if (f.dataset.rdForm === "code") saveCode();
     if (f.dataset.rdForm === "restore") findDays();
+    if (f.dataset.rdForm === "ask") sendAsk();
   }
   function onInput(e) {
+    if (e.target.matches && e.target.matches("[data-rd-askq]")) {
+      const n = C.box().querySelector("[data-rd-count]");
+      if (n) n.textContent = `${e.target.value.length}/${ASK_MAX}`;
+      return;
+    }
     const el = e.target.closest("[data-rd-num]");
     if (!el) return;
     el.style.color = "#1c1917";
