@@ -77,7 +77,7 @@ const Redesign = (() => {
     d.saved = new Date().toISOString();
     ls.set(KEY.details, d);
     ls.set(KEY.sent, false);
-    sendDetails();
+    if (!flow) sendDetails(); // during the setup or an edit, they go once, when it ends
   }
   // Each answer as sales compared with the vendor's normal for that weekday and month (1 = normal). The two
   // open-ended answers take a typical value 5 points past their edge (Claude, 2026-11-28).
@@ -129,7 +129,7 @@ const Redesign = (() => {
   }
 
   let flow = null; // the setup or restore in progress
-  function endFlow() { flow = null; hooks.onClose = null; }
+  function endFlow() { flow = null; hooks.onClose = null; sendDetails(); }
   function startFlow(f) {
     flow = f;
     hooks.onClose = () => {
