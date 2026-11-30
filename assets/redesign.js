@@ -119,6 +119,10 @@ const Redesign = (() => {
     sendDetails();
     if (!Tour.hasSeen()) return codesOn() && !hasHistory() ? askReturning() : Tour.playTutorial();
     if (!setupState() && n >= 3) return offerSetup("in-place"); // once, in place of the daily question
+    // A weekday the vendor marked "rarely/never work": no daily question, unless it hasn't been asked in over a week
+    // (Adam, 2026-11-30, 11:57 AM)
+    const last = ls.get(C.K.day);
+    if (details().off[new Date().getDay()] && last && (parseDate(C.todayKey()) - parseDate(last)) / 864e5 <= 7) return;
     Checkin.maybeShow();
   }
   // Second visit or later: a sales report (not "I didn't work") brings the offer, once
@@ -453,59 +457,88 @@ const Redesign = (() => {
   const pctText = (p) => (p > 0 ? `+${p}%` : p < 0 ? `−${-p}%` : "0%");
   const near = (v) => (v < 100 ? "under 100" : `about ${(Math.round(v / 100) * 100).toLocaleString("en-US")}`);
 
-  // Weather (research of 2026-11-30, "Starting factors to test": judgment calls, to be tested against vendors'
-  // reports). Each group's visitors are scaled by the weather in market hours (10 AM–5 PM); where two conditions
-  // apply, the larger effect counts, not both. Only today and the next 13 days have a forecast.
-  const WEATHER = {
-    likely: { out: 1, regional: 0.9, local: 0.8, ticketed: 1 }, // rain likely (50%+), little falls
-    steady: { out: 0.9, regional: 0.8, local: 0.7, ticketed: 1 }, // steady rain in market hours
+  // Weather (research of 2026-11-30, "Starting factors to test", with rain graded by how long and how hard it falls,
+  // 2026-11-30 afternoon: judgment calls anchored on the studies, to be tested against vendors' reports).
+  // Rain: each market hour (10 AM–5 PM) counts by its share of the day's shoppers × the chance of rain × how hard it
+  // falls. A day of steady rain through most of market hours scores about 0.45 and gets the "steady" factors; rain hard
+  // all day scores 1 and gets the "heavy" ones. Shorter or lighter rain counts less than in proportion, since a brief
+  // shower mostly sends shoppers under cover or to a dry hour rather than home (an hour of rain cut that hour's
+  // pedestrians 35–56% in Alameda County, Attaset and others, 2010; persistent rain cut an outdoor market's crowd about
+  // 30%, Oak Park, 2017). Heat and cold: where two conditions apply, the larger effect counts, not both.
+  const RAIN = {
+    steady: { out: 0.9, regional: 0.8, local: 0.7, ticketed: 1 }, // steady rain through most of market hours
     heavy: { out: 0.75, regional: 0.65, local: 0.5, ticketed: 0.9 }, // heavy rain most of the day
+  };
+  const WEATHER = {
     hot: { out: 0.9, regional: 0.85, local: 0.75, ticketed: 1 }, // feels like 105°F or more
     cold: { out: 0.95, regional: 0.85, local: 0.8, ticketed: 1 }, // high under 50°F
     veryCold: { out: 0.85, regional: 0.7, local: 0.6, ticketed: 0.95 }, // high under 40°F, or cold with steady rain or strong wind
   };
+  const HOUR_SHARE = [0.1, 0.14, 0.17, 0.17, 0.16, 0.14, 0.12]; // shoppers by market hour, 10 AM … 4 PM: busiest around lunch
+  const STEADY_SCORE = 0.45;
+  // How hard it rains in an hour: heavy (0.3 in. or more), moderate (0.1), light (0.04), drizzle (0.01)
+  const intensity = (inch) => (inch >= 0.3 ? 1 : inch >= 0.1 ? 0.8 : inch >= 0.04 ? 0.6 : inch >= 0.01 ? 0.4 : 0);
+  const HARD = ["", "drizzle", "light rain", "moderate rain", "heavy rain"];
+  const hardness = (i) => (i >= 1 ? 4 : i >= 0.8 ? 3 : i >= 0.6 ? 2 : i > 0 ? 1 : 0);
+  function rainLoss(score, g) {
+    const st = 1 - RAIN.steady[g], hv = 1 - RAIN.heavy[g];
+    if (score <= 0) return 0;
+    if (score <= STEADY_SCORE) return st * Math.pow(score / STEADY_SCORE, 1.3);
+    return st + (hv - st) * Math.min(1, (score - STEADY_SCORE) / (1 - STEADY_SCORE));
+  }
   const TICKETED = new Set(["Concerts", "Sports", "Youth Events"]);
   const factorFor = (group, conds) => conds.reduce((f, c) => Math.min(f, WEATHER[c][group]), 1);
+  const groupFactor = (g, wx) => Math.min(1 - rainLoss(wx.score, g), factorFor(g, wx.conds));
   // A day's weather in market hours: the forecast for coming days, what happened for past ones
   function weatherOf(key) {
     if (typeof Weather === "undefined") return null;
     const w = Weather.get(key);
     if (!w || (w.kind !== "forecast" && w.kind !== "observed") || !Array.isArray(w.hours)) return null;
-    const hs = w.hours.slice(10, 17).filter(Boolean);
-    if (!hs.length) return null;
-    const rain = hs.reduce((s, h) => s + (h.rain || 0), 0), wet = hs.filter((h) => (h.rain || 0) >= 0.01).length;
-    const chance = w.kind === "forecast" ? w.marketRainChance ?? w.rainChance ?? 0 : 0;
+    const hs = w.hours.slice(10, 17);
+    if (!hs.some(Boolean)) return null;
+    let score = 0, total = 0, chance = 0, worst = 0;
+    const wetHours = [];
+    hs.forEach((h, i) => {
+      if (!h) return;
+      const inch = h.rain || 0;
+      total += inch;
+      const p = w.kind === "observed" ? (inch >= 0.01 ? 1 : 0) : h.pop != null ? h.pop / 100 : inch >= 0.01 ? 1 : 0;
+      const hard = intensity(inch) || (p >= 0.2 ? 0.4 : 0); // a chance of rain with no amount given: showers at most
+      if (w.kind === "forecast" && h.pop != null) chance = Math.max(chance, h.pop);
+      score += HOUR_SHARE[i] * p * hard;
+      if (p * hard >= 0.12) { wetHours.push(10 + i); worst = Math.max(worst, hard); }
+    });
     const conds = [];
-    if (rain >= 0.5 || wet >= 5) conds.push("heavy");
-    else if (rain >= 0.1 || wet >= 3) conds.push("steady");
-    else if (chance >= 50) conds.push("likely");
     if ((w.feelsMax ?? -99) >= 105) conds.push("hot");
-    const windy = (w.wind ?? 0) >= 20 || (w.gusts ?? 0) >= 30, wetDay = conds.includes("steady") || conds.includes("heavy");
-    if (w.hi != null && (w.hi < 40 || (w.hi < 50 && (wetDay || windy)))) conds.push("veryCold");
+    const windy = (w.wind ?? 0) >= 20 || (w.gusts ?? 0) >= 30;
+    if (w.hi != null && (w.hi < 40 || (w.hi < 50 && (score >= STEADY_SCORE || windy)))) conds.push("veryCold");
     else if (w.hi != null && w.hi < 50) conds.push("cold");
-    return { w, rain, chance, conds };
+    return { w, score, total, chance, wetHours, worst, conds };
   }
   // How the weather changes this vendor's crowd: each listing's visitors by group, weighed by the vendor's customers
   function weatherFactor(day, W, wx) {
-    if (!wx || !wx.conds.length) return 1;
+    if (!wx || (wx.score <= 0 && !wx.conds.length)) return 1;
     let num = 0, den = 0;
     for (const it of day.items) {
       const p = profileFor(it.ev), f = fitOf(p, W);
-      let wf = factorFor("ticketed", wx.conds);
+      let wf = groupFactor("ticketed", wx);
       if (!TICKETED.has(it.ev.category)) {
         let n = 0, d = 0;
-        for (const [g, s] of Object.entries(p.reach)) { const wt = s * (W.reach[g] ?? 1); n += wt * factorFor(g, wx.conds); d += wt; }
+        for (const [g, s] of Object.entries(p.reach)) { const wt = s * (W.reach[g] ?? 1); n += wt * groupFactor(g, wx); d += wt; }
         wf = d ? n / d : 1;
       }
       num += it.v * f * wf; den += it.v * f;
     }
     return den ? num / den : 1;
   }
+  const hourText = (h) => (h === 12 ? "noon" : h > 12 ? `${h - 12} PM` : `${h} AM`);
   function weatherText(wx) {
     const parts = [], w = wx.w;
-    if (wx.conds.includes("heavy")) parts.push(`heavy rain most of the day (about ${wx.rain.toFixed(1)} in. during market hours)`);
-    else if (wx.conds.includes("steady")) parts.push(`steady rain during market hours (about ${wx.rain.toFixed(2)} in.)`);
-    else if (wx.conds.includes("likely")) parts.push(`rain likely (${Math.round(wx.chance)}%), though little should fall`);
+    if (wx.wetHours.length) {
+      const n = wx.wetHours.length, from = wx.wetHours[0], to = wx.wetHours[n - 1] + 1;
+      const span = n >= 6 ? "most of market hours" : `${n === to - from ? `about ${hourText(from)} to ${hourText(to)}` : `on and off between ${hourText(from)} and ${hourText(to)}`}`;
+      parts.push(`${HARD[hardness(wx.worst)]} ${n >= 6 ? "through" : ""} ${span} (${n} of 7 market hours${wx.total >= 0.01 ? `, about ${wx.total.toFixed(2)} in.` : ""}${wx.chance ? `, chance up to ${Math.round(wx.chance)}%` : ""})`.replace(/\s+/g, " "));
+    } else if (wx.chance >= 30) parts.push(`a slight chance of showers (up to ${Math.round(wx.chance)}%)`);
     if (wx.conds.includes("hot")) parts.push(`very hot (feels like ${Math.round(w.feelsMax)}°F)`);
     if (wx.conds.includes("veryCold")) parts.push(`very cold (high ${Math.round(w.hi)}°F)`);
     else if (wx.conds.includes("cold")) parts.push(`cold (high ${Math.round(w.hi)}°F)`);
@@ -585,12 +618,12 @@ const Redesign = (() => {
     const wx = x.key >= C.todayKey() ? weatherOf(x.key) : null;
     const crowd = m.crowd(x), fit = m.fitRel(x), wf = weatherFactor(x, m.W, wx), rep = m.w ? 1 - m.w + m.w * m.adj(x) : 1;
     const rel = crowd * fit * wf * rep;
-    return { key: x.key, x, wd: x.wd, off: !!m.d.off[x.wd], wx, crowd, fit, wf, rep, rel, pct: Math.round((rel - 1) * 100) };
+    return { key: x.key, x, wd: x.wd, wx, crowd, fit, wf, rep, rel, pct: Math.round((rel - 1) * 100) };
   }
   function twoWeeks(m) {
     return Array.from({ length: 14 }, (_, i) => {
       const key = C.keyOffset(i), x = m.byKey[key], wd = parseDate(key).getDay();
-      return x ? estimate(m, x) : { key, wd, missing: true, off: !!m.d.off[wd] };
+      return x ? estimate(m, x) : { key, wd, missing: true };
     });
   }
   // The two weeks as a little calendar: each day's estimate, and an ⓘ tab for how it was worked out
@@ -600,14 +633,13 @@ const Redesign = (() => {
     const cell = (e, i) => {
       const d = parseDate(e.key), label = i === 0 || d.getDate() === 1 ? `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}` : String(d.getDate());
       let num = "–", bg = "#f5f5f4", color = "#a8a29e";
-      if (e.off) num = "off";
-      else if (!e.missing) {
+      if (!e.missing) {
         num = pctText(e.pct);
         color = "#57534e";
         if (e.pct >= 10) { bg = "#d1fae5"; color = "#065f46"; } else if (e.pct >= 3) { bg = "#ecfdf5"; color = "#047857"; }
         else if (e.pct <= -10) { bg = "#fee2e2"; color = "#991b1b"; } else if (e.pct <= -3) { bg = "#fef2f2"; color = "#b91c1c"; }
       }
-      const say = e.off ? "a day you rarely or never work" : e.missing ? "no estimate yet" : `${num} compared with a normal ${C.WEEKDAY[e.wd]}`;
+      const say = e.missing ? "no estimate yet" : `${num} compared with your average ${C.WEEKDAY[e.wd]}`;
       return `<button type="button" data-rd="method" data-key="${e.key}" aria-label="${escapeHtml(`${C.fmtLong(e.key)}: ${say}. Methodology`)}"
         style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:${compact ? 44 : 54}px;padding:3px 1px 9px;border-radius:10px;background:${bg};${i === 0 ? "box-shadow:inset 0 0 0 2px #065f46;" : ""}">
         <span style="font-size:10px;line-height:1.15;color:#57534e;white-space:nowrap">${label}</span>
@@ -643,7 +675,6 @@ const Redesign = (() => {
     const m = model(), x = m.byKey[key], wd = parseDate(key).getDay(), name = C.WEEKDAY[wd];
     const back = `<div class="mt-4">${C.btn('data-rd="your-days"', "Back to YOUR DAYS", true)}</div>`;
     const title = `<p class="text-xs font-semibold uppercase tracking-wide text-stone-500">Methodology</p><h2 class="mt-1 text-lg font-bold leading-snug pr-10">${escapeHtml(C.fmtLong(key))}</h2>`;
-    if (m.d.off[wd]) return C.showWindow(`${title}<p class="mt-2 text-sm">You marked ${name}s as days you rarely or never work, so there's no estimate. You can change that under Edit my sales details (step 2).</p>${back}`);
     if (!x) return C.showWindow(`${title}<p class="mt-2 text-sm">This day's calendar hasn't loaded yet, so there's no estimate.</p>${back}`);
     const e = estimate(m, x), share = m.d.week[wd], abs = Math.round(e.rel * share), t = m.typ[wd].total;
     const items = [];
@@ -659,10 +690,14 @@ const Redesign = (() => {
       : `Weather: ${ahead > 13 ? "too far ahead for a forecast" : "no forecast available right now"}, so it isn't counted.`);
     items.push(reportsLine(m, x, e));
     C.showWindow(`${title}
-      <p class="mt-2 text-base"><strong>${pctText(e.pct)}</strong> compared with a normal ${name} for you.</p>
-      <p class="mt-1 text-sm text-stone-600">That's about ${abs}, where a normal Saturday = 100${wd === 6 ? "" : ` and a normal ${name} for you is ${share}`}.</p>
+      <p class="mt-2 text-base"><strong>${pctText(e.pct)}</strong>: estimated sales compared with your average ${name}.</p>
+      <p class="mt-1 text-sm text-stone-600">That's about ${abs}, where your average Saturday = 100${wd === 6 ? "" : ` and your average ${name} is ${share}`}.</p>
       <ul class="mt-3 list-disc pl-5 space-y-1.5 text-sm">${items.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
-      <p class="mt-2 text-xs text-stone-500">Each part multiplies the others. They're estimates, to be checked against vendors' reports as they come in.</p>${back}`);
+      <p class="mt-2 text-xs text-stone-500">Each part multiplies the others. They're estimates, to be checked against vendors' reports as they come in.</p>
+      <p class="mt-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-2 text-xs"><strong>Please note:</strong> ${e.wx
+        ? "this estimate takes the current weather forecast into account, and the forecast can change or turn out to be wrong."
+        : "no weather forecast was available for this day, so weather isn't included, and it could change the picture."}
+        An event expected to bring heavy foot traffic to the market may not bring the sales expected. This app can't guarantee accurate predictions of your revenue.</p>${back}`);
   }
 
   // ---------------------------------------------------------------- What your reports show
@@ -671,7 +706,7 @@ const Redesign = (() => {
     if (m.reports.length < C.NOTE_AFTER) return { wait: true };
     const rs = m.usable;
     const pct = (x) => Math.round((x - 1) * 100);
-    const say = (x) => (pct(x) === 0 ? "about your normal" : `about ${Math.abs(pct(x))}% ${pct(x) > 0 ? "above" : "below"} your normal`);
+    const say = (x) => (pct(x) === 0 ? "about your average" : `about ${Math.abs(pct(x))}% ${pct(x) > 0 ? "above" : "below"} your average`);
     const shrunk = (xs) => 1 + xs.reduce((s, v) => s + (v - 1), 0) / (xs.length + K_PRIOR);
     const groups = (keyOf) => { const g = {}; for (const r of rs) { const k = keyOf(r); if (k != null) (g[k] ||= []).push(r.b); } return Object.entries(g).filter(([, v]) => v.length >= C.MIN_DAYS).map(([k, v]) => ({ k, v, m: shrunk(v) })).sort((a, b) => b.m - a.m); };
     const kindName = (k) => (k === "Miscellaneous" ? "No big event" : k);
@@ -704,8 +739,8 @@ const Redesign = (() => {
   }
   function noteHtml(short) {
     const m = model();
-    const legend = `<p class="mt-1 text-xs text-stone-500">Estimated sales compared with a normal day of the same weekday for you. Tap a day for how it was worked out.</p>`;
-    if (short) return `<p class="font-semibold">Your next two weeks</p>${gridHtml(m, true)}${legend}`;
+    const legend = `<p class="mt-1 text-xs text-stone-600">Each number is estimated sales as a percentage of your average for that day of the week: +20% on a Sunday means 20% above your average Sunday. Tap the ⓘ icon in a day to see how its estimate was worked out.</p>`;
+    if (short) return `<p class="font-semibold">Your next two weeks</p>${legend}${gridHtml(m, true)}`;
     const n = m.reports.length, w = Math.round(m.w * 100), given = Object.keys(m.d.given).length;
     const basis = `From ${given ? "your sales details" : "typical sales details (add yours under Edit my sales details)"}, the calendar's crowd estimates and the weather forecast${n ? `, plus your ${n} reported day${n === 1 ? "" : "s"}, which count for about ${w}% (more as you report more days)` : ""}.`;
     const rep = reportLines(m);
@@ -713,14 +748,14 @@ const Redesign = (() => {
     const repBasis = n ? (counted === n ? `Based on all ${n} days you've rated since ${C.fmtLong(since)}.` : `Based on ${counted} of the ${n} days you've rated; the others couldn't load just now and will count next time.`) : "";
     const s = setupState() || {}, later = Object.values(s.pages || {}).includes("later");
     const repHtml = rep.wait
-      ? `<p class="mt-1">Report about ${C.NOTE_AFTER} days, and this part will show how your days went compared with your normal${n ? ` (you have ${n})` : ""}.</p>`
-      : `<p class="mt-1">How your days went, by the kind of crowd that led each day (compared with your normal for that weekday):</p>
+      ? `<p class="mt-1">Report about ${C.NOTE_AFTER} days, and this part will show how your days went compared with your average${n ? ` (you have ${n})` : ""}.</p>`
+      : `<p class="mt-1">How your days went, by the kind of crowd that led each day (compared with your average for that weekday):</p>
         ${rep.kindList.length ? `<ul class="mt-1 list-disc pl-5 space-y-0.5">${rep.kindList.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : `<p class="mt-1 text-stone-500">Not enough days of any one kind yet (${C.MIN_DAYS} needed).</p>`}
         ${rep.kindNote ? `<p class="mt-1">${escapeHtml(rep.kindNote)}</p>` : ""}
         ${rep.lines.length ? `<ul class="mt-2 list-disc pl-5 space-y-1">${rep.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : ""}`;
     return `${later ? `<p class="mb-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-2 text-sm">Your sales details aren't finished yet. ${link('data-rd="edit"', "Finish them now")}</p>` : ""}
       <h3 class="font-bold text-base">Your next two weeks</h3>
-      ${gridHtml(m, false)}${legend}
+      ${legend}${gridHtml(m, false)}
       <p class="mt-1 text-xs text-stone-500">${escapeHtml(basis)}</p>
       <h3 class="mt-4 font-bold text-base">What your reports show</h3>
       ${repHtml}
