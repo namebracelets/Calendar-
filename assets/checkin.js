@@ -42,6 +42,8 @@ const Checkin = (() => {
   const MIN_DAYS = 4;
   const firstDay = () => `${FIRST_MONTH}-01`;
   const formReady = () => !!(CHECKIN_CONFIG.formUrl && Object.values(CHECKIN_CONFIG.entries).every(Boolean));
+  // Set by assets/redesign.js on phones running the new version (2026-12); empty otherwise, so nothing changes.
+  const hooks = {};
 
   const ls = {
     get(k, fallback = null) { try { const v = localStorage.getItem(k); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } },
@@ -71,7 +73,7 @@ const Checkin = (() => {
       weekday: WEEKDAY[d.getDay()],
       month: MONTHS_LONG[d.getMonth()],
       timing: dateKey === todayKey() ? "same day" : "looking back",
-      version: APP_VERSION,
+      version: hooks.version ? hooks.version() : APP_VERSION,
     };
     // Latest answer per date wins, on the device and (via the Summary formula) in the Sheet
     const answers = ls.get(K.answers, {});
@@ -242,6 +244,7 @@ const Checkin = (() => {
   }
   // Button wording for an answer code on a given day
   function answerText(key, code) {
+    if (hooks.answerText) { const t = hooks.answerText(key, code); if (t) return t; }
     const d = parseDate(key), a = ANSWERS.find((x) => x.code === code);
     if (!a) return code;
     if (a.code === "3") return `It was an average ${WEEKDAY[d.getDay()]} in ${MONTHS_LONG[d.getMonth()]}`;
@@ -257,7 +260,8 @@ const Checkin = (() => {
       showWindow(`<div data-all-done><p class="text-2xl font-bold text-emerald-800">Thanks!</p>
         <p class="mt-2 text-base">You've reported every day from the past two weeks.</p>
         <p class="mt-2 text-sm text-stone-600">To report an earlier day, tap it on the calendar.</p>
-        ${rated >= NOTE_AFTER ? `<p class="mt-2 text-sm text-stone-600">See <strong>Your days</strong> under the calendar for how your days lined up.</p>` : ""}</div>`);
+        ${hooks.noteHtml ? `<p class="mt-2 text-sm text-stone-600">See <strong>YOUR DAYS</strong>, at the bottom of the calendar, for the days that look best for you.</p>`
+          : rated >= NOTE_AFTER ? `<p class="mt-2 text-sm text-stone-600">See <strong>Your days</strong> under the calendar for how your days lined up.</p>` : ""}</div>`);
       updateYourDaysLink();
       // No recent day left to report: back to the calendar
       setTimeout(() => { if (box().querySelector("[data-all-done]") && !box().classList.contains("hidden")) closeWindow(); }, 4000);
@@ -265,13 +269,15 @@ const Checkin = (() => {
     }
     showWindow(`<p class="text-2xl font-bold text-emerald-800">Thanks!</p>
       <div data-later class="opacity-0 transition-opacity duration-500">
-        ${rated >= NOTE_AFTER ? `<div data-your-days class="mt-3 rounded-xl bg-stone-50 p-3 text-sm">${historyIn() ? yourDaysHtml(true) : LOOKING_BACK}</div>` : ""}
+        ${hooks.noteHtml ? `<div data-your-days class="mt-3 rounded-xl bg-stone-50 p-3 text-sm">${LOOKING_BACK}</div>`
+          : rated >= NOTE_AFTER ? `<div data-your-days class="mt-3 rounded-xl bg-stone-50 p-3 text-sm">${historyIn() ? yourDaysHtml(true) : LOOKING_BACK}</div>` : ""}
         <p class="mt-4 text-base font-semibold">Would you like to share your experience from any other day?</p>
         <div class="mt-3 grid grid-cols-2 gap-2">${btn('data-go="pick"', "Yes", true)}${btn('data-go="close"', "No")}</div>
       </div>`);
     setTimeout(() => { const el = box().querySelector("[data-later]"); if (el) el.classList.remove("opacity-0"); }, 900);
     updateYourDaysLink();
-    if (rated >= NOTE_AFTER) refreshNote(true);
+    if (hooks.afterThanks) hooks.afterThanks();
+    else if (rated >= NOTE_AFTER) refreshNote(true);
   }
 
   // ---------------------------------------------------------------- pick-a-day mode
@@ -442,13 +448,19 @@ const Checkin = (() => {
   }
 
   function showYourDays() {
+    if (hooks.yourDays) return hooks.yourDays();
     const enough = ratedDays().length >= NOTE_AFTER;
     showWindow(`<h2 class="text-lg font-bold pr-10">Your days</h2><div class="mt-2 text-sm" data-your-days>${enough ? LOOKING_BACK : yourDaysHtml(false)}</div>`);
     if (enough) refreshNote(false);
   }
   function updateYourDaysLink() {
     const link = document.getElementById("your-days-link");
-    if (link) link.classList.toggle("hidden", ratedDays().length < NOTE_AFTER);
+    if (link) link.classList.toggle("hidden", !hooks.yourDays && ratedDays().length < NOTE_AFTER);
+  }
+  // The ✕, the backdrop and Escape: the new version's setup can note the close first
+  function requestClose() {
+    if (hooks.onClose && hooks.onClose() === false) return;
+    closeWindow();
   }
 
   // ---------------------------------------------------------------- wiring
@@ -456,15 +468,19 @@ const Checkin = (() => {
   function wire() {
     const m = box();
     m.addEventListener("click", (e) => {
-      if (e.target.closest("[data-checkin-close]") || e.target.hasAttribute("data-checkin-backdrop")) return closeWindow();
+      if (e.target.closest("[data-checkin-close]") || e.target.hasAttribute("data-checkin-backdrop")) return requestClose();
       const ans = e.target.closest("[data-answer]");
-      if (ans) { record(ans.dataset.date, ans.dataset.answer); return showThanks(); }
+      if (ans) {
+        record(ans.dataset.date, ans.dataset.answer);
+        if (hooks.afterReport && hooks.afterReport(ans.dataset.date, ans.dataset.answer)) return;
+        return showThanks();
+      }
       const go = e.target.closest("[data-go]");
       if (go) return go.dataset.go === "pick" ? startPicking() : closeWindow();
     });
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      if (!m.classList.contains("hidden")) closeWindow();
+      if (!m.classList.contains("hidden")) requestClose();
       else if (state.pick) stopPicking();
     });
     document.getElementById("pick-cancel").addEventListener("click", stopPicking);
@@ -484,5 +500,8 @@ const Checkin = (() => {
   flush();
   loadSummary();
 
-  return { maybeShow, pickDay, canPick, stopPicking, summaryHtml, dayActionHtml, reportFromDetails, showYourDays, _yourDaysHtml: yourDaysHtml, _record: record, _loadHistory: loadHistory };
+  return { maybeShow, pickDay, canPick, stopPicking, summaryHtml, dayActionHtml, reportFromDetails, showYourDays, _yourDaysHtml: yourDaysHtml, _record: record, _loadHistory: loadHistory,
+    // For assets/redesign.js
+    _api: { hooks, ls, K, showWindow, closeWindow, btn, ratedDays, dayFacts, loadHistory, startPicking, vendorId, fmtLong, todayKey, keyOffset,
+      ANSWERS, WEEKDAY, NOTE_AFTER, MIN_DAYS, showThanks, showFirstQuestion, updateYourDaysLink, box } };
 })();

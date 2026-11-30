@@ -804,6 +804,7 @@ renderLegend();
 const scriptsReady = new Promise((r) => (document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", r, { once: true }) : r()));
 Promise.all([showMonth(0), scriptsReady]).then(() => {
   if (typeof Tour === "undefined") return;
+  if (typeof Redesign !== "undefined" && Redesign.on()) return Redesign.start(); // phones trying the new version
   if (!Tour.hasSeen()) Tour.playTutorial();
   else if (typeof Checkin !== "undefined") Checkin.maybeShow();
 });
