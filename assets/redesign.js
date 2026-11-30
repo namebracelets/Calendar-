@@ -12,7 +12,7 @@
 const REDESIGN = {
   forEveryone: false,
   // The Google script's web app link (…/exec), from apps-script/calendar-codes.gs in the answers Sheet. Blank: no codes yet.
-  codesUrl: "",
+  codesUrl: "https://script.google.com/macros/s/AKfycbyanhA41umt_b2apGWCSTIn31BYNHC0ilB4fqoYns5KEM6b2qUq7OJ150dlKDbAE0Dcow/exec", // Adam, 2026-11-30
   version: "v2026.12", // sent with answers given in this version; text, so the Sheet keeps it as written
 };
 
