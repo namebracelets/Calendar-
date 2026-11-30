@@ -25,7 +25,7 @@ const APP_VERSION = "2026.10";
 // ===================================================================================================
 
 const Checkin = (() => {
-  const K = { id: "fm:vendorId", day: "fm:checkinDay", answers: "fm:answers", outbox: "fm:outbox", summary: "fm:summaryCache" };
+  const K = { id: "fm:vendorId", day: "fm:checkinDay", answers: "fm:answers", outbox: "fm:outbox", summary: "fm:summaryCache", caughtUp: "fm:caughtUp" };
   const ANSWERS = [
     { code: "1", label: "It was very busy", short: "very busy" },
     { code: "2", label: "It was somewhat busy", short: "somewhat busy" },
@@ -78,25 +78,51 @@ const Checkin = (() => {
     answers[dateKey] = { ...entry, at: new Date().toISOString() };
     ls.set(K.answers, answers);
     if (formReady()) {
+      // A new answer goes to the front of the queue, ahead of any older ones still waiting
       const outbox = ls.get(K.outbox, []).filter((e) => e.date !== dateKey);
-      outbox.push(entry);
+      outbox.unshift(entry);
       ls.set(K.outbox, outbox);
       flush();
     }
   }
 
-  // Send anything waiting; failures (e.g. offline) stay queued for the next visit.
+  // Until the morning of 2026-11-30 the Google Form wasn't taking answers. The app can't see Google's reply, so each
+  // answer left the queue as if it had been sent. Once per phone, every saved answer given before then is queued
+  // again. (A day answered again since then holds the newer answer, which was sent, so it isn't queued.)
+  const FORM_FIXED = Date.parse("2026-11-30T12:00:00Z"); // 6 AM Central
+  function queueMissedAnswers() {
+    if (!formReady() || ls.get(K.caughtUp)) return;
+    const outbox = ls.get(K.outbox, []);
+    const waiting = new Set(outbox.map((e) => e.date));
+    for (const a of Object.values(ls.get(K.answers, {}))) {
+      if (!a || !a.date || waiting.has(a.date) || Date.parse(a.at) >= FORM_FIXED) continue;
+      const { at, ...entry } = a;
+      outbox.push(entry);
+    }
+    ls.set(K.outbox, outbox);
+    ls.set(K.caughtUp, new Date().toISOString());
+  }
+
+  // Send anything waiting, one at a time and a second apart (a phone catching up may have dozens). The queue is read
+  // again before each send, so an answer given meanwhile goes next. Failures (e.g. offline) stay queued for the next visit.
+  const SEND_GAP_MS = 1000;
+  const sameEntry = (a, b) => a.date === b.date && a.answer === b.answer && a.vendorId === b.vendorId;
   let flushing = false;
   async function flush() {
     if (!formReady() || flushing) return;
     flushing = true;
+    const tried = [];
     try {
-      for (const entry of ls.get(K.outbox, [])) {
+      for (;;) {
+        if (tried.length) await new Promise((r) => setTimeout(r, SEND_GAP_MS));
+        const entry = ls.get(K.outbox, []).find((e) => !tried.some((t) => sameEntry(t, e)));
+        if (!entry) break;
+        tried.push(entry);
         const body = new URLSearchParams();
         for (const [field, id] of Object.entries(CHECKIN_CONFIG.entries)) body.append(id, entry[field] ?? "");
         try {
           await fetch(CHECKIN_CONFIG.formUrl, { method: "POST", mode: "no-cors", body });
-          ls.set(K.outbox, ls.get(K.outbox, []).filter((e) => !(e.date === entry.date && e.answer === entry.answer && e.vendorId === entry.vendorId)));
+          ls.set(K.outbox, ls.get(K.outbox, []).filter((e) => !sameEntry(e, entry)));
         } catch { break; } // network failure: try again next visit
       }
     } finally { flushing = false; }
@@ -444,6 +470,7 @@ const Checkin = (() => {
   }
 
   wire();
+  queueMissedAnswers();
   flush();
   loadSummary();
 

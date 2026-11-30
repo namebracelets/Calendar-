@@ -90,12 +90,13 @@ Until the steps below are done, answers stay on each vendor's phone and the dail
 1. **Create the form.** Go to <https://forms.google.com> and start a blank form.
    - In **Settings → Responses**, turn off **Collect email addresses** and **Limit to 1 response**, so no sign-in is needed.
    - Add 7 **Short answer** questions, in this order: `Vendor ID`, `Date rated`, `Answer`, `Weekday`, `Month`, `Same day or looking back`, `App version`.
+   - Click **Publish**, with responders set to **Anyone with the link**. Otherwise Google turns the app's answers away, and the app can't tell.
 2. **Link a Sheet.** On the **Responses** tab, click **Link to Sheets** → **Create a new spreadsheet**.
 3. **Get the pre-filled link.** In the form's **⋮** menu, choose **Get pre-filled link**. Type `x` in every box, click **Get link**, and copy it. Send that link to Claude Code, which will fill in the settings block at the top of `assets/checkin.js`.
-4. **Add the Summary tab.** In the Sheet, add a tab named **Summary**. In cell **A1**, paste this formula. It keeps each vendor's latest answer per date, then counts answers per date. Dates and answers are read as text, so Sheets' automatic formatting can't hide any:
+4. **Add the Summary tab.** In the Sheet, add a tab named **Summary**. In cell **A1**, paste this formula. It keeps each vendor's latest answer per date, then counts answers per date. Dates and answers are read as text, so Sheets' automatic formatting can't hide any. It reads whole columns and skips the header row: the form adds each answer as a newly inserted row, which pushes a range that starts at row 2 down to row 3, so the first answer would be left out (that happened on 2026-11-30, with the first answer).
 
    ```
-   =QUERY(SORTN(SORT(FILTER({'Form Responses 1'!A2:B, ARRAYFORMULA(TO_TEXT('Form Responses 1'!C2:D))}, 'Form Responses 1'!B2:B<>""), 1, FALSE), 9^9, 2, 2, TRUE, 3, TRUE), "select Col3, Col4, count(Col2) group by Col3, Col4 label Col3 'Date', Col4 'Answer', count(Col2) 'Count'", 0)
+   =QUERY(SORTN(SORT(FILTER({'Form Responses 1'!A:B, ARRAYFORMULA(TO_TEXT('Form Responses 1'!C:D))}, 'Form Responses 1'!B:B<>"", ROW('Form Responses 1'!B:B)>1), 1, FALSE), 9^9, 2, 2, TRUE, 3, TRUE), "select Col3, Col4, count(Col2) group by Col3, Col4 label Col3 'Date', Col4 'Answer', count(Col2) 'Count'", 0)
    ```
 
    If your responses tab has a different name, change `Form Responses 1` to match.
@@ -107,7 +108,9 @@ How a check-in goes:
 - Days already reported show a ✓. Tapping one lets the vendor change their answer. The new answer replaces the old one on the phone, and the Summary formula keeps only each vendor's latest answer per day, so a change is never counted as an extra response.
 - Every day from the calendar's first month through today also has a **Report how business was** (or **Change**) button in its details.
 
-A day's details show something like "8 vendors answered: 3 very busy, 2 somewhat busy, 3 average" once at least 3 vendors who worked that day have answered. Answers that couldn't be sent (for example, while offline) are kept on the phone and retried on the next visit.
+A day's details show something like "8 vendors answered: 3 very busy, 2 somewhat busy, 3 average" once at least 3 vendors who worked that day have answered. Answers that couldn't be sent (for example, while offline) are kept on the phone and retried on the next visit. Answers go one at a time, a second apart, newest first; whatever is still waiting when the calendar is closed goes on the next visit.
+
+No answers reached the Sheet before the morning of 2026-11-30: the form wasn't taking them, and since the app can't see Google's reply, it counted each one as sent. The first time each phone opens the calendar after that fix shipped, it sends its saved answers from before then once more (`queueMissedAnswers` in `assets/checkin.js`, remembered in `fm:caughtUp`).
 
 ## Weather
 
