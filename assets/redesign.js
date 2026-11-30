@@ -64,13 +64,15 @@ const Redesign = (() => {
     return {
       bands: { ...DEFAULTS.bands, ...(d.bands || {}) },
       week: Array.isArray(d.week) && d.week.length === 7 ? d.week.map(Number) : DEFAULTS.week.slice(),
+      off: Array.isArray(d.off) && d.off.length === 7 ? d.off.map(Boolean) : [false, false, false, false, false, false, false], // Sunday … Saturday
       buyers,
       given: d.given || {},
     };
   }
-  function saveDetails(part, value) {
+  function saveDetails(part, value, extra = {}) {
     const d = ls.get(KEY.details) || {};
     d[part] = value;
+    Object.assign(d, extra);
     d.given = { ...(d.given || {}), [part]: true };
     d.saved = new Date().toISOString();
     ls.set(KEY.details, d);
@@ -176,7 +178,7 @@ const Redesign = (() => {
   const LATER_NOTE = "OK. Typical numbers will be used until then. You can change them any time under YOUR DAYS.";
   const NEVER_NOTE = "OK, we won't ask again. Typical numbers will be used; you can still change them under YOUR DAYS.";
   const numInput = (name, value, given, extra = "") => `<input data-rd-num="${name}" type="number" inputmode="numeric" value="${value}" ${extra}
-    class="rounded-lg border border-stone-300 px-2 py-1 text-center" style="width:4.5em;font-size:16px;color:${given ? "#1c1917" : "#a8a29e"}" aria-label="${name}">`;
+    class="rounded-lg border border-stone-300 px-2 py-1 text-center" style="width:4.5em;flex:none;font-size:16px;color:${given ? "#1c1917" : "#a8a29e"}" aria-label="${name}">`;
 
   // Step 1: three numbers (how wide normal is, where very busy and very slow start); the other two lines follow
   function bandsWindow() {
@@ -219,15 +221,23 @@ const Redesign = (() => {
     set("vs", `(less than ${100 - b.slow})`);
   }
 
-  // Step 2: the week, Sunday to Saturday, a Saturday fixed at 100
+  // Step 2: the week, from Saturday (fixed at 100) at the top down to Sunday (Adam, 2026-11-30), each number beside its
+  // day, and a box for days the vendor rarely or never works: those days get no estimates
+  const WEEK_ORDER = [6, 5, 4, 3, 2, 1, 0];
   function weekWindow() {
     const d = details(), g = !!d.given.week;
-    const rows = C.WEEKDAY.map((name, i) => `<div class="flex items-center justify-between gap-3">
-        <span class="${i === 6 ? "font-bold" : ""}">${name}</span>
-        ${i === 6 ? `<strong class="text-center" style="width:4.5em">100</strong>` : numInput(`wd${i}`, d.week[i], g, 'min="0" max="500"')}</div>`).join("");
+    const rows = WEEK_ORDER.map((i) => {
+      const name = C.WEEKDAY[i];
+      return `<div class="flex items-center gap-2">
+        <span class="${i === 6 ? "font-bold" : ""}" style="width:5.8em;flex:none">${name}</span>
+        ${i === 6 ? `<strong class="text-center" style="width:4.5em;flex:none">100</strong>` : numInput(`wd${i}`, d.week[i], g, 'min="0" max="500"')}
+        <label class="flex items-center gap-1 flex-1 min-w-0 text-xs text-stone-600" style="cursor:pointer">
+          <input type="checkbox" data-rd-off="${i}" ${d.off[i] ? "checked" : ""} style="width:20px;height:20px;flex:none;accent-color:#065f46">
+          <span>I rarely/never work on ${name}s</span></label></div>`;
+    }).join("");
     C.showWindow(`${noteBox()}${stepHead(2)}
       <h2 class="mt-1 text-lg font-bold leading-snug pr-10">Your week</h2>
-      <p class="mt-2 text-sm text-stone-700">Say your sales on a Saturday are $100 (or 100 items). What would you expect on the other days of that week? Tap a number to change it.</p>
+      <p class="mt-2 text-sm text-stone-700">Say your sales on a Saturday are $100 (or 100 items). What would you expect on the other days of that week? Tap a number to change it, and tick any day you rarely or never work.</p>
       <div class="mt-3 space-y-1.5 text-sm">${rows}</div>
       <p data-rd-msg class="mt-2 text-sm text-red-700" aria-live="polite"></p>
       <div class="mt-3">${C.btn('data-rd="week-ok"', flow.edit ? "Save these numbers" : "Use these numbers", true)}</div>
@@ -236,6 +246,7 @@ const Redesign = (() => {
   function readWeek() {
     return C.WEEKDAY.map((_, i) => (i === 6 ? 100 : Math.round(Number((C.box().querySelector(`[data-rd-num="wd${i}"]`) || {}).value))));
   }
+  const readOff = () => C.WEEKDAY.map((_, i) => !!(C.box().querySelector(`[data-rd-off="${i}"]`) || {}).checked);
 
   // Step 3: who buys, three questions, each with arrows and an "about equal" choice
   function buyersWindow(group) {
@@ -388,7 +399,7 @@ const Redesign = (() => {
     try { const r = await codes({ action: "details", vendorId: C.vendorId(), details: d }); if (r && r.ok) ls.set(KEY.sent, true); } catch { /* next visit */ }
   }
 
-  // ---------------------------------------------------------------- Days that look best for you
+  // ---------------------------------------------------------------- the next two weeks
 
   // Who each kind of listing brings: typical mixes by kind (Claude's estimates, 2026-11-30), until the month files
   // carry each listing's own numbers. women = share of women; reach and age shares add up to 1.
@@ -426,7 +437,7 @@ const Redesign = (() => {
     const a = Object.entries(p.age).reduce((s, [k, v]) => s + v * (W.age[k] ?? 1), 0);
     return g * r * a;
   }
-  // The share of the reports in the picks (Adam, 2026-11-30): 10% after 5 reports, 25% after 20, 50% after 60,
+  // The share of the reports in the estimates (Adam, 2026-11-30): 10% after 5 reports, 25% after 20, 50% after 60,
   // straight lines between, held at 50% until it's reassessed
   function reportWeight(n) {
     if (n <= 0) return 0;
@@ -438,6 +449,68 @@ const Redesign = (() => {
   const ALPHA = 0.5; // sales grow more slowly than the crowd: twice the market visitors ≈ 1.4 × the sales
   const K_PRIOR = 5; // a kind of day's own reports count fully only once it has plenty of them
   const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+  const eff = (f) => { const p = Math.round((f - 1) * 100); return p === 0 ? "no change" : `${p > 0 ? "+" : "−"}${Math.abs(p)}%`; };
+  const pctText = (p) => (p > 0 ? `+${p}%` : p < 0 ? `−${-p}%` : "0%");
+  const near = (v) => (v < 100 ? "under 100" : `about ${(Math.round(v / 100) * 100).toLocaleString("en-US")}`);
+
+  // Weather (research of 2026-11-30, "Starting factors to test": judgment calls, to be tested against vendors'
+  // reports). Each group's visitors are scaled by the weather in market hours (10 AM–5 PM); where two conditions
+  // apply, the larger effect counts, not both. Only today and the next 13 days have a forecast.
+  const WEATHER = {
+    likely: { out: 1, regional: 0.9, local: 0.8, ticketed: 1 }, // rain likely (50%+), little falls
+    steady: { out: 0.9, regional: 0.8, local: 0.7, ticketed: 1 }, // steady rain in market hours
+    heavy: { out: 0.75, regional: 0.65, local: 0.5, ticketed: 0.9 }, // heavy rain most of the day
+    hot: { out: 0.9, regional: 0.85, local: 0.75, ticketed: 1 }, // feels like 105°F or more
+    cold: { out: 0.95, regional: 0.85, local: 0.8, ticketed: 1 }, // high under 50°F
+    veryCold: { out: 0.85, regional: 0.7, local: 0.6, ticketed: 0.95 }, // high under 40°F, or cold with steady rain or strong wind
+  };
+  const TICKETED = new Set(["Concerts", "Sports", "Youth Events"]);
+  const factorFor = (group, conds) => conds.reduce((f, c) => Math.min(f, WEATHER[c][group]), 1);
+  // A day's weather in market hours: the forecast for coming days, what happened for past ones
+  function weatherOf(key) {
+    if (typeof Weather === "undefined") return null;
+    const w = Weather.get(key);
+    if (!w || (w.kind !== "forecast" && w.kind !== "observed") || !Array.isArray(w.hours)) return null;
+    const hs = w.hours.slice(10, 17).filter(Boolean);
+    if (!hs.length) return null;
+    const rain = hs.reduce((s, h) => s + (h.rain || 0), 0), wet = hs.filter((h) => (h.rain || 0) >= 0.01).length;
+    const chance = w.kind === "forecast" ? w.marketRainChance ?? w.rainChance ?? 0 : 0;
+    const conds = [];
+    if (rain >= 0.5 || wet >= 5) conds.push("heavy");
+    else if (rain >= 0.1 || wet >= 3) conds.push("steady");
+    else if (chance >= 50) conds.push("likely");
+    if ((w.feelsMax ?? -99) >= 105) conds.push("hot");
+    const windy = (w.wind ?? 0) >= 20 || (w.gusts ?? 0) >= 30, wetDay = conds.includes("steady") || conds.includes("heavy");
+    if (w.hi != null && (w.hi < 40 || (w.hi < 50 && (wetDay || windy)))) conds.push("veryCold");
+    else if (w.hi != null && w.hi < 50) conds.push("cold");
+    return { w, rain, chance, conds };
+  }
+  // How the weather changes this vendor's crowd: each listing's visitors by group, weighed by the vendor's customers
+  function weatherFactor(day, W, wx) {
+    if (!wx || !wx.conds.length) return 1;
+    let num = 0, den = 0;
+    for (const it of day.items) {
+      const p = profileFor(it.ev), f = fitOf(p, W);
+      let wf = factorFor("ticketed", wx.conds);
+      if (!TICKETED.has(it.ev.category)) {
+        let n = 0, d = 0;
+        for (const [g, s] of Object.entries(p.reach)) { const wt = s * (W.reach[g] ?? 1); n += wt * factorFor(g, wx.conds); d += wt; }
+        wf = d ? n / d : 1;
+      }
+      num += it.v * f * wf; den += it.v * f;
+    }
+    return den ? num / den : 1;
+  }
+  function weatherText(wx) {
+    const parts = [], w = wx.w;
+    if (wx.conds.includes("heavy")) parts.push(`heavy rain most of the day (about ${wx.rain.toFixed(1)} in. during market hours)`);
+    else if (wx.conds.includes("steady")) parts.push(`steady rain during market hours (about ${wx.rain.toFixed(2)} in.)`);
+    else if (wx.conds.includes("likely")) parts.push(`rain likely (${Math.round(wx.chance)}%), though little should fall`);
+    if (wx.conds.includes("hot")) parts.push(`very hot (feels like ${Math.round(w.feelsMax)}°F)`);
+    if (wx.conds.includes("veryCold")) parts.push(`very cold (high ${Math.round(w.hi)}°F)`);
+    else if (wx.conds.includes("cold")) parts.push(`cold (high ${Math.round(w.hi)}°F)`);
+    return parts.length ? parts.join("; ") : `no weather problems expected (${String(w.text || "").toLowerCase()}, high ${Math.round(w.hi)}°F)`;
+  }
 
   const indexMemo = new Map();
   function monthDays(month) {
@@ -451,11 +524,27 @@ const Redesign = (() => {
     const days = {};
     for (const [key, day] of Object.entries(idx)) {
       const items = day.items.map((it) => ({ ev: it.ev, v: market ? it.mv || 0 : it.att || 0 })).filter((it) => it.v > 0);
-      const top = Object.entries(day.cats).sort((a, b) => b[1] - a[1]).map(([c]) => c);
-      days[key] = { key, total: day.total, items, top: top.find((c) => c !== "Miscellaneous") || top[0] || null, cats: top };
+      const cats = Object.entries(day.cats).sort((a, b) => b[1] - a[1]); // [kind, visitors], biggest first
+      days[key] = { key, total: day.total, items, cats, top: (cats.find(([c]) => c !== "Miscellaneous") || cats[0] || [null])[0] };
     }
     indexMemo.set(month, { res, days });
     return days;
+  }
+
+  const GROUP_WORDS = { women: "women", men: "men", out: "out-of-town visitors", regional: "regional visitors", local: "locals",
+    families: "families with children", teens: "teens", young: "young adults", adults: "adults 26–65", retirees: "retirees" };
+  function mixOf(day) { // the day's crowd by group, weighted by market visitors
+    const s = { women: 0, men: 0, out: 0, regional: 0, local: 0, families: 0, teens: 0, young: 0, adults: 0, retirees: 0 };
+    let n = 0;
+    for (const it of day.items) {
+      const p = profileFor(it.ev);
+      s.women += it.v * p.women; s.men += it.v * (1 - p.women);
+      for (const [k, v] of Object.entries(p.reach)) s[k] += it.v * v;
+      for (const [k, v] of Object.entries(p.age)) s[k] += it.v * v;
+      n += it.v;
+    }
+    if (n) for (const k of Object.keys(s)) s[k] /= n;
+    return s;
   }
 
   function model() {
@@ -471,57 +560,125 @@ const Redesign = (() => {
     // What a usual day of each weekday looks like, from every day loaded
     const typ = C.WEEKDAY.map((_, wd) => {
       const ds = all.filter((x) => x.wd === wd);
-      return { total: median(ds.map((x) => x.total)), fit: median(ds.map((x) => x.fit)) };
+      const mix = {};
+      for (const x of ds) for (const [k, v] of Object.entries(mixOf(x))) mix[k] = (mix[k] || 0) + v / ds.length;
+      return { total: median(ds.map((x) => x.total)), fit: median(ds.map((x) => x.fit)), mix };
     });
     const byKey = Object.fromEntries(all.map((x) => [x.key, x]));
     const crowd = (day) => (typ[day.wd].total ? Math.pow(Math.max(day.total, 1) / typ[day.wd].total, ALPHA) : 1);
     const fitRel = (day) => (typ[day.wd].fit ? day.fit / typ[day.wd].fit : 1);
-    const rel = (day) => crowd(day) * fitRel(day);
-    // The vendor's reports: how each kind of day went compared with what the crowd alone suggested
+    // The vendor's reports: how each kind of day went, compared with what its crowd and its weather suggested
     const reports = C.ratedDays().map((a) => ({ a, b: bandValue(a.answer, d.bands), day: byKey[a.date] }));
     const usable = reports.filter((r) => r.day && r.b);
     const sums = {};
-    for (const r of usable) { const k = r.day.top || "other"; (sums[k] ||= { s: 0, n: 0 }); sums[k].s += Math.log(r.b / rel(r.day)); sums[k].n += 1; }
+    for (const r of usable) {
+      const k = r.day.top || "other", expect = crowd(r.day) * fitRel(r.day) * weatherFactor(r.day, W, weatherOf(r.a.date));
+      (sums[k] ||= { s: 0, n: 0 });
+      sums[k].s += Math.log(r.b / expect);
+      sums[k].n += 1;
+    }
     const adj = (day) => { const s = sums[day.top || "other"]; return s ? Math.exp(s.s / (s.n + K_PRIOR)) : 1; };
-    const w = reportWeight(reports.length);
-    const score = (day) => (d.week[day.wd] / 100) * rel(day) * (1 - w + w * adj(day));
-    return { d, all, byKey, typ, crowd, fitRel, rel, adj, w, score, reports, usable };
+    return { d, W, all, byKey, typ, crowd, fitRel, adj, sums, w: reportWeight(reports.length), reports, usable };
+  }
+  // A day's estimate, as sales compared with a normal day of the same weekday for this vendor (1 = normal)
+  function estimate(m, x) {
+    const wx = x.key >= C.todayKey() ? weatherOf(x.key) : null;
+    const crowd = m.crowd(x), fit = m.fitRel(x), wf = weatherFactor(x, m.W, wx), rep = m.w ? 1 - m.w + m.w * m.adj(x) : 1;
+    const rel = crowd * fit * wf * rep;
+    return { key: x.key, x, wd: x.wd, off: !!m.d.off[x.wd], wx, crowd, fit, wf, rep, rel, pct: Math.round((rel - 1) * 100) };
+  }
+  function twoWeeks(m) {
+    return Array.from({ length: 14 }, (_, i) => {
+      const key = C.keyOffset(i), x = m.byKey[key], wd = parseDate(key).getDay();
+      return x ? estimate(m, x) : { key, wd, missing: true, off: !!m.d.off[wd] };
+    });
+  }
+  // The two weeks as a little calendar: each day's estimate, and an ⓘ tab for how it was worked out
+  function gridHtml(m, compact) {
+    const days = twoWeeks(m);
+    const head = days.slice(0, 7).map((e) => `<div style="text-align:center;font-size:10px;font-weight:600;color:#78716c">${C.WEEKDAY[e.wd].slice(0, 3)}</div>`).join("");
+    const cell = (e, i) => {
+      const d = parseDate(e.key), label = i === 0 || d.getDate() === 1 ? `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}` : String(d.getDate());
+      let num = "–", bg = "#f5f5f4", color = "#a8a29e";
+      if (e.off) num = "off";
+      else if (!e.missing) {
+        num = pctText(e.pct);
+        color = "#57534e";
+        if (e.pct >= 10) { bg = "#d1fae5"; color = "#065f46"; } else if (e.pct >= 3) { bg = "#ecfdf5"; color = "#047857"; }
+        else if (e.pct <= -10) { bg = "#fee2e2"; color = "#991b1b"; } else if (e.pct <= -3) { bg = "#fef2f2"; color = "#b91c1c"; }
+      }
+      const say = e.off ? "a day you rarely or never work" : e.missing ? "no estimate yet" : `${num} compared with a normal ${C.WEEKDAY[e.wd]}`;
+      return `<button type="button" data-rd="method" data-key="${e.key}" aria-label="${escapeHtml(`${C.fmtLong(e.key)}: ${say}. Methodology`)}"
+        style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:${compact ? 44 : 54}px;padding:3px 1px 9px;border-radius:10px;background:${bg};${i === 0 ? "box-shadow:inset 0 0 0 2px #065f46;" : ""}">
+        <span style="font-size:10px;line-height:1.15;color:#57534e;white-space:nowrap">${label}</span>
+        <span style="font-size:${compact ? 12 : 13}px;font-weight:700;line-height:1.2;color:${color};white-space:nowrap">${num}</span>
+        <span aria-hidden="true" style="position:absolute;right:3px;bottom:2px;font-size:9px;line-height:1;color:#78716c">ⓘ</span></button>`;
+    };
+    return `<div class="mt-2" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px">${head}${days.map(cell).join("")}</div>`;
   }
 
-  function bestDays(m, count) {
-    const today = C.todayKey(), end = C.keyOffset(27);
-    const ahead = m.all.filter((x) => x.key >= today && x.key <= end).map((x) => ({ x, s: m.score(x) })).sort((a, b) => b.s - a.s);
-    const top = ahead.slice(0, count);
-    const midweek = ahead.filter((e) => e.x.wd >= 1 && e.x.wd <= 4 && !top.includes(e)).slice(0, 2);
-    return { top: top.sort((a, b) => a.x.key.localeCompare(b.x.key)), midweek: midweek.sort((a, b) => a.x.key.localeCompare(b.x.key)), any: ahead.length };
+  // Methodology: everything that went into one day's estimate
+  function fitLine(m, x, e) {
+    const name = C.WEEKDAY[x.wd];
+    if (Math.abs(e.fit - 1) < 0.005) return `About the usual mix of people for a ${name}: no change.`;
+    const day = mixOf(x), typ = m.typ[x.wd].mix;
+    let best = null;
+    for (const W of Object.values(m.W)) for (const [g, wt] of Object.entries(W)) {
+      const impact = ((day[g] || 0) - (typ[g] || 0)) * (wt - 1);
+      if (!best || Math.abs(impact) > Math.abs(best.impact)) best = { g, impact, more: (day[g] || 0) > (typ[g] || 0) };
+    }
+    const why = best && Math.abs(best.impact) > 0.001 ? ` (${best.more ? "more" : "fewer"} ${GROUP_WORDS[best.g]} than usual)` : "";
+    return `A crowd that suits your customers ${e.fit > 1 ? "better" : "less well"} than a usual ${name}${why}: ${eff(e.fit)}.`;
   }
-  function reason(m, x) {
-    const bits = [];
-    const c = m.crowd(x), f = m.fitRel(x), a = m.w ? 1 - m.w + m.w * m.adj(x) : 1;
-    const wd = C.WEEKDAY[x.wd];
-    if (c >= 1.07) bits.push(`a bigger crowd than a usual ${wd}`);
-    else if (c <= 0.93) bits.push(`a smaller crowd than a usual ${wd}`);
-    if (f >= 1.02) bits.push("a crowd that suits your customers");
-    if (a >= 1.02 && x.top) bits.push(`your reports from ${x.top === "Miscellaneous" ? "days with no big event" : `${x.top} days`}`);
-    const kinds = x.cats.filter((k) => k !== "Miscellaneous").slice(0, 2).join(", ");
-    return [kinds, bits.join("; ")].filter(Boolean).join(" · ");
+  function reportsLine(m, x, e) {
+    const n = m.reports.length;
+    if (!n) return "Your reports: none yet. Once you report how days went, they'll count here too.";
+    const label = !x.top || x.top === "Miscellaneous" ? "days with no big event" : `days led by ${x.top}`, s = m.sums[x.top || "other"];
+    const share = `your ${n} report${n === 1 ? "" : "s"} count for about ${Math.round(m.w * 100)}%`;
+    if (!s) return `Your reports: none yet from ${label}, so they don't change this day (${share}).`;
+    const p = Math.round((m.adj(x) - 1) * 100);
+    return `Your reports from ${label} (${s.n} day${s.n === 1 ? "" : "s"}): ${p === 0 ? "about as their crowds suggested" : `about ${Math.abs(p)}% ${p > 0 ? "better" : "worse"} than their crowds suggested`}; ${share}: ${eff(e.rep)}.`;
+  }
+  function methodWindow(key) {
+    const m = model(), x = m.byKey[key], wd = parseDate(key).getDay(), name = C.WEEKDAY[wd];
+    const back = `<div class="mt-4">${C.btn('data-rd="your-days"', "Back to YOUR DAYS", true)}</div>`;
+    const title = `<p class="text-xs font-semibold uppercase tracking-wide text-stone-500">Methodology</p><h2 class="mt-1 text-lg font-bold leading-snug pr-10">${escapeHtml(C.fmtLong(key))}</h2>`;
+    if (m.d.off[wd]) return C.showWindow(`${title}<p class="mt-2 text-sm">You marked ${name}s as days you rarely or never work, so there's no estimate. You can change that under Edit my sales details (step 2).</p>${back}`);
+    if (!x) return C.showWindow(`${title}<p class="mt-2 text-sm">This day's calendar hasn't loaded yet, so there's no estimate.</p>${back}`);
+    const e = estimate(m, x), share = m.d.week[wd], abs = Math.round(e.rel * share), t = m.typ[wd].total;
+    const items = [];
+    const lead = x.cats.filter(([c]) => c !== "Miscellaneous").slice(0, 3);
+    items.push(lead.length ? `Biggest crowds: ${lead.map(([c, v]) => `${c} (${near(v)} market visitors)`).join(", ")}.` : "No big events: everyday visitors only.");
+    if (t) {
+      const r = x.total / t, diff = Math.round(Math.abs(r - 1) * 100);
+      items.push(`${diff < 3 ? "About the usual crowd" : r > 1 ? "A bigger crowd than usual" : "A smaller crowd than usual"}: ${near(x.total)} market visitors, against ${near(t)} on a usual ${name}${diff >= 3 ? ` (${r > 1 ? "+" : "−"}${diff}%)` : ""}. Sales grow more slowly than the crowd: ${eff(e.crowd)}.`);
+    }
+    items.push(fitLine(m, x, e));
+    const ahead = Math.round((parseDate(key) - parseDate(C.todayKey())) / 864e5);
+    items.push(e.wx ? `Weather forecast: ${weatherText(e.wx)}${e.wf < 0.995 ? `. For your customers: ${eff(e.wf)}` : ""}.`
+      : `Weather: ${ahead > 13 ? "too far ahead for a forecast" : "no forecast available right now"}, so it isn't counted.`);
+    items.push(reportsLine(m, x, e));
+    C.showWindow(`${title}
+      <p class="mt-2 text-base"><strong>${pctText(e.pct)}</strong> compared with a normal ${name} for you.</p>
+      <p class="mt-1 text-sm text-stone-600">That's about ${abs}, where a normal Saturday = 100${wd === 6 ? "" : ` and a normal ${name} for you is ${share}`}.</p>
+      <ul class="mt-3 list-disc pl-5 space-y-1.5 text-sm">${items.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
+      <p class="mt-2 text-xs text-stone-500">Each part multiplies the others. They're estimates, to be checked against vendors' reports as they come in.</p>${back}`);
   }
 
   // ---------------------------------------------------------------- What your reports show
 
   function reportLines(m) {
+    if (m.reports.length < C.NOTE_AFTER) return { wait: true };
     const rs = m.usable;
-    if (m.reports.length < C.NOTE_AFTER) return { lines: [], wait: true };
     const pct = (x) => Math.round((x - 1) * 100);
     const say = (x) => (pct(x) === 0 ? "about your normal" : `about ${Math.abs(pct(x))}% ${pct(x) > 0 ? "above" : "below"} your normal`);
     const shrunk = (xs) => 1 + xs.reduce((s, v) => s + (v - 1), 0) / (xs.length + K_PRIOR);
     const groups = (keyOf) => { const g = {}; for (const r of rs) { const k = keyOf(r); if (k != null) (g[k] ||= []).push(r.b); } return Object.entries(g).filter(([, v]) => v.length >= C.MIN_DAYS).map(([k, v]) => ({ k, v, m: shrunk(v) })).sort((a, b) => b.m - a.m); };
-    const lines = [];
+    const kindName = (k) => (k === "Miscellaneous" ? "No big event" : k);
     const kinds = groups((r) => r.day.top);
-    if (kinds.length >= 2 && kinds[0].m - kinds[kinds.length - 1].m >= 0.08) {
-      const hi = kinds[0], lo = kinds[kinds.length - 1], name = (k) => (k === "Miscellaneous" ? "Days with no big event" : `Days led by ${k}`);
-      lines.push(`${name(hi.k)} went best: ${say(hi.m)} (${hi.v.length} days). ${name(lo.k)}: ${say(lo.m)} (${lo.v.length} days).`);
-    }
+    const kindList = kinds.map((g) => `${kindName(g.k)}: ${say(g.m)} (${g.v.length} days)`);
+    const kindNote = kinds.length < 2 ? "" : kinds[0].m - kinds[kinds.length - 1].m >= 0.08 ? `${kindName(kinds[0].k)} days have gone best so far; ${kindName(kinds[kinds.length - 1].k)} days least well.` : "No kind of day stands out yet.";
+    const lines = [];
     const big = rs.filter((r) => m.crowd(r.day) >= 1.07).map((r) => r.b), small = rs.filter((r) => m.crowd(r.day) <= 0.93).map((r) => r.b);
     if (big.length >= C.MIN_DAYS && small.length >= C.MIN_DAYS) {
       const gb = shrunk(big), gs = shrunk(small);
@@ -529,59 +686,51 @@ const Redesign = (() => {
         ? `Days with bigger crowds than usual went better: ${say(gb)} (${big.length} days), against ${say(gs)} on smaller-crowd days (${small.length} days).`
         : `Crowd size didn't make much difference to your days (${big.length + small.length} days compared).`);
     }
-    const wds = groups((r) => C.WEEKDAY[r.day.wd]);
-    if (wds.length >= 2 && wds[0].m - wds[wds.length - 1].m >= 0.08) {
-      lines.push(`Compared with your normal for each weekday, ${wds[0].k}s went best (${say(wds[0].m)}, ${wds[0].v.length} days) and ${wds[wds.length - 1].k}s least well (${say(wds[wds.length - 1].m)}, ${wds[wds.length - 1].v.length} days).`);
-    }
     const facts = rs.map((r) => ({ b: r.b, rain: C.dayFacts(r.a.date).rain }));
     const wet = facts.filter((f) => f.rain === true).map((f) => f.b), dry = facts.filter((f) => f.rain === false).map((f) => f.b);
     if (wet.length >= C.MIN_DAYS && dry.length >= C.MIN_DAYS) {
       const gw = shrunk(wet), gd = shrunk(dry);
       lines.push(gd - gw >= 0.05 ? `Rainy days ran ${say(gw)} (${wet.length} days); dry days ${say(gd)}.` : `Rain didn't make much difference to your days (${wet.length} rainy days).`);
     }
-    return { lines, wait: false };
+    return { wait: false, kindList, kindNote, lines };
   }
 
   // ---------------------------------------------------------------- the note and the YOUR DAYS window
 
-  // This month and next: the next four weeks always fall in them
+  // This month and next: the next two weeks always fall in them
   const months = () => { const t = parseDate(C.todayKey()); return [0, 1].map((i) => monthKey(t.getFullYear() + Math.floor((t.getMonth() + i) / 12), (t.getMonth() + i) % 12)); };
   async function loadAhead() {
     await Promise.allSettled(months().map((mk) => { const [y, m] = mk.split("-").map(Number); return loadMonth(y, m - 1); }));
   }
   function noteHtml(short) {
     const m = model();
-    const best = bestDays(m, short ? 3 : 5);
-    const usual = `a normal Saturday = 100`;
-    const dayLine = (e) => `<li><strong>${escapeHtml(C.fmtLong(e.x.key))}</strong>: about ${Math.round(e.s * 100)}${short ? "" : `<br><span class="text-xs text-stone-500">${escapeHtml(reason(m, e.x))}</span>`}</li>`;
-    const n = m.reports.length, w = Math.round(m.w * 100);
-    const given = Object.keys(m.d.given).length;
-    const basisBest = `From ${given ? "your sales details" : "typical sales details (add yours under Edit my sales details)"} and the calendar's crowd estimates${n ? `, plus your ${n} reported day${n === 1 ? "" : "s"}, which count for about ${w}% (more as you report more days)` : ""}.`;
-    const bestHtml = best.top.length
-      ? `<ul class="mt-1 space-y-1">${best.top.map(dayLine).join("")}</ul>
-        ${!short && best.midweek.length ? `<p class="mt-2 text-sm">Best Monday–Thursday days: ${best.midweek.map((e) => `${escapeHtml(C.fmtLong(e.x.key))} (about ${Math.round(e.s * 100)})`).join("; ")}.</p>` : ""}`
-      : `<p class="text-stone-500">The coming weeks' calendar isn't loaded yet.</p>`;
-    if (short) return `<p class="font-semibold">Days that look best for you (${usual}):</p>${bestHtml}<p class="mt-1 text-xs text-stone-500">More under YOUR DAYS, at the bottom of the calendar.</p>`;
+    const legend = `<p class="mt-1 text-xs text-stone-500">Estimated sales compared with a normal day of the same weekday for you. Tap a day for how it was worked out.</p>`;
+    if (short) return `<p class="font-semibold">Your next two weeks</p>${gridHtml(m, true)}${legend}`;
+    const n = m.reports.length, w = Math.round(m.w * 100), given = Object.keys(m.d.given).length;
+    const basis = `From ${given ? "your sales details" : "typical sales details (add yours under Edit my sales details)"}, the calendar's crowd estimates and the weather forecast${n ? `, plus your ${n} reported day${n === 1 ? "" : "s"}, which count for about ${w}% (more as you report more days)` : ""}.`;
     const rep = reportLines(m);
-    const rated = C.ratedDays(), since = rated.map((a) => a.date).sort()[0];
-    const counted = m.usable.length;
+    const rated = C.ratedDays(), since = rated.map((a) => a.date).sort()[0], counted = m.usable.length;
     const repBasis = n ? (counted === n ? `Based on all ${n} days you've rated since ${C.fmtLong(since)}.` : `Based on ${counted} of the ${n} days you've rated; the others couldn't load just now and will count next time.`) : "";
     const s = setupState() || {}, later = Object.values(s.pages || {}).includes("later");
+    const repHtml = rep.wait
+      ? `<p class="mt-1">Report about ${C.NOTE_AFTER} days, and this part will show how your days went compared with your normal${n ? ` (you have ${n})` : ""}.</p>`
+      : `<p class="mt-1">How your days went, by the kind of crowd that led each day (compared with your normal for that weekday):</p>
+        ${rep.kindList.length ? `<ul class="mt-1 list-disc pl-5 space-y-0.5">${rep.kindList.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : `<p class="mt-1 text-stone-500">Not enough days of any one kind yet (${C.MIN_DAYS} needed).</p>`}
+        ${rep.kindNote ? `<p class="mt-1">${escapeHtml(rep.kindNote)}</p>` : ""}
+        ${rep.lines.length ? `<ul class="mt-2 list-disc pl-5 space-y-1">${rep.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : ""}`;
     return `${later ? `<p class="mb-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-2 text-sm">Your sales details aren't finished yet. ${link('data-rd="edit"', "Finish them now")}</p>` : ""}
-      <h3 class="font-bold text-base">Days that look best for you</h3>
-      <p class="text-xs text-stone-500">The next four weeks, as estimated sales (${usual}).</p>
-      ${bestHtml}
-      <p class="mt-1 text-xs text-stone-500">${escapeHtml(basisBest)}</p>
+      <h3 class="font-bold text-base">Your next two weeks</h3>
+      ${gridHtml(m, false)}${legend}
+      <p class="mt-1 text-xs text-stone-500">${escapeHtml(basis)}</p>
       <h3 class="mt-4 font-bold text-base">What your reports show</h3>
-      ${rep.wait ? `<p class="mt-1">Report about ${C.NOTE_AFTER} days, and this part will show how your days went compared with your normal${n ? ` (you have ${n})` : ""}.</p>`
-        : rep.lines.length ? `<ul class="mt-1 list-disc pl-5 space-y-1">${rep.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : `<p class="mt-1">Your reports don't show a clear pattern yet. Keep reporting days and check back.</p>`}
+      ${repHtml}
       ${repBasis ? `<p class="mt-1 text-xs text-stone-500">${escapeHtml(repBasis)}</p>` : ""}
       <p class="mt-2 text-xs text-stone-500">Worked out on this phone from your own answers and details.</p>`;
   }
-  // Fill the note once every rated month and the coming weeks are in (or after 20 seconds with what's there)
+  // Fill the note once every rated month, the coming weeks and the forecast are in (or after 20 seconds with what's there)
   async function renderNote(short) {
     const render = () => { const el = C.box().querySelector("[data-your-days]"); if (el && !C.box().classList.contains("hidden")) el.innerHTML = noteHtml(short); };
-    const done = Promise.allSettled([C.loadHistory(), loadAhead()]);
+    const done = Promise.allSettled([C.loadHistory(), loadAhead(), typeof Weather !== "undefined" ? Weather.load() : null]);
     await Promise.race([done, new Promise((r) => setTimeout(r, 20000))]);
     render();
     done.then(render);
@@ -640,7 +789,7 @@ const Redesign = (() => {
     if (a === "week-ok") {
       const wk = readWeek();
       if (wk.some((v) => !(v >= 0 && v <= 500))) return say("Please use numbers from 0 to 500.");
-      saveDetails("week", wk);
+      saveDetails("week", wk, { off: readOff() });
       return next();
     }
     if (a === "up" || a === "down") {
@@ -662,6 +811,7 @@ const Redesign = (() => {
       return next();
     }
     if (a === "see-days" || a === "your-days") return showYourDaysWindow();
+    if (a === "method") return methodWindow(t.dataset.key);
     if (a === "done") { endFlow(); return C.closeWindow(); }
     if (a === "report-recent") { endFlow(); C.closeWindow(); if (!C.showFirstQuestion()) toast("You've reported every recent day. Tap any day on the calendar to report it."); else ls.set(C.K.day, C.todayKey()); return; }
     if (a === "report") { endFlow(); C.closeWindow(); return C.startPicking(); }
@@ -714,5 +864,5 @@ const Redesign = (() => {
     C.updateYourDaysLink();
   }
 
-  return { on, start, _model: model, _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _config: REDESIGN };
+  return { on, start, _model: model, _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN };
 })();
