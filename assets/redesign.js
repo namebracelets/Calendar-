@@ -682,7 +682,7 @@ const Redesign = (() => {
       if (!best || Math.abs(impact) > Math.abs(best.impact)) best = { g, impact, more: (day[g] || 0) > (typ[g] || 0) };
     }
     const why = best && Math.abs(best.impact) > 0.001 ? ` (${best.more ? "more" : "fewer"} ${GROUP_WORDS[best.g]} than usual)` : "";
-    return `A crowd that suits your customers ${e.fit > 1 ? "better" : "less well"} than a usual ${name}${why}: ${eff(e.fit)}.`;
+    return `A crowd that suits your business ${e.fit > 1 ? "better" : "less well"} than a usual ${name}${why}: ${eff(e.fit)}.`;
   }
   function reportsLine(m, x, e) {
     const own = e.own, n = m.reports.length - (own ? 1 : 0); // a reported day's own report is left out of its estimate
@@ -701,7 +701,7 @@ const Redesign = (() => {
     const x = m.byKey[key], wd = parseDate(key).getDay(), name = C.WEEKDAY[wd];
     if (!x) return null;
     if (!x.market) return { none: NO_MARKET };
-    const e = estimate(m, x), share = m.d.week[wd], abs = Math.round(e.rel * share), t = m.typFor(x).total, ahead = daysAhead(key), mon = MONTHS_LONG[parseDate(key).getMonth()];
+    const e = estimate(m, x), t = m.typFor(x).total, ahead = daysAhead(key), mon = MONTHS_LONG[parseDate(key).getMonth()];
     const items = [];
     const lead = x.cats.filter(([c]) => c !== "Miscellaneous").slice(0, 3);
     items.push(lead.length ? `Biggest crowds: ${lead.map(([c, v]) => `${c} (${near(v)} market visitors)`).join(", ")}.` : "No big events: everyday visitors only.");
@@ -714,10 +714,9 @@ const Redesign = (() => {
     items.push(e.wx ? `${seen ? "Weather that day" : "Weather forecast"}: ${weatherText(e.wx)}${e.wf < 0.995 ? `. For your customers: ${eff(e.wf)}` : ""}.`
       : `Weather: ${ahead > 13 ? "too far ahead for a forecast" : ahead < 0 ? "no record for this day" : "no forecast available right now"}, so it isn't counted.`);
     items.push(reportsLine(m, x, e));
-    const head = `<p class="mt-2 text-base"><strong>${pctText(e.pct)}</strong>: estimated sales compared with your average ${name} in ${mon}.</p>
-      <p class="mt-1 text-sm text-stone-600">That's about ${abs}, where your average Saturday = 100${wd === 6 ? "" : ` and your average ${name} is ${share}`}.${e.own ? " Your own report for this day is left out, so you can compare the two." : ""}</p>`;
+    // (Adam, 2026-11-30, 6:06 PM: no line restating the estimate against a Saturday, and no "Each part multiplies…")
+    const head = `<p class="mt-2 text-base"><strong>${pctText(e.pct)}</strong>: estimated sales compared with your average ${name} in ${mon}.</p>`;
     const list = `<ul class="mt-3 list-disc pl-5 space-y-1.5 text-sm">${items.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
-      <p class="mt-2 text-xs text-stone-500">Each part multiplies the others. They're estimates, to be checked against vendors' reports as they come in.</p>
       <p class="mt-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-2 text-xs"><strong>Please note:</strong> ${seen
         ? "this estimate uses the weather recorded that day."
         : e.wx ? "this estimate takes the current weather forecast into account, and the forecast can change or turn out to be wrong."
@@ -755,12 +754,7 @@ const Redesign = (() => {
         ? `Days with bigger crowds than usual went better: ${say(gb)} (${big.length} days), against ${say(gs)} on smaller-crowd days (${small.length} days).`
         : `Crowd size didn't make much difference to your days (${big.length + small.length} days compared).`);
     }
-    const facts = rs.map((r) => ({ b: r.b, rain: C.dayFacts(r.a.date).rain }));
-    const wet = facts.filter((f) => f.rain === true).map((f) => f.b), dry = facts.filter((f) => f.rain === false).map((f) => f.b);
-    if (wet.length >= C.MIN_DAYS && dry.length >= C.MIN_DAYS) {
-      const gw = shrunk(wet), gd = shrunk(dry);
-      lines.push(gd - gw >= 0.05 ? `Rainy days ran ${say(gw)} (${wet.length} days); dry days ${say(gd)}.` : `Rain didn't make much difference to your days (${wet.length} rainy days).`);
-    }
+    // (The rainy and dry days line left on 2026-11-30, Adam, 6:06 PM: the estimates count each day's weather themselves.)
     return { wait: false, kindList, kindNote, lines };
   }
 
@@ -775,8 +769,7 @@ const Redesign = (() => {
     const m = model();
     const legend = `<p class="mt-1 text-xs text-stone-600">Each number is estimated sales as a percentage of your average for that day of the week: +20% on a Sunday means 20% above your average Sunday. Tap the ⓘ icon in a day to see how its estimate was worked out.</p>`;
     if (short) return `<p class="font-semibold">Your next two weeks</p>${legend}${gridHtml(m, true)}`;
-    const n = m.reports.length, w = Math.round(m.w * 100), given = Object.keys(m.d.given).length;
-    const basis = `From ${given ? "your sales details" : "typical sales details (add yours under Edit my sales details)"}, the calendar's crowd estimates and the weather forecast${n ? `, plus your ${n} reported day${n === 1 ? "" : "s"}, which count for about ${w}% (more as you report more days)` : ""}.`;
+    const n = m.reports.length;
     const rep = reportLines(m);
     const rated = C.ratedDays(), since = rated.map((a) => a.date).sort()[0], counted = m.usable.length;
     const repBasis = n ? (counted === n ? `Based on all ${n} days you've rated since ${C.fmtLong(since)}.` : `Based on ${counted} of the ${n} days you've rated; the others couldn't load just now and will count next time.`) : "";
@@ -787,11 +780,9 @@ const Redesign = (() => {
         ${rep.kindList.length ? `<ul class="mt-1 list-disc pl-5 space-y-0.5">${rep.kindList.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : `<p class="mt-1 text-stone-500">Not enough days of any one kind yet (${C.MIN_DAYS} needed).</p>`}
         ${rep.kindNote ? `<p class="mt-1">${escapeHtml(rep.kindNote)}</p>` : ""}
         ${rep.lines.length ? `<ul class="mt-2 list-disc pl-5 space-y-1">${rep.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : ""}`;
+    // The two weeks left this window (Adam, 2026-11-30, 6:06 PM): the Estimated Sales calendar shows every day now
     return `${later ? `<p class="mb-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-2 text-sm">Your sales details aren't finished yet. ${link('data-rd="edit"', "Finish them now")}</p>` : ""}
-      <h3 class="font-bold text-base">Your next two weeks</h3>
-      ${legend}${gridHtml(m, false)}
-      <p class="mt-1 text-xs text-stone-500">${escapeHtml(basis)}</p>
-      <h3 class="mt-4 font-bold text-base">What your reports show</h3>
+      <h3 class="font-bold text-base">What your reports show</h3>
       ${repHtml}
       ${repBasis ? `<p class="mt-1 text-xs text-stone-500">${escapeHtml(repBasis)}</p>` : ""}
       <p class="mt-2 text-xs text-stone-500">Worked out on this phone from your own answers and details.</p>`;
@@ -806,12 +797,14 @@ const Redesign = (() => {
   }
   function showYourDaysWindow() {
     endFlow();
+    // The links two by two, so the window fits a phone's screen (Adam, 2026-11-30, 6:06 PM)
     C.showWindow(`<h2 class="text-lg font-bold pr-10">Your days</h2>
       <div class="mt-2 text-sm" data-your-days><p class="text-stone-500">Looking over your days…</p></div>
-      <div class="mt-4 rounded-xl bg-stone-50 p-2">
+      <div class="mt-4 rounded-xl bg-stone-50 p-2" style="display:grid;grid-template-columns:1fr 1fr;column-gap:12px" data-rd-links>
         ${link('data-rd="report"', "Report a day")}
         ${link('data-rd="edit"', "Edit my sales details")}
         ${codesOn() ? link('data-rd="mycode"', "My recovery code") : ""}
+        ${link('data-rd="view-sales"', "View estimated &amp; actual sales")}
       </div>`);
     renderNote(false);
   }
@@ -919,7 +912,8 @@ const Redesign = (() => {
     const parts = salesReady ? methodParts(model(), key) : null, ans = answersHere()[key];
     const act = (label, primary) => `<div class="mt-3">${C.btn(`data-rd="day-report" data-key="${key}"`, label, primary)}</div>`;
     let report = "";
-    if (ans) report = `<div class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-900"><strong>Actual:</strong> ${ans.answer === "didn't work" ? "you reported that you didn't work this day." : escapeHtml(answerText(key, ans.answer))}</div>${act("Change my report")}`;
+    if (ans) report = `<div class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-900"><strong>Actual:</strong> ${ans.answer === "didn't work" ? "you reported that you didn't work this day." : escapeHtml(answerText(key, ans.answer))}
+      <div><button type="button" class="rd-blue-link" data-rd="day-report" data-key="${key}">Change my report</button></div></div>`;
     else if (canReport(key)) report = act("Report sales for this day", true);
     else if (daysAhead(key) === 0) report = `<p class="mt-3 text-sm text-stone-600">You can report today's sales after 4 PM.</p>`;
     const title = `<p class="text-xs font-semibold uppercase tracking-wide text-emerald-800">Estimated Sales</p><h2 class="mt-1 text-lg font-bold leading-snug pr-10">${escapeHtml(C.fmtLong(key))}</h2>`;
@@ -1034,23 +1028,32 @@ const Redesign = (() => {
     body.fit .rd-small h1 { font-size: 13px; }
     body.fit .rd-small #rd-month #month-title { font-size: 11.5px; }
 
-    /* The two tabs, attached to the calendar. The open one has the calendar's colors and runs into it. */
-    body.rd-on { --rd-frame: #fafaf9; --rd-line: #d6d3d1; --rd-ink: #064e3b; --rd-accent: #f59e0b; --rd-wk-ink: #78716c; --rd-wk-line: #e7e5e4; }
-    body.rd-on.rd-sales { --rd-frame: #ecfdf5; --rd-line: #6ee7b7; --rd-ink: #065f46; --rd-accent: #059669; --rd-wk-ink: #047857; --rd-wk-line: #a7f3d0; }
-    #rd-tabs { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; position: relative; z-index: 2; margin-bottom: -1px; }
-    #rd-tabs > button { flex: 0 1 auto; min-width: 0; padding: 9px 18px 8px; border: 1px solid #d6d3d1; border-bottom: 0; border-radius: 12px 12px 0 0;
-      background: #e7e5e4; color: #57534e; font-size: 16px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    /* The two tabs, each in its own calendar's colors: Event Calendar orange, Estimated Sales green (Adam, 2026-11-30,
+       6:06 PM). The open tab runs into its calendar. The other calendar sits behind it, a little raised: its tab, and its
+       top edge showing in the space between the two tabs. Each tab is 43% of the calendar's width. */
+    body.rd-on { --ev-frame: #fff7ed; --ev-back: #ffedd5; --ev-line: #fdba74; --ev-ink: #9a3412; --ev-accent: #f97316; --ev-wk-ink: #9a3412; --ev-wk-line: #fed7aa;
+      --sa-frame: #ecfdf5; --sa-back: #d1fae5; --sa-line: #6ee7b7; --sa-ink: #065f46; --sa-accent: #059669; --sa-wk-ink: #047857; --sa-wk-line: #a7f3d0;
+      --rd-frame: var(--ev-frame); --rd-line: var(--ev-line); --rd-ink: var(--ev-ink); --rd-accent: var(--ev-accent); --rd-wk-ink: var(--ev-wk-ink); --rd-wk-line: var(--ev-wk-line);
+      --rd-back: var(--sa-back); --rd-back-line: var(--sa-line); --rd-back-ink: var(--sa-ink); }
+    body.rd-on.rd-sales { --rd-frame: var(--sa-frame); --rd-line: var(--sa-line); --rd-ink: var(--sa-ink); --rd-accent: var(--sa-accent); --rd-wk-ink: var(--sa-wk-ink); --rd-wk-line: var(--sa-wk-line);
+      --rd-back: var(--ev-back); --rd-back-line: var(--ev-line); --rd-back-ink: var(--ev-ink); }
+    #rd-tabs { display: flex; align-items: flex-end; position: relative; z-index: 2; margin-bottom: -1px; }
+    #rd-tabs > [role="tab"] { flex: 0 0 43%; min-width: 0; position: relative; padding: 9px 8px 8px; border: 1px solid; border-bottom: 0; border-radius: 12px 12px 0 0;
+      font-size: 16px; font-weight: 700; line-height: 1.2; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       cursor: pointer; transition: background-color .2s, color .2s, border-color .2s, box-shadow .2s; }
-    #rd-tabs > button[aria-selected="false"] { margin-bottom: 1px; padding-top: 7px; padding-bottom: 6px; }
-    #rd-tabs > button[aria-selected="false"]:hover { background: #d6d3d1; color: #292524; }
-    #rd-tabs > button[aria-selected="true"] { background: var(--rd-frame); color: var(--rd-ink); border-color: var(--rd-line); box-shadow: inset 0 3px 0 var(--rd-accent); cursor: default; }
-    #rd-tabs > button:focus-visible { outline: 2px solid #1e3a8a; outline-offset: -2px; }
-    body.fit #rd-tabs { zoom: var(--page-grow, 1); gap: 8px; }
-    body.fit #rd-tabs > button { padding: 7px 12px 6px; font-size: 13px; border-radius: 10px 10px 0 0; }
-    body.fit #rd-tabs > button[aria-selected="false"] { padding-top: 5px; padding-bottom: 4px; }
-    body.rd-on #calendar { border: 1px solid var(--rd-line); box-shadow: 0 1px 2px rgba(0,0,0,.05); transition: border-color .2s; }
-    body.rd-on:not(.rd-sales) #calendar { border-top-left-radius: 0; }
-    body.rd-on.rd-sales #calendar { border-top-right-radius: 0; }
+    #rd-tabs > [aria-selected="true"] { z-index: 3; background: var(--rd-frame); color: var(--rd-ink); border-color: var(--rd-line); box-shadow: inset 0 3px 0 var(--rd-accent); cursor: default; }
+    #rd-tabs > [aria-selected="false"] { z-index: 1; margin-bottom: 1px; padding-top: 7px; padding-bottom: 6px; background: var(--rd-back); color: var(--rd-back-ink); border-color: var(--rd-back-line); }
+    #rd-tabs > [aria-selected="false"]:hover { filter: brightness(.96); }
+    #rd-tabs > [role="tab"]:focus-visible { outline: 2px solid #1e3a8a; outline-offset: -2px; }
+    /* the calendar behind: its top edge between the tabs, joined to its tab (it covers the tab's side line there) */
+    #rd-tabs > .rd-peek { flex: 1 1 auto; position: relative; z-index: 2; height: 9px; margin-bottom: 1px; background: var(--rd-back); border-top: 1px solid var(--rd-back-line); transition: background-color .2s, border-color .2s; }
+    body.rd-on:not(.rd-sales) #rd-tabs > .rd-peek { margin-right: -1px; }
+    body.rd-on.rd-sales #rd-tabs > .rd-peek { margin-left: -1px; }
+    body.fit #rd-tabs { zoom: var(--page-grow, 1); }
+    body.fit #rd-tabs > [role="tab"] { padding: 7px 6px 6px; font-size: 13px; border-radius: 10px 10px 0 0; }
+    body.fit #rd-tabs > [aria-selected="false"] { padding-top: 5px; padding-bottom: 4px; }
+    body.fit #rd-tabs > .rd-peek { height: 7px; }
+    body.rd-on #calendar { border: 1px solid var(--rd-line); border-top-left-radius: 0; border-top-right-radius: 0; box-shadow: 0 1px 2px rgba(0,0,0,.05); transition: border-color .2s; }
     body.rd-on #calendar .cal-weekdays { background: var(--rd-frame); color: var(--rd-wk-ink); border-bottom-color: var(--rd-wk-line); transition: background-color .2s; }
 
     /* Estimated Sales squares */
@@ -1103,6 +1106,7 @@ const Redesign = (() => {
     body.fit #rd-ask .rd-ask-go { padding: 0 14px; }
     body.fit #rd-ask #your-days-link { margin: -12px 0; }
     #rd-ask.rd-live .rd-ask-go { opacity: 1; cursor: pointer; }
+    .rd-blue-link { display: inline-flex; align-items: center; min-height: 40px; margin: -6px 0 -10px; padding: 0; font-size: 14px; font-weight: 700; color: #1d4ed8; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
     #rd-ask.rd-live .rd-soon { color: #065f46; background: #ecfdf5; border-color: #6ee7b7; }
     /* The Ask window sits at the top of the screen, so a phone's keyboard can't cover the question box */
     #checkin-modal:has([data-rd-askwin]) > .relative { align-items: flex-start; }
@@ -1131,7 +1135,7 @@ const Redesign = (() => {
     tabs.id = "rd-tabs";
     tabs.setAttribute("role", "tablist");
     tabs.setAttribute("aria-label", "Calendars");
-    tabs.innerHTML = `<button type="button" role="tab" id="rd-tab-events" aria-selected="true" aria-controls="calendar">Event Calendar</button><button type="button" role="tab" id="rd-tab-sales" aria-selected="false" aria-controls="calendar">Estimated Sales</button>`;
+    tabs.innerHTML = `<button type="button" role="tab" id="rd-tab-events" aria-selected="true" aria-controls="calendar">Event Calendar</button><span class="rd-peek" aria-hidden="true"></span><button type="button" role="tab" id="rd-tab-sales" aria-selected="false" aria-controls="calendar">Estimated Sales</button>`;
     cal.before(tabs);
     tabs.addEventListener("click", (e) => { const t = e.target.closest("[role=tab]"); if (t) showTab(t.id === "rd-tab-sales"); });
     // Ask AI, in place of the Categories key under Estimated Sales
@@ -1378,6 +1382,7 @@ const Redesign = (() => {
     if (a === "method") return methodWindow(t.dataset.key);
     if (a === "day-report") return Checkin.reportFromDetails(t.dataset.key);
     if (a === "ask-send") return sendAsk();
+    if (a === "view-sales") { endFlow(); C.closeWindow(); return showTab(true); }
     if (a === "done") { endFlow(); return C.closeWindow(); }
     if (a === "report-recent") { endFlow(); C.closeWindow(); if (!C.showFirstQuestion()) toast("You've reported every recent day. Tap any day on the calendar to report it."); else ls.set(C.K.day, C.todayKey()); return; }
     if (a === "report") { endFlow(); C.closeWindow(); return C.startPicking(); }
