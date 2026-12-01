@@ -11,7 +11,8 @@
 //    sales details and the recovery code;
 //  - on a browser with no history, "Have you used this calendar before?": a recovery code brings a vendor's days back;
 //  - a longer tutorial (2026-12-01): after the Event Calendar's day details and one of its events (tour.js), the
-//    pointer taps Estimated Sales and a day there, then ▶️ Replay / ❎ Close. Everyone sees it once.
+//    pointer taps Estimated Sales, a day there and its "Report sales for this day" (the answers show), then
+//    ▶️ Replay / ❎ Close. Everyone sees it once.
 // Live for everyone since 2026-11-30 (Adam: publish "everything we've changed and making it all live for every user"
 // after the last audit). With forEveryone false it would run only on phones that opened the calendar with ?try=new
 // (?try=off turns it off again), and every other phone would keep the earlier version: none of the hooks below set.
@@ -1253,14 +1254,47 @@ const Redesign = (() => {
 
   // ---------------------------------------------------------------- the tutorial's new steps (Adam, 2026-12-01)
   // After the Event Calendar's day details and one of its events (tour.js): the pointer taps the Estimated Sales tab,
-  // with a line on what that calendar shows, then taps a day there and its window opens. It ends back on the Event
-  // Calendar. Everyone sees it once: new visitors on their first visit, everyone else at the start of their next one.
+  // with a line on what that calendar shows, then taps a day there and its window opens, then its "Report sales for
+  // this day" and the answers show. It ends back on this month's Event Calendar. Everyone sees it once: new visitors on their first visit, everyone else at the start of their next one.
   // fm:tourCalendarsSeen keeps when, and on which visit (start() counts the visits after it).
   const TOUR_KEY = KEY.tour;
   const tourSeen = () => !!ls.get(TOUR_KEY);
   const tourVisit = () => { const v = ls.get(TOUR_KEY); return v && typeof v === "object" && Number.isFinite(v.visit) ? v.visit : 0; };
-  const TT = { read: 3200, slide: 900, settle: 500, glide: 1800, tap: 800, look: 2400, details: 5500, still: 5500 };
+  const TT = { read: 3200, slide: 900, settle: 500, glide: 1800, tap: 800, look: 2400, details: 5500, window: 3000, answers: 5000, still: 5500 };
   let tourWindow = false;
+  // The day the tutorial opens on Estimated Sales: one whose window has "Report sales for this day", for the pointer
+  // to tap (Adam, 2026-12-01, 7:21 AM): today once it can be reported (from 4 PM), otherwise the latest earlier day
+  // not yet reported (or, if every one is, the latest), two weeks back at most. Days of this month come first, so
+  // only on the 1st of a month before 4 PM does it reach back into last month.
+  function tourDay() {
+    const answers = ls.get(C.K.answers, {}) || {}, month = C.todayKey().slice(0, 7), here = [], before = [];
+    for (let i = 0; i <= 14; i++) {
+      const d = parseDate(C.todayKey());
+      d.setDate(d.getDate() - i);
+      const k = toKey(d);
+      if (canReport(k)) (k.slice(0, 7) === month ? here : before).push(k);
+    }
+    const pick = (ks) => ks.find((k) => !answers[k]) || ks[0];
+    return pick(here) || pick(before) || null;
+  }
+  // The pointer moves up to "Report sales for this day" (or "Change my report") and the answers show for a few
+  // seconds, so vendors see how general a report is (Adam, 2026-12-01, 7:21 AM). Nothing is sent: the window closes
+  // when the tutorial ends. The caption steps aside so every answer shows.
+  async function reportStep(signal, day, still) {
+    const btn = C.box().querySelector('[data-rd="day-report"]');
+    if (!btn) return Tour.sleep(still ? TT.still / 2 : TT.details - TT.window, signal);
+    if (!still) {
+      await Tour.pointTo(btn, signal, { settle: 400, glide: TT.glide, tap: TT.tap });
+      Tour.clearLayer();
+    }
+    Tour.hideCaption();
+    Checkin.reportFromDetails(day);
+    unfocus();
+    await Tour.sleep(still ? TT.still : TT.answers, signal);
+  }
+  // A window opened by the tutorial focuses its first button, which then shows a ring (no finger really tapped), so
+  // the first answer could look already chosen: the tutorial takes the focus off
+  const unfocus = () => { const el = document.activeElement; if (el && el !== document.body && el.blur) el.blur(); };
   function tourSteps() {
     Tour.extend({
       before: ({ replay }) => { if (!replay) ls.set(TOUR_KEY, { at: new Date().toISOString(), visit: visitNumber() }); loadForSales(); },
@@ -1268,13 +1302,23 @@ const Redesign = (() => {
         const word = Tour.isTouch() ? "Tap" : "Click";
         const about = `${word} Estimated Sales to see your own estimate for every day: how your sales may compare with your average for that day of the week.`;
         const days = `${word} any day there to see how its estimate was worked out, and to report how your day went.`;
-        const daySel = key && `#calendar [data-date="${key}"]`;
+        const day = tourDay() || key;
+        const daySel = day && `#calendar [data-date="${day}"]`;
+        // On the 1st of a month before 4 PM the day is yesterday, in last month: the calendar goes back a month for it
+        const toMonth = async () => {
+          if (!day || day.slice(0, 7) === C.todayKey().slice(0, 7) || state.offset === -1) return;
+          await showMonth(-1);
+          for (let i = 0; i < 20 && !document.querySelector(daySel); i++) await Tour.sleep(150, signal);
+        };
         if (Tour.reducedMotion()) {
           Tour.showCaption(about, { center: true }); showTab(true);
           await Tour.sleep(TT.still, signal);
-          if (daySel && document.querySelector(daySel)) { salesDayWindow(key); tourWindow = true; }
+          await toMonth();
+          if (!daySel || !document.querySelector(daySel)) return;
+          salesDayWindow(day); tourWindow = true; unfocus();
           Tour.showCaption(days);
-          await Tour.sleep(TT.still, signal);
+          await Tour.sleep(TT.still / 2, signal);
+          await reportStep(signal, day, true);
           return;
         }
         Tour.showCaption(about, { center: true });
@@ -1285,19 +1329,23 @@ const Redesign = (() => {
         showTab(true);
         for (let i = 0; i < 20 && !salesReady; i++) await Tour.sleep(200, signal); // the estimates, about 4 seconds at most
         await Tour.sleep(TT.look, signal);
+        await toMonth();
         if (!daySel || !document.querySelector(daySel)) return;
         Tour.showCaption(days, { center: true });
         await Tour.sleep(TT.read, signal);
         Tour.moveCaptionDown(TT.slide);
         await Tour.pointTo(daySel, signal, { settle: TT.settle, glide: TT.glide, tap: TT.tap });
         Tour.clearLayer();
-        salesDayWindow(key);
+        salesDayWindow(day);
         tourWindow = true;
-        await Tour.sleep(TT.details, signal);
+        unfocus();
+        await Tour.sleep(TT.window, signal);
+        await reportStep(signal, day, false);
       },
       onEnd: () => {
         if (tourWindow) { tourWindow = false; C.closeWindow(); }
         showTab(false);
+        if (state.offset !== 0) showMonth(0);
       },
     });
   }

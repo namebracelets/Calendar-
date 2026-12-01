@@ -175,6 +175,9 @@ const Tour = (() => {
   // the pointer moves. The day's details show for 3 seconds, then one of its events unfolds for about 5 seconds.
   const T = { start: 400, read: 3000, slide: 900, settle: 700, glide: 2400, tap: 800, details: 3000, glide2: 1800, event: 6500, still: 7000 };
 
+  // A window the tutorial opens focuses its first button (the ×), which then shows a ring, as no finger really tapped
+  const unfocus = () => { const el = document.activeElement; if (el && el !== document.body && el.blur) el.blur(); };
+
   // The second step (Adam, 2026-12-01): in the day's details the pointer taps an event, and its card unfolds.
   const EVENT_TAP = "Tap on any event for further details: start times, expected attendance, demographics of the crowd, etc.";
   const EVENT_CLICK = "Click on any event for further details: start times, expected attendance, demographics of the crowd, etc.";
@@ -298,10 +301,11 @@ const Tour = (() => {
         clearLayer();
         openModal(key);
         openedModal = true;
+        unfocus();
         await sleep(T.details, signal);
       }
       if (key && state.days[key]) {
-        if (!openedModal) { openModal(key); openedModal = true; } // reduced motion: the day opens without the pointer
+        if (!openedModal) { openModal(key); openedModal = true; unfocus(); } // reduced motion: the day opens without the pointer
         await showEvent(signal, still);
       }
       if (ext && ext.after) {
