@@ -112,9 +112,9 @@ A day's details show something like "8 vendors answered: 3 very busy, 2 somewhat
 
 No answers reached the Sheet before the morning of 2026-11-30: the form wasn't taking them, and since the app can't see Google's reply, it counted each one as sent. The first time each phone opens the calendar after that fix shipped, it sends its saved answers from before then once more (`queueMissedAnswers` in `assets/checkin.js`, remembered in `fm:caughtUp`).
 
-## The redesigned check-in (being tried out)
+## The new version (live for everyone since 2026-11-30)
 
-`assets/redesign.js` holds the new version (Adam's spec of 2026-11-28/29). Until `REDESIGN.forEveryone` is `true`, it runs only on a phone that opened the calendar with `?try=new`; every other phone keeps the version above, and `checkin.js` behaves exactly as before (its `hooks` stay empty).
+`assets/redesign.js` holds the new version (Adam's spec of 2026-11-28/29 and his changes through 2026-11-30). It has been live for every phone since 2026-11-30, 11:45 PM (`REDESIGN.forEveryone = true`; Adam: publish everything after the last audit, and Ask AI's first answer). Setting `forEveryone` back to `false` would return every phone to the version above except those that opened the calendar with `?try=new`; `checkin.js` then behaves exactly as before (its `hooks` stay empty).
 
 - **Test links:** `?try=new` turns it on for that phone; `?try=new&step=2` or `&step=3` walks through it as on a second or third visit (answers and details are kept); `?try=off` turns it off. A private window with `?try=new` shows a brand-new visitor's view.
 - **Visits:** a visit is the first time the calendar is opened on a new day (`fm:visits`). Vendors from before count their next visit as their second.

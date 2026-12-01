@@ -1,16 +1,20 @@
-// The redesigned vendor check-in (Adam's spec of 2026-11-28/29; feature list items 18 and 19):
+// The redesigned calendar and vendor check-in (Adam's spec of 2026-11-28/29, and his changes through 2026-11-30;
+// feature list items 18–26):
 //  - a one-time setup, offered on a vendor's second visit right after they report a day, or in place of the daily
 //    question on their third visit: a recovery code, then three short steps (busy and slow days, the week compared
 //    with a Saturday, who buys), then thanks;
 //  - the daily answers with each vendor's own percentages;
-//  - a YOUR DAYS button and window: "Days that look best for you" (from the vendor's details or typical ones, the
-//    calendar's crowds and, more and more, their own reports) and "What your reports show";
+//  - two calendars on tabs: the Event Calendar and Estimated Sales (each day's estimate, and what was reported), with
+//    Ask AI (one question a day) under Estimated Sales;
+//  - a YOUR DAYS button and window: "What your reports show" and links to report a day, the other calendar, the
+//    sales details and the recovery code;
 //  - on a browser with no history, "Have you used this calendar before?": a recovery code brings a vendor's days back.
-// Until REDESIGN.forEveryone is true it runs only on phones that opened the calendar with ?try=new (?try=off turns it
-// off again). Every other phone keeps the earlier version: none of the hooks below are set there.
+// Live for everyone since 2026-11-30 (Adam: publish "everything we've changed and making it all live for every user"
+// after the last audit). With forEveryone false it would run only on phones that opened the calendar with ?try=new
+// (?try=off turns it off again), and every other phone would keep the earlier version: none of the hooks below set.
 
 const REDESIGN = {
-  forEveryone: false,
+  forEveryone: true, // Adam, 2026-11-30, after the audit and Ask AI's first answer
   // The Google script's web app link (…/exec), from apps-script/calendar-codes.gs in the answers Sheet. Blank: no codes yet.
   codesUrl: "https://script.google.com/macros/s/AKfycbyanhA41umt_b2apGWCSTIn31BYNHC0ilB4fqoYns5KEM6b2qUq7OJ150dlKDbAE0Dcow/exec", // Adam, 2026-11-30
   version: "v2026.12", // sent with answers given in this version; text, so the Sheet keeps it as written
@@ -1227,7 +1231,14 @@ const Redesign = (() => {
   async function askContext() {
     await Promise.race([loadForSales(), new Promise((r) => setTimeout(r, 8000))]);
     const m = model(), d = m.d, b = d.bands, now = new Date();
-    const L = [`Now: ${C.fmtLong(C.todayKey())}, ${now.getFullYear()}, ${now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} in New Orleans.`];
+    // Weeks as on the calendar, Sunday to Saturday, so "next week" can't be misread (2026-11-30: Ask AI's first answer
+    // took this week's Thursday for next week's)
+    const wkStart = (k) => { const x = parseDate(k); x.setDate(x.getDate() - x.getDay()); return x; };
+    const span = (x) => { const y = new Date(x); y.setDate(y.getDate() + 6); return `${DAY3[0]} ${MONTHS_SHORT[x.getMonth()]} ${x.getDate()} – ${DAY3[6]} ${MONTHS_SHORT[y.getMonth()]} ${y.getDate()}`; };
+    const thisWeek = wkStart(C.todayKey()), nextWeek = new Date(thisWeek); nextWeek.setDate(nextWeek.getDate() + 7);
+    const weekOf = (k) => { const n = Math.round((wkStart(k) - thisWeek) / 6048e5); return n === 0 ? "this week" : n === 1 ? "next week" : n === 2 ? "the week after next" : ""; };
+    const L = [`Now: ${C.fmtLong(C.todayKey())}, ${now.getFullYear()}, ${now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} in New Orleans.`,
+      `Weeks run Sunday to Saturday, as on the calendar: this week is ${span(thisWeek)}; next week is ${span(nextWeek)}.`];
     L.push(`Sales details (${Object.keys(d.given).length ? "the vendor's own" : "typical ones; the vendor hasn't given theirs"}):`);
     L.push(`- Very busy: more than ${b.busy}% above their average; normal: within ${b.normal}%; very slow: more than ${b.slow}% below.`);
     L.push(`- Their week, with Saturday = 100: ${d.week.map((v, i) => `${DAY3[i]} ${v}`).join(", ")}.`);
@@ -1248,7 +1259,7 @@ const Redesign = (() => {
     L.push("Their next 14 days (est. = estimated sales compared with their average for that weekday in that month; market visitors against a usual day of that weekday in that month; the biggest kinds of crowds; weather in market hours):");
     const ans = answersHere(), next14 = twoWeeks(m);
     for (const e of next14) {
-      const dd = parseDate(e.key), head = `${DAY3[e.wd]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()}${e.key === C.todayKey() ? " (today)" : ""}`;
+      const dd = parseDate(e.key), head = `${DAY3[e.wd]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()} (${e.key === C.todayKey() ? "today, " : ""}${weekOf(e.key)})`;
       if (e.missing) { L.push(`- ${head}: no calendar for this day yet.`); continue; }
       const x = e.x, t = m.typFor(x).total;
       const parts = [`est. ${pctText(e.pct)}`, `sales index ${index(e)}`, `${near(x.total)} market visitors${t ? ` (a usual ${C.WEEKDAY[x.wd]} in ${MONTHS_LONG[dd.getMonth()]}: ${near(t)})` : ""}`];
