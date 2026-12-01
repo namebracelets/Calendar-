@@ -1,5 +1,5 @@
-// The redesigned calendar and vendor check-in (Adam's spec of 2026-11-28/29, and his changes through 2026-11-30;
-// feature list items 18–26):
+// The redesigned calendar and vendor check-in (Adam's spec of 2026-11-28/29, and his changes through 2026-12-01;
+// feature list items 18–27):
 //  - a one-time setup, offered on a vendor's second visit right after they report a day, or in place of the daily
 //    question on their third visit: a recovery code, then three short steps (busy and slow days, the week compared
 //    with a Saturday, who buys), then thanks;
@@ -8,7 +8,9 @@
 //    Ask AI (one question a day) under Estimated Sales;
 //  - a YOUR DAYS button and window: "What your reports show" and links to report a day, the other calendar, the
 //    sales details and the recovery code;
-//  - on a browser with no history, "Have you used this calendar before?": a recovery code brings a vendor's days back.
+//  - on a browser with no history, "Have you used this calendar before?": a recovery code brings a vendor's days back;
+//  - a longer tutorial (2026-12-01): after the Event Calendar's day details, the pointer taps Estimated Sales and a day
+//    there. Everyone sees it once: new visitors on their first visit, everyone else at the start of their next one.
 // Live for everyone since 2026-11-30 (Adam: publish "everything we've changed and making it all live for every user"
 // after the last audit). With forEveryone false it would run only on phones that opened the calendar with ?try=new
 // (?try=off turns it off again), and every other phone would keep the earlier version: none of the hooks below set.
@@ -125,6 +127,12 @@ const Redesign = (() => {
     const n = countVisit();
     sendDetails();
     if (!Tour.hasSeen()) return codesOn() && !hasHistory() ? askReturning() : Tour.playTutorial();
+    // Everyone who saw the earlier tutorial sees the new one once (Adam, 2026-12-01), at the start of their next
+    // visit; the day's question (or the one-time offer) follows when it ends
+    if (!tourSeen()) return Tour.playTutorial({ then: () => checkIn(n) });
+    checkIn(n);
+  }
+  function checkIn(n) {
     if (!setupState() && n >= 3) return offerSetup("in-place"); // once, in place of the daily question
     // A weekday the vendor marked "rarely/never work": no daily question, unless it hasn't been asked in over a week
     // (Adam, 2026-11-30, 11:57 AM)
@@ -1197,6 +1205,55 @@ const Redesign = (() => {
     if (cal.querySelector(".day-cell")) fitToScreen();
   }
 
+  // ---------------------------------------------------------------- the tutorial's new steps (Adam, 2026-12-01)
+  // After the Event Calendar's day details (as before): the pointer taps the Estimated Sales tab, with a line on what
+  // that calendar shows, then taps a day there and its window opens. It ends back on the Event Calendar. Everyone
+  // sees it once: new visitors on their first visit, everyone else at the start of their next one (fm:tourCalendarsSeen).
+  const TOUR_KEY = "fm:tourCalendarsSeen";
+  const tourSeen = () => !!ls.get(TOUR_KEY);
+  const TT = { read: 3200, slide: 900, settle: 500, glide: 1800, tap: 800, look: 2400, details: 5500, still: 5500 };
+  let tourWindow = false;
+  function tourSteps() {
+    Tour.extend({
+      before: ({ replay }) => { if (!replay) ls.set(TOUR_KEY, new Date().toISOString()); loadForSales(); },
+      after: async (signal, { key }) => {
+        const word = Tour.isTouch() ? "Tap" : "Click";
+        const about = `${word} Estimated Sales to see your own estimate for every day: how your sales may compare with your average for that day of the week.`;
+        const days = `${word} any day there to see how its estimate was worked out, and to report how your day went.`;
+        const daySel = key && `#calendar [data-date="${key}"]`;
+        if (Tour.reducedMotion()) {
+          Tour.showCaption(about, { center: true }); showTab(true);
+          await Tour.sleep(TT.still, signal);
+          if (daySel && document.querySelector(daySel)) { salesDayWindow(key); tourWindow = true; }
+          Tour.showCaption(days);
+          await Tour.sleep(TT.still, signal);
+          return;
+        }
+        Tour.showCaption(about, { center: true });
+        await Tour.sleep(TT.read, signal);
+        Tour.moveCaptionDown(TT.slide);
+        await Tour.pointTo("#rd-tab-sales", signal, { settle: TT.settle, glide: TT.glide, tap: TT.tap });
+        Tour.clearLayer();
+        showTab(true);
+        for (let i = 0; i < 20 && !salesReady; i++) await Tour.sleep(200, signal); // the estimates, about 4 seconds at most
+        await Tour.sleep(TT.look, signal);
+        if (!daySel || !document.querySelector(daySel)) return;
+        Tour.showCaption(days, { center: true });
+        await Tour.sleep(TT.read, signal);
+        Tour.moveCaptionDown(TT.slide);
+        await Tour.pointTo(daySel, signal, { settle: TT.settle, glide: TT.glide, tap: TT.tap });
+        Tour.clearLayer();
+        salesDayWindow(key);
+        tourWindow = true;
+        await Tour.sleep(TT.details, signal);
+      },
+      onEnd: () => {
+        if (tourWindow) { tourWindow = false; C.closeWindow(); }
+        showTab(false);
+      },
+    });
+  }
+
   // ---------------------------------------------------------------- Ask AI (Adam, 2026-11-30, 5:01 and 5:29 PM)
   // One question a day per vendor, counted by the Google script, which asks Claude through Anthropic's API with Adam's
   // key (in the script's settings). The question goes with the vendor's next two weeks as this phone sees them, their
@@ -1507,6 +1564,7 @@ const Redesign = (() => {
     }
     C.updateYourDaysLink();
     setUpCalendars();
+    tourSteps();
   }
 
   return { on, start, _model: model, _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,

@@ -139,12 +139,35 @@ const Tour = (() => {
     if (current) { const c = current; current = null; c.abort(); c.cleanup(); }
   }
 
+  // A tap that stops the tutorial mustn't also press whatever then() puts under the finger (the day's question):
+  // then() waits for the finger to lift and that tap's click (swallowed), or 400 ms after it lifts, 3 s at most.
+  let tapStopped = false;
+  function afterTap(fn) {
+    if (!tapStopped) return fn();
+    tapStopped = false;
+    const ups = ["pointerup", "pointercancel", "touchend", "touchcancel"];
+    let done = false, timer = 0;
+    const go = () => {
+      if (done) return;
+      done = true; clearTimeout(timer);
+      window.removeEventListener("click", eat, true);
+      ups.forEach((t) => window.removeEventListener(t, up, true));
+      fn();
+    };
+    const eat = (e) => { e.preventDefault(); e.stopPropagation(); setTimeout(go, 0); };
+    const up = () => { clearTimeout(timer); timer = setTimeout(go, 400); };
+    window.addEventListener("click", eat, true);
+    ups.forEach((t) => window.addEventListener(t, up, true));
+    timer = setTimeout(go, 3000);
+  }
+
   // Run an animation script; input from the person ends it immediately.
   async function run(script, { onEnd } = {}) {
+    tapStopped = false;
     stop();
     const ctl = new AbortController();
     const events = ["pointerdown", "keydown", "wheel", "touchstart"];
-    const interrupt = () => stop();
+    const interrupt = (e) => { tapStopped = e.type === "pointerdown" || e.type === "touchstart"; stop(); };
     const cleanup = () => {
       events.forEach((t) => window.removeEventListener(t, interrupt, true));
       clearLayer();
@@ -175,10 +198,18 @@ const Tour = (() => {
   // first, then slides to the bottom while the pointer moves; the day's details then stay open for 5 seconds.
   const T = { start: 400, read: 3000, slide: 900, settle: 700, glide: 2400, tap: 800, details: 5000, still: 7000 };
 
-  function playTutorial({ replay = false } = {}) {
+  // More steps after the day's details, set by the new version (redesign.js: its Estimated Sales tab, then a day
+  // there; 2026-12-01). before() runs as the tutorial starts, after(signal, { key }) once the day's details close,
+  // onEnd() whenever it ends, finished or stopped by a tap. Without it the tutorial is as before.
+  let ext = null;
+  const extend = (x) => { ext = x; };
+
+  // then: what to do once it's over (finished or stopped), e.g. the day's question for a returning vendor
+  function playTutorial({ replay = false, then } = {}) {
     if (!replay) ls.set(SEEN_KEY, new Date().toISOString()); // set when it starts, so a reload doesn't replay it
     const caption = isTouch() ? CAPTION_TAP : CAPTION_CLICK;
     let openedModal = false;
+    if (ext && ext.before) ext.before({ replay });
     return run(async (signal) => {
       if (state.offset !== 0) { await showMonth(0); }
       const key = targetDay();
@@ -186,19 +217,28 @@ const Tour = (() => {
       if (reducedMotion() || !sel || !document.querySelector(sel)) {
         showCaption(caption, { center: true });
         await sleep(T.still, signal);
-        return;
+      } else {
+        await sleep(T.start, signal);
+        showCaption(caption, { center: true }); // read it in the middle of the screen first
+        await sleep(T.read, signal);
+        moveCaptionDown(T.slide);               // then it slides down out of the way
+        await pointTo(sel, signal, { settle: T.settle, glide: T.glide, tap: T.tap });
+        clearLayer();
+        openModal(key);
+        openedModal = true;
+        await sleep(T.details, signal);
       }
-      await sleep(T.start, signal);
-      showCaption(caption, { center: true }); // read it in the middle of the screen first
-      await sleep(T.read, signal);
-      moveCaptionDown(T.slide);               // then it slides down out of the way
-      await pointTo(sel, signal, { settle: T.settle, glide: T.glide, tap: T.tap });
-      clearLayer();
-      openModal(key);
-      openedModal = true;
-      await sleep(T.details, signal);
-    }, { onEnd: () => { if (openedModal) closeModal(); } });
+      if (ext && ext.after) {
+        if (openedModal) { closeModal(); openedModal = false; }
+        clearLayer();
+        await ext.after(signal, { key });
+      }
+    }, { onEnd: () => {
+      if (openedModal) closeModal();
+      if (ext && ext.onEnd) ext.onEnd();
+      if (then) afterTap(then); else tapStopped = false;
+    } });
   }
 
-  return { hasSeen, playTutorial, pointTo, showCaption, moveCaptionDown, hideCaption, run, stop, sleep, isTouch, reducedMotion };
+  return { hasSeen, playTutorial, extend, pointTo, showCaption, moveCaptionDown, hideCaption, clearLayer, run, stop, sleep, isTouch, reducedMotion };
 })();
