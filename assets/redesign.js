@@ -496,9 +496,16 @@ const Redesign = (() => {
   const factorFor = (group, conds) => conds.reduce((f, c) => Math.min(f, WEATHER[c][group]), 1);
   const groupFactor = (g, wx) => Math.min(1 - rainLoss(wx.score, g), factorFor(g, wx.conds));
   // A day's weather in market hours: the forecast for coming days, what happened for past ones
-  function weatherOf(key) {
-    if (typeof Weather === "undefined") return null;
-    const w = Weather.get(key);
+  const weatherOf = (key) => (typeof Weather === "undefined" ? null : scoreWeather(Weather.get(key)));
+  // …and for a past day, the forecast as it stood the day before (null if it isn't known)
+  const dayBeforeOf = (key) => (typeof Weather === "undefined" || !Weather.pastForecast ? null : scoreWeather(Weather.pastForecast(key)));
+  // Both, for an estimate: the day-before forecast only alongside what happened
+  function weatherPair(key) {
+    const wx = weatherOf(key);
+    return { wx, fc: wx && wx.w.kind === "observed" ? dayBeforeOf(key) : null };
+  }
+  const pastForecasts = () => (typeof Weather !== "undefined" && Weather.loadPast ? Weather.loadPast() : null);
+  function scoreWeather(w) {
     if (!w || (w.kind !== "forecast" && w.kind !== "observed") || !Array.isArray(w.hours)) return null;
     const hs = w.hours.slice(10, 17);
     if (!hs.some(Boolean)) return null;
@@ -521,16 +528,28 @@ const Redesign = (() => {
     else if (w.hi != null && w.hi < 50) conds.push("cold");
     return { w, score, total, chance, wetHours, worst, conds };
   }
-  // How the weather changes this vendor's crowd: each listing's visitors by group, weighed by the vendor's customers
-  function weatherFactor(day, W, wx) {
-    if (!wx || (wx.score <= 0 && !wx.conds.length)) return 1;
+  // Past days: how much of each group's response to the weather follows the forecast they saw the day before, rather
+  // than the weather on the day (Adam, 2026-11-30, 8:06 PM: people who stayed home over a threat of rain that never
+  // came, and people caught out by rain nobody forecast). Judgment calls, to be tested against vendors' reports,
+  // anchored on a survey of 1,000 UK adults (The Harris Poll, "The Forecast Effect"): 96% check the forecast before
+  // deciding to visit an outdoor attraction, 61% decide the day before or on the day, and 60% have cancelled plans over a
+  // poor forecast that turned out better than expected. Regional day-trippers plan furthest ahead; locals decide about
+  // half the day before and half on the day; visitors already in town mostly go by what they see; people with
+  // tickets come anyway.
+  const DAY_BEFORE = { regional: 0.6, local: 0.5, out: 0.3, ticketed: 0.1 };
+  const groupBlend = (g, wx, fc) => { if (!fc) return groupFactor(g, wx); const w = DAY_BEFORE[g] ?? 0.5; return w * groupFactor(g, fc) + (1 - w) * groupFactor(g, wx); };
+  const calm = (wx) => !wx || (wx.score <= 0 && !wx.conds.length);
+  // How the weather changes this vendor's crowd: each listing's visitors by group, weighed by the vendor's customers.
+  // fc: for a past day, the forecast as it stood the day before (blended with wx, what happened).
+  function weatherFactor(day, W, wx, fc = null) {
+    if (!wx || (calm(wx) && calm(fc))) return 1;
     let num = 0, den = 0;
     for (const it of day.items) {
       const p = profileFor(it.ev), f = fitOf(p, W);
-      let wf = groupFactor("ticketed", wx);
+      let wf = groupBlend("ticketed", wx, fc);
       if (!TICKETED.has(it.ev.category)) {
         let n = 0, d = 0;
-        for (const [g, s] of Object.entries(p.reach)) { const wt = s * (W.reach[g] ?? 1); n += wt * groupFactor(g, wx); d += wt; }
+        for (const [g, s] of Object.entries(p.reach)) { const wt = s * (W.reach[g] ?? 1); n += wt * groupBlend(g, wx, fc); d += wt; }
         wf = d ? n / d : 1;
       }
       num += it.v * f * wf; den += it.v * f;
@@ -618,7 +637,8 @@ const Redesign = (() => {
     const sums = {};
     for (const r of usable) {
       r.k = r.day.top || "other";
-      r.lr = Math.log(r.b / (crowd(r.day) * fitRel(r.day) * weatherFactor(r.day, W, weatherOf(r.a.date))));
+      const { wx, fc } = weatherPair(r.a.date);
+      r.lr = Math.log(r.b / (crowd(r.day) * fitRel(r.day) * weatherFactor(r.day, W, wx, fc)));
       (sums[r.k] ||= { s: 0, n: 0 });
       sums[r.k].s += r.lr;
       sums[r.k].n += 1;
@@ -635,14 +655,15 @@ const Redesign = (() => {
     return { d, W, all, byKey, typFor, crowd, fitRel, adj, sums, w: reportWeight(reports.length), reports, usable, reportOf };
   }
   // A day's estimate, as sales compared with a normal day of the same weekday for this vendor (1 = normal). Weather:
-  // the forecast for today and the next 13 days, what was recorded for past days. A day the vendor has reported is
-  // estimated without its own report, so "Estimated" and "Actual" can be compared fairly (2026-11-30).
+  // the forecast for today and the next 13 days; for past days, what was recorded blended with the forecast the day
+  // before (8:06 PM). A day the vendor has reported is estimated without its own report, so "Estimated" and "Actual"
+  // can be compared fairly (2026-11-30).
   function estimate(m, x) {
-    const wx = weatherOf(x.key), own = m.reportOf[x.key] || null;
+    const { wx, fc } = weatherPair(x.key), own = m.reportOf[x.key] || null;
     const w = own ? reportWeight(m.reports.length - 1) : m.w;
-    const crowd = m.crowd(x), fit = m.fitRel(x), wf = weatherFactor(x, m.W, wx), rep = w ? 1 - w + w * m.adj(x, own) : 1;
+    const crowd = m.crowd(x), fit = m.fitRel(x), wf = weatherFactor(x, m.W, wx, fc), rep = w ? 1 - w + w * m.adj(x, own) : 1;
     const rel = crowd * fit * wf * rep;
-    return { key: x.key, x, wd: x.wd, wx, crowd, fit, wf, rep, rel, own, w, pct: Math.round((rel - 1) * 100) };
+    return { key: x.key, x, wd: x.wd, wx, fc, crowd, fit, wf, rep, rel, own, w, pct: Math.round((rel - 1) * 100) };
   }
   // Soft colors for an estimate: green above a usual day, red below
   const toneOf = (p) => (p >= 10 ? { bg: "#d1fae5", ink: "#065f46" } : p >= 3 ? { bg: "#ecfdf5", ink: "#047857" }
@@ -653,23 +674,8 @@ const Redesign = (() => {
       return x && x.market ? estimate(m, x) : { key, wd, missing: true };
     });
   }
-  // The two weeks as a little calendar: each day's estimate, and an ⓘ tab for how it was worked out
-  function gridHtml(m, compact) {
-    const days = twoWeeks(m);
-    const head = days.slice(0, 7).map((e) => `<div style="text-align:center;font-size:10px;font-weight:600;color:#78716c">${C.WEEKDAY[e.wd].slice(0, 3)}</div>`).join("");
-    const cell = (e, i) => {
-      const d = parseDate(e.key), label = i === 0 || d.getDate() === 1 ? `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}` : String(d.getDate());
-      let num = "–", bg = "#f5f5f4", color = "#a8a29e";
-      if (!e.missing) { num = pctText(e.pct); const t = toneOf(e.pct); color = t.ink; if (t.bg !== "#ffffff") bg = t.bg; }
-      const say = e.missing ? "no estimate yet" : `${num} compared with your average ${C.WEEKDAY[e.wd]}`;
-      return `<button type="button" data-rd="method" data-key="${e.key}" aria-label="${escapeHtml(`${C.fmtLong(e.key)}: ${say}. Methodology`)}"
-        style="position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:${compact ? 44 : 54}px;padding:3px 1px 9px;border-radius:10px;background:${bg};${i === 0 ? "box-shadow:inset 0 0 0 2px #065f46;" : ""}">
-        <span style="font-size:10px;line-height:1.15;color:#57534e;white-space:nowrap">${label}</span>
-        <span style="font-size:${compact ? 12 : 13}px;font-weight:700;line-height:1.2;color:${color};white-space:nowrap">${num}</span>
-        <span aria-hidden="true" style="position:absolute;right:3px;bottom:2px;font-size:9px;line-height:1;color:#78716c">ⓘ</span></button>`;
-    };
-    return `<div class="mt-2" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px">${head}${days.map(cell).join("")}</div>`;
-  }
+  // (The little two-week calendar left the app on 2026-11-30, Adam, 8:06 PM: the Estimated Sales calendar shows every
+  // day's estimate. The next 14 days still go with Ask AI's questions.)
 
   // Methodology: everything that went into one day's estimate
   function fitLine(m, x, e) {
@@ -711,26 +717,22 @@ const Redesign = (() => {
     }
     items.push(fitLine(m, x, e));
     const seen = e.wx && e.wx.w.kind === "observed";
-    items.push(e.wx ? `${seen ? "Weather that day" : "Weather forecast"}: ${weatherText(e.wx)}${e.wf < 0.995 ? `. For your customers: ${eff(e.wf)}` : ""}.`
-      : `Weather: ${ahead > 13 ? "too far ahead for a forecast" : ahead < 0 ? "no record for this day" : "no forecast available right now"}, so it isn't counted.`);
+    const forBusiness = e.wf < 0.995 ? `. For your business${e.fc ? ", counting both" : ""}: ${eff(e.wf)}` : ""; // (Adam, 8:06 PM: "business", not "customers")
+    items.push(!e.wx ? `Weather: ${ahead > 13 ? "too far ahead for a forecast" : ahead < 0 ? "no record for this day" : "no forecast available right now"}, so it isn't counted.`
+      : e.fc ? `Weather that day: ${weatherText(e.wx)}. The forecast the day before: ${weatherText(e.fc)}${forBusiness}.`
+      : `${seen ? "Weather that day" : "Weather forecast"}: ${weatherText(e.wx)}${forBusiness}.`);
     items.push(reportsLine(m, x, e));
     // (Adam, 2026-11-30, 6:06 PM: no line restating the estimate against a Saturday, and no "Each part multiplies…")
     const head = `<p class="mt-2 text-base"><strong>${pctText(e.pct)}</strong>: estimated sales compared with your average ${name} in ${mon}.</p>`;
     const list = `<ul class="mt-3 list-disc pl-5 space-y-1.5 text-sm">${items.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
       <p class="mt-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-2 text-xs"><strong>Please note:</strong> ${seen
-        ? "this estimate uses the weather recorded that day."
-        : e.wx ? "this estimate takes the current weather forecast into account, and the forecast can change or turn out to be wrong."
-        : ahead < 0 ? "no weather record was available for this day, so weather isn't included."
-        : "no weather forecast was available for this day, so weather isn't included, and it could change the picture."}
+        ? e.fc ? "This estimate takes into account both the actual observed weather and the predicted forecast for that day." // (Adam's wording, 8:06 PM)
+          : "This estimate takes into account the actual observed weather rather than the predicted forecast for that day."
+        : e.wx ? "This estimate takes the current weather forecast into account, and the forecast can change or turn out to be wrong."
+        : ahead < 0 ? "No weather record was available for this day, so weather isn't included."
+        : "No weather forecast was available for this day, so weather isn't included, and it could change the picture."}
         An event expected to bring heavy foot traffic to the market may not bring the sales expected. This app can't guarantee accurate predictions of your revenue.</p>`;
     return { e, head, list };
-  }
-  function methodWindow(key) {
-    const parts = methodParts(model(), key);
-    const back = `<div class="mt-4">${C.btn('data-rd="your-days"', "Back to YOUR DAYS", true)}</div>`;
-    const title = `<p class="text-xs font-semibold uppercase tracking-wide text-stone-500">Methodology</p><h2 class="mt-1 text-lg font-bold leading-snug pr-10">${escapeHtml(C.fmtLong(key))}</h2>`;
-    if (!parts || parts.none) return C.showWindow(`${title}<p class="mt-2 text-sm">${parts ? parts.none : "This day's calendar hasn't loaded yet, so there's no estimate."}</p>${back}`);
-    C.showWindow(`${title}${parts.head}${parts.list}${back}`);
   }
 
   // ---------------------------------------------------------------- What your reports show
@@ -765,10 +767,8 @@ const Redesign = (() => {
   async function loadAhead() {
     await Promise.allSettled(months().map((mk) => { const [y, m] = mk.split("-").map(Number); return loadMonth(y, m - 1); }));
   }
-  function noteHtml(short) {
+  function noteHtml() {
     const m = model();
-    const legend = `<p class="mt-1 text-xs text-stone-600">Each number is estimated sales as a percentage of your average for that day of the week: +20% on a Sunday means 20% above your average Sunday. Tap the ⓘ icon in a day to see how its estimate was worked out.</p>`;
-    if (short) return `<p class="font-semibold">Your next two weeks</p>${legend}${gridHtml(m, true)}`;
     const n = m.reports.length;
     const rep = reportLines(m);
     const rated = C.ratedDays(), since = rated.map((a) => a.date).sort()[0], counted = m.usable.length;
@@ -788,26 +788,29 @@ const Redesign = (() => {
       <p class="mt-2 text-xs text-stone-500">Worked out on this phone from your own answers and details.</p>`;
   }
   // Fill the note once every rated month, the coming weeks and the forecast are in (or after 20 seconds with what's there)
-  async function renderNote(short) {
-    const render = () => { const el = C.box().querySelector("[data-your-days]"); if (el && !C.box().classList.contains("hidden")) el.innerHTML = noteHtml(short); };
-    const done = Promise.allSettled([C.loadHistory(), loadAhead(), typeof Weather !== "undefined" ? Weather.load() : null]);
+  async function renderNote() {
+    const render = () => { const el = C.box().querySelector("[data-your-days]"); if (el && !C.box().classList.contains("hidden") && C.box().querySelector("[data-rd-links]")) el.innerHTML = noteHtml(); };
+    const done = Promise.allSettled([pastForecasts(), C.loadHistory(), loadAhead(), typeof Weather !== "undefined" ? Weather.load() : null]);
     await Promise.race([done, new Promise((r) => setTimeout(r, 20000))]);
     render();
     done.then(render);
   }
+  // A link to the other calendar: Estimated Sales from the Event Calendar, and back
+  const otherCalendar = () => (sales ? link('data-rd="view-events"', "View the event calendar") : link('data-rd="view-sales"', "View estimated &amp; actual sales"));
   function showYourDaysWindow() {
     endFlow();
-    // The links two by two, so the window fits a phone's screen (Adam, 2026-11-30, 6:06 PM)
+    // Two rows of two links, so the window fits a phone's screen (Adam, 2026-11-30, 6:06 PM). Top right, beside
+    // "Report a day" so it fits on one line: the other calendar (Adam, 8:06 PM).
     C.showWindow(`<h2 class="text-lg font-bold pr-10">Your days</h2>
       <div class="mt-2 text-sm" data-your-days><p class="text-stone-500">Looking over your days…</p></div>
-      <div class="mt-4 rounded-xl bg-stone-50 p-2" style="display:grid;grid-template-columns:1fr 1fr;column-gap:12px" data-rd-links>
-        ${link('data-rd="report"', "Report a day")}
-        ${link('data-rd="edit"', "Edit my sales details")}
-        ${codesOn() ? link('data-rd="mycode"', "My recovery code") : ""}
-        ${link('data-rd="view-sales"', "View estimated &amp; actual sales")}
+      <div class="mt-4 rounded-xl bg-stone-50 p-2 rd-links" data-rd-links>
+        <div>${link('data-rd="report"', "Report a day")}${otherCalendar()}</div>
+        <div>${link('data-rd="edit"', "Edit my sales details")}${codesOn() ? link('data-rd="mycode"', "My recovery code") : ""}</div>
       </div>`);
-    renderNote(false);
+    renderNote();
   }
+  // After a report, where to see it (Adam, 2026-11-30, 8:06 PM: in place of the two weeks that showed here)
+  const thanksNote = () => `<p>${sales ? "Your report now shows in the day's square on the Estimated Sales calendar." : "Your report now shows on the Estimated Sales calendar, beside that day's estimate."}</p>${otherCalendar()}`;
 
   // ---------------------------------------------------------------- two calendars: Event Calendar and Estimated Sales
   // (Adam, 2026-11-30, 3:37 PM.) The month's name and ‹ › move to the header's top-right corner, in place of
@@ -836,9 +839,10 @@ const Redesign = (() => {
   // More than two weeks ahead there's no forecast: a weather icon crossed out, the same on every such day
   const NO_FORECAST = `<span class="rs-nowx text-[10px] sm:text-sm leading-none" title="No forecast yet: more than two weeks ahead" aria-hidden="true"><span class="rs-nowx-i">⛅</span><span class="rs-nowx-x">🚫</span></span>`;
 
-  // One day's square. Not worked: says so. Otherwise "Estimated" over the estimate; then, for a reported day, "Actual"
-  // over the range reported, or for a day that can be reported (past days, and today after 4 PM), "Report Sales" as a
-  // blue link. The weather icon sits beside the date: recorded for past days, the forecast for the next two weeks.
+  // One day's square: "Estimated" over the estimate; then "Not Worked" for a day the vendor didn't work (Adam,
+  // 2026-11-30, 8:06 PM: the estimate shows above it), "Actual" over the range reported, or for a day that can be
+  // reported (past days, and today after 4 PM), "Report Sales" as a blue link. The weather icon sits beside the date:
+  // recorded for past days, the forecast for the next two weeks.
   function salesCell(m, key, d) {
     const ans = answersHere()[key], x = m.byKey[key], e = x && x.market && salesReady ? estimate(m, x) : null, ahead = daysAhead(key);
     const inWindow = !!state.pick && key >= state.pick.from && key <= state.pick.to; // choosing a day to report
@@ -847,21 +851,17 @@ const Redesign = (() => {
     const wx = ahead <= 13 ? weatherFor(key) : null;
     const icon = ahead > 13 ? NO_FORECAST : weatherIconHtml(wx && wx.kind !== "typical" ? wx : null, "text-[10px] sm:text-sm");
     const name = C.WEEKDAY[parseDate(key).getDay()];
-    let body, bg, say;
-    if (ans && ans.answer === "didn't work") { body = `<span class="rs-nw">Not Worked</span>`; bg = "#f5f5f4"; say = "you didn't work"; }
-    else {
-      const tone = e ? toneOf(e.pct) : { bg: "#ffffff", ink: "#a8a29e" };
-      bg = tone.bg;
-      body = `${twoWays("rs-lbl", "Estimated", "Est.")}<span class="rs-pct" style="color:${tone.ink}">${e ? pctText(e.pct) : salesReady ? "–" : "…"}</span>`;
-      say = e ? `estimated ${pctText(e.pct)} compared with your average ${name}` : x && !x.market ? "no estimate for this month" : "no estimate yet";
-      if (ans) {
-        const w = bandWords(ans.answer);
-        body += `<span class="rs-act">Actual</span>${twoWays("rs-band", w.l, w.s, ` style="color:${w.ink}"`)}`;
-        say += `; you reported ${w.l}`;
-      } else if (canReport(key) && !state.pick) {
-        body += twoWays("rs-link", "Report Sales", "Report", " data-rs-report");
-        say += "; not reported yet";
-      }
+    const tone = e ? toneOf(e.pct) : { bg: "#ffffff", ink: "#a8a29e" };
+    let body = `${twoWays("rs-lbl", "Estimated", "Est.")}<span class="rs-pct" style="color:${tone.ink}">${e ? pctText(e.pct) : salesReady ? "–" : "…"}</span>`, bg = tone.bg;
+    let say = e ? `estimated ${pctText(e.pct)} compared with your average ${name}` : x && !x.market ? "no estimate for this month" : "no estimate yet";
+    if (ans && ans.answer === "didn't work") { body += `<span class="rs-nw">Not Worked</span>`; bg = "#f5f5f4"; say += "; you didn't work"; }
+    else if (ans) {
+      const w = bandWords(ans.answer);
+      body += `<span class="rs-act">Actual</span>${twoWays("rs-band", w.l, w.s, ` style="color:${w.ink}"`)}`;
+      say += `; you reported ${w.l}`;
+    } else if (canReport(key) && !state.pick) {
+      body += twoWays("rs-link", "Report Sales", "Report", " data-rs-report");
+      say += "; not reported yet";
     }
     return `<button type="button" data-date="${key}" class="day-cell rs-cell relative flex flex-col items-stretch gap-0.5 p-0.5 sm:p-1.5 min-h-20 sm:min-h-28 min-w-0 text-left border-b border-r cursor-pointer hover:brightness-95${pickCls}" style="background:${bg}" aria-label="${escapeHtml(`${C.fmtLong(key)}: ${say}`)}">
       <div class="flex items-center justify-between gap-0.5 px-0.5"><span class="flex items-center gap-0.5 min-w-0"><span class="text-[11px] sm:text-sm font-semibold ${ahead === 0 ? "bg-emerald-800 text-white rounded-full w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center" : "text-stone-700"}">${d}</span>${icon}${ticked ? `<span class="text-[11px] sm:text-sm font-black text-emerald-700" title="Already reported">✓</span>` : ""}</span></div>
@@ -888,7 +888,7 @@ const Redesign = (() => {
       <div class="cal-days grid grid-cols-7" style="--weeks:${weeks}">${pad.repeat(first)}`;
     for (let d = 1; d <= count; d++) html += salesCell(md, dateKey(y, m, d), d);
     html += `${pad.repeat((7 - ((first + count) % 7)) % 7)}</div>
-      <p class="rs-note">Estimated: sales compared with your average for the same day of the week that month. Actual: what you reported. Tap any day for details.</p>`;
+      <p class="rs-note">Estimated: anticipated sales compared to your average for the same day of the week that month. Actual: what you reported. Tap any day for details.</p>`;
     cal.innerHTML = html;
     fitToScreen();
     requestAnimationFrame(() => requestAnimationFrame(fitToScreen));
@@ -898,7 +898,7 @@ const Redesign = (() => {
   let loading = null;
   function loadForSales() {
     if (loading) return loading;
-    const done = Promise.allSettled([C.loadHistory(), loadAhead(), typeof Weather !== "undefined" ? Weather.load() : null]).then(() => "all");
+    const done = Promise.allSettled([pastForecasts(), C.loadHistory(), loadAhead(), typeof Weather !== "undefined" ? Weather.load() : null]).then(() => "all");
     loading = Promise.race([done, new Promise((r) => setTimeout(() => r("some"), 8000))]).then((how) => {
       salesReady = true;
       if (sales) renderCalendar();
@@ -1065,18 +1065,18 @@ const Redesign = (() => {
     .rs-body > * { display: block; max-width: 100%; overflow: hidden; }
     .rs-body > :not(.rs-nw) { white-space: nowrap; }
     .rs-lbl, .rs-act { font-size: 9px; line-height: 1.2; font-weight: 600; color: #78716c; }
-    .rs-act { margin-top: 2px; }
+    .rs-act, .rs-nw { margin-top: 2px; }
     .rs-pct { font-size: 13px; line-height: 1.15; font-weight: 800; letter-spacing: -.01em; }
     .rs-band { font-size: 10px; line-height: 1.2; font-weight: 700; }
     .rs-link { margin-top: 2px; font-size: 10px; line-height: 1.25; font-weight: 700; color: #1d4ed8; text-decoration: underline; text-underline-offset: 2px; }
     .rs-nw { font-size: 10px; line-height: 1.2; font-weight: 700; color: #78716c; }
     @media (min-width: 640px) {
-      .rs-lbl, .rs-act { font-size: 11.5px; } .rs-pct { font-size: 19px; } .rs-band, .rs-link, .rs-nw { font-size: 13px; } .rs-link, .rs-act { margin-top: 4px; }
+      .rs-lbl, .rs-act { font-size: 11.5px; } .rs-pct { font-size: 19px; } .rs-band, .rs-link, .rs-nw { font-size: 13px; } .rs-link, .rs-act, .rs-nw { margin-top: 4px; }
     }
     body.fit .rs-lbl, body.fit .rs-act { font-size: calc(8.5px * var(--rs, 1)); }
     body.fit .rs-pct { font-size: calc(12px * var(--rs, 1)); }
     body.fit .rs-band, body.fit .rs-link, body.fit .rs-nw { font-size: calc(9px * var(--rs, 1)); }
-    body.fit .rs-act, body.fit .rs-link { margin-top: calc(1px * var(--rs, 1)); }
+    body.fit .rs-act, body.fit .rs-link, body.fit .rs-nw { margin-top: calc(1px * var(--rs, 1)); }
     .rs-s { display: none; }
     #calendar.rs-short-lbl .rs-lbl > .rs-l, #calendar.rs-short-band .rs-band > .rs-l, #calendar.rs-short-link .rs-link > .rs-l { display: none; }
     #calendar.rs-short-lbl .rs-lbl > .rs-s, #calendar.rs-short-band .rs-band > .rs-s, #calendar.rs-short-link .rs-link > .rs-s { display: inline; }
@@ -1106,6 +1106,11 @@ const Redesign = (() => {
     body.fit #rd-ask .rd-ask-go { padding: 0 14px; }
     body.fit #rd-ask #your-days-link { margin: -12px 0; }
     #rd-ask.rd-live .rd-ask-go { opacity: 1; cursor: pointer; }
+    /* YOUR DAYS: two rows of two links, the second of each on the right ("View estimated & actual sales" fits on one
+       line beside "Report a day" on screens 360 px wide and up) */
+    .rd-links { padding-left: 6px; padding-right: 6px; }
+    .rd-links > div { display: flex; justify-content: space-between; align-items: flex-start; column-gap: 8px; }
+    .rd-links > div > :last-child:not(:first-child) { text-align: right; }
     .rd-blue-link { display: inline-flex; align-items: center; min-height: 40px; margin: -6px 0 -10px; padding: 0; font-size: 14px; font-weight: 700; color: #1d4ed8; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
     #rd-ask.rd-live .rd-soon { color: #065f46; background: #ecfdf5; border-color: #6ee7b7; }
     /* The Ask window sits at the top of the screen, so a phone's keyboard can't cover the question box */
@@ -1190,9 +1195,10 @@ const Redesign = (() => {
 
   // ---------------------------------------------------------------- Ask AI (Adam, 2026-11-30, 5:01 and 5:29 PM)
   // One question a day per vendor, counted by the Google script, which asks Claude through Anthropic's API with Adam's
-  // key (in the script's settings). The question goes with the vendor's next two weeks as this phone sees them, and
-  // their sales details and report patterns, all anonymous, so the answer can be about their own days. What Claude is
-  // told about the app and the market is ask/briefing.md. Answers are kept on the phone (fm:asks, the last 30).
+  // key (in the script's settings). The question goes with the vendor's next two weeks as this phone sees them, their
+  // estimates to the end of next month, the events to then (with venues and sizes), and their sales details and report
+  // patterns, all anonymous, so the answer can be about their own days. Claude has no internet access. What it's told
+  // about the app and the market is ask/briefing.md. Answers are kept on the phone (fm:asks, the last 30).
 
   const ASK_MAX = 300;
   const askOn = () => !!REDESIGN.ask && codesOn();
@@ -1235,29 +1241,80 @@ const Redesign = (() => {
       L.push("What their reports show (compared with their average for that weekday):");
       [...rep.kindList, ...(rep.kindNote ? [rep.kindNote] : []), ...rep.lines].forEach((x) => L.push(`- ${x}`));
     }
-    L.push("Their next 14 days (estimated sales compared with their average for that weekday in that month; market visitors against a usual day of that weekday in that month; the biggest crowds and events; weather in market hours):");
-    const ans = answersHere();
-    for (const e of twoWeeks(m)) {
+    // A sales index puts every weekday on one scale (their average Saturday = 100), so days of different weekdays can be
+    // compared for gross sales: the weekday's share of their week × the day's estimate (2026-11-30, 8:06 PM)
+    const index = (e) => Math.round((d.week[e.wd] || 0) * e.rel);
+    L.push("Sales index: estimated sales for a day on one scale for every weekday, where their average Saturday = 100 (their week's figure for that weekday × the day's estimate). Use it to compare days of different weekdays.");
+    L.push("Their next 14 days (est. = estimated sales compared with their average for that weekday in that month; market visitors against a usual day of that weekday in that month; the biggest kinds of crowds; weather in market hours):");
+    const ans = answersHere(), next14 = twoWeeks(m);
+    for (const e of next14) {
       const dd = parseDate(e.key), head = `${DAY3[e.wd]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()}${e.key === C.todayKey() ? " (today)" : ""}`;
       if (e.missing) { L.push(`- ${head}: no calendar for this day yet.`); continue; }
       const x = e.x, t = m.typFor(x).total;
-      const parts = [`est. ${pctText(e.pct)}`, `${near(x.total)} market visitors${t ? ` (a usual ${C.WEEKDAY[x.wd]} in ${MONTHS_LONG[dd.getMonth()]}: ${near(t)})` : ""}`];
+      const parts = [`est. ${pctText(e.pct)}`, `sales index ${index(e)}`, `${near(x.total)} market visitors${t ? ` (a usual ${C.WEEKDAY[x.wd]} in ${MONTHS_LONG[dd.getMonth()]}: ${near(t)})` : ""}`];
       const crowds = x.cats.filter(([, v]) => v >= 100).slice(0, 3); // the three biggest kinds, 100 market visitors or more
       if (crowds.length) parts.push(`crowds: ${crowds.map(([c, v]) => `${c} ${count(v)}`).join(", ")}`);
-      const evs = x.items.filter((it) => it.ev.listingType !== "visitors" && it.v >= 100).sort((p, q) => q.v - p.v).slice(0, 3);
-      if (evs.length) parts.push(`events: ${evs.map((it) => `${String(it.ev.title || "").slice(0, 60)} (${it.ev.category || "other"}, ${count(it.v)})`).join("; ")}`);
       parts.push(e.wx ? `weather: ${weatherText(e.wx)}` : "weather: no forecast");
       const a = ans[e.key];
       if (a) parts.push(a.answer === "didn't work" ? "they reported not working" : `they reported ${bandWords(a.answer).l}`);
       L.push(`- ${head}: ${parts.join("; ")}.`);
     }
-    const out = L.join("\n"); // the script takes up to 12,000 characters; cut at a line if it's ever longer
-    return out.length <= 11900 ? out : out.slice(0, out.lastIndexOf("\n", 11900));
+    // Further ahead, to the end of next month: the estimates on the Estimated Sales calendar (no forecast yet)
+    const [thisMonth, nextMonth] = months(), monthName = (mk) => MONTHS_LONG[Number(mk.slice(5)) - 1];
+    const lastKey = nextMonth + "-" + String(new Date(Number(nextMonth.slice(0, 4)), Number(nextMonth.slice(5)), 0).getDate()).padStart(2, "0");
+    const later = [];
+    for (let i = 14; ; i++) {
+      const key = C.keyOffset(i);
+      if (key > lastKey) break;
+      const x = m.byKey[key];
+      if (!x || !x.market) continue;
+      const e = estimate(m, x), dd = parseDate(key);
+      later.push(`- ${DAY3[e.wd]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()}: est. ${pctText(e.pct)}, sales index ${index(e)}, ${near(x.total)} market visitors.`);
+    }
+    if (later.length) { L.push(`Further ahead, to the end of ${monthName(nextMonth)} (no forecast yet, so weather isn't counted):`); L.push(...later); }
+    // The events from today to the end of next month, with each act's venue and size, from the listings' own notes
+    L.push(`Events from today to the end of ${monthName(nextMonth)} (each kind of crowd with its market visitors that day, then its largest parts: what, @ where, about how many attending; everyday visitors left out):`);
+    for (const mk of [thisMonth, nextMonth]) {
+      const days = monthDays(mk);
+      if (!days) { L.push(`- ${monthName(mk)}: its calendar isn't published yet, so its events aren't known to the app.`); continue; }
+      for (const key of Object.keys(days).sort()) {
+        if (key < C.todayKey() || key > lastKey) continue;
+        const kinds = {};
+        for (const it of days[key].items) {
+          const ev = it.ev;
+          if (ev.listingType === "visitors" || ev.category === "Miscellaneous") continue;
+          const k = (kinds[ev.category || "Other"] ||= { v: 0, acts: [], titles: [] });
+          k.v += it.v;
+          const acts = actsOf(ev).filter((a) => a.n >= 1000);
+          if (acts.length) k.acts.push(...acts);
+          else if (it.v >= 100 || (ev.totalAttendance || 0) >= 1000) k.titles.push(String(ev.title || "").replace(/^[^:]{0,30}:\s*/, "").slice(0, 70));
+        }
+        const list = Object.entries(kinds).filter(([, k]) => k.acts.length || k.titles.length).sort((a, b) => b[1].v - a[1].v).map(([c, k]) => {
+          const what = [...k.acts.sort((a, b) => b.n - a.n).slice(0, 4).map((a) => `${a.name.slice(0, 60)}${a.venue ? ` @ ${a.venue.slice(0, 40)}` : ""} ~${(a.n >= 1000 ? Math.round(a.n / 100) * 100 : a.n).toLocaleString("en-US")}`), ...k.titles.slice(0, 2)];
+          return `${c} (${count(k.v)} market visitors): ${what.join("; ")}`;
+        });
+        if (list.length) { const dd = parseDate(key); L.push(`- ${DAY3[dd.getDay()]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()}: ${list.join(" | ")}`); }
+      }
+    }
+    const out = L.join("\n"); // the script takes up to 28,000 characters; cut at a line if it's ever longer
+    return out.length <= ASK_CONTEXT ? out : out.slice(0, out.lastIndexOf("\n", ASK_CONTEXT));
+  }
+  const ASK_CONTEXT = 27900;
+  // The parts of a listing, from its notes ("• Billy Strings (arena) (Smoothie King Center): about 17,221 …")
+  function actsOf(ev) {
+    const out = [];
+    for (const seg of String(ev.notes || "").split("•").slice(1)) {
+      const m = seg.trim().match(/^(.*?):\s*about ([\d,]+)/);
+      if (!m) continue;
+      const v = m[1].match(/^(.*\S)\s*\(([^()]*)\)\s*$/);
+      out.push({ name: (v ? v[1] : m[1]).trim(), venue: v ? v[2].trim() : "", n: Number(m[2].replace(/,/g, "")) });
+    }
+    return out;
   }
 
   // The window: at the top of the screen (so the keyboard doesn't cover the box), today's answer once it's asked
   const askHead = `<h2 class="pr-10"><span class="rd-serif rd-ask-title">Ask AI</span></h2>`;
-  const askNote = `<p class="mt-3 text-xs text-stone-500">Answers are written by Claude, an AI made by Anthropic, using what this calendar knows about your next two weeks (sent anonymously with your question). They can be wrong. Please don't include names or contact details.</p>`;
+  const askNote = `<p class="mt-3 text-xs text-stone-500">Answers are written by Claude, an AI made by Anthropic, using what this calendar knows about your days and the events ahead (sent anonymously with your question). It can't search the internet, and answers can be wrong. Please don't include names or contact details.</p>`;
   const plain = (s) => escapeHtml(String(s || "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, ""));
   function qaHtml(x) {
     return `<div class="mt-3 rounded-xl bg-stone-50 border border-stone-200 p-3">
@@ -1379,10 +1436,9 @@ const Redesign = (() => {
       return next();
     }
     if (a === "see-days" || a === "your-days") return showYourDaysWindow();
-    if (a === "method") return methodWindow(t.dataset.key);
     if (a === "day-report") return Checkin.reportFromDetails(t.dataset.key);
     if (a === "ask-send") return sendAsk();
-    if (a === "view-sales") { endFlow(); C.closeWindow(); return showTab(true); }
+    if (a === "view-sales" || a === "view-events") { endFlow(); C.closeWindow(); return showTab(a === "view-sales"); }
     if (a === "done") { endFlow(); return C.closeWindow(); }
     if (a === "report-recent") { endFlow(); C.closeWindow(); if (!C.showFirstQuestion()) toast("You've reported every recent day. Tap any day on the calendar to report it."); else ls.set(C.K.day, C.todayKey()); return; }
     if (a === "report") { endFlow(); C.closeWindow(); return C.startPicking(); }
@@ -1418,13 +1474,10 @@ const Redesign = (() => {
     hooks.answerText = answerText;
     hooks.afterReport = afterReport;
     hooks.yourDays = showYourDaysWindow;
-    hooks.noteHtml = noteHtml;
-    // After a report: the next two weeks, or under Estimated Sales (where the calendar shows them) a short line
-    hooks.afterThanks = () => {
-      if (!sales) return renderNote(true);
-      const el = C.box().querySelector("[data-your-days]");
-      if (el) el.innerHTML = `<p>Your report now shows in the day's square on the Estimated Sales calendar.</p>`;
-    };
+    // After a report: where it shows, with a link to the other calendar. When every recent day is reported, the
+    // thanks stays up 10 seconds rather than 4, for slow readers; the ✕ still closes it sooner (Adam, 2026-11-30, 8:06 PM).
+    hooks.thanksNote = thanksNote;
+    hooks.allDoneMs = 10000;
     const m = C.box();
     m.addEventListener("click", onClick);
     m.addEventListener("submit", onSubmit);

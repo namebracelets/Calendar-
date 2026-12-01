@@ -150,15 +150,87 @@ const Weather = (() => {
     return p;
   }
 
-  // Days before today in this month that the forecast doesn't cover → fetch the archive. Returns a promise or null.
+  // ---------------------------------------------------------------- the forecast as it stood the day before
+  // For past days: what the forecast said 24 hours ahead, hour by hour (Open-Meteo's Previous Runs API, archived since
+  // 2024; checked 2026-11-30: chance of rain, amounts, codes, temperatures and wind all come back for New Orleans). The
+  // new version's estimates blend it with what happened, since a forecast of rain keeps some people home even when the
+  // rain never comes. Nothing is fetched until the new version asks (loadPast); kept on the device for 6 hours.
+  const PAST_KEY = "fm:weather:pastfc:v1", PAST_TTL = 6 * 60 * 60 * 1000;
+  const PREVIOUS = ["precipitation_probability", "precipitation", "weather_code", "temperature_2m", "apparent_temperature", "wind_speed_10m", "wind_gusts_10m"];
+  let pastFc = {};     // "YYYY-MM-DD" → the day-before forecast, as a day record
+  let pastWanted = false, pastLoaded = null;
+  const pastMonths = new Map();
+  const pastUrl = (range) => `https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&timezone=${encodeURIComponent(TZ)}` +
+    `&hourly=${PREVIOUS.map((v) => `${v}_previous_day1`).join(",")}${UNITS}${range}`;
+  function toPastDays(json) {
+    const h = json.hourly || {}, out = {};
+    const val = (name, i) => { const col = h[`${name}_previous_day1`]; const v = col ? col[i] : null; return v === undefined ? null : v; };
+    (h.time || []).forEach((t, i) => {
+      const date = t.slice(0, 10), hour = Number(t.slice(11, 13));
+      const rec = (out[date] ||= { kind: "forecast", date, code: null, hi: null, lo: null, feelsMax: null, rain: 0, rainChance: null, wind: null, gusts: null, hours: [] });
+      const hr = { code: val("weather_code", i), temp: val("temperature_2m", i), pop: val("precipitation_probability", i), rain: val("precipitation", i), rh: null, wind: val("wind_speed_10m", i) };
+      if (hr.code === null && hr.temp === null && hr.rain === null) return;
+      rec.hours[hour] = hr;
+      const top = (k, v) => { if (v !== null) rec[k] = rec[k] === null ? v : Math.max(rec[k], v); };
+      top("hi", hr.temp); top("feelsMax", val("apparent_temperature", i)); top("wind", hr.wind); top("gusts", val("wind_gusts_10m", i)); top("rainChance", hr.pop);
+      if (hr.temp !== null) rec.lo = rec.lo === null ? hr.temp : Math.min(rec.lo, hr.temp);
+      rec.rain += hr.rain || 0;
+    });
+    for (const [date, rec] of Object.entries(out)) {
+      if (rec.hours.filter(Boolean).length < 20 || rec.hi === null) { delete out[date]; continue; } // a day with hours missing
+      rec.code = worst(rec.hours.filter(Boolean).map((x) => x.code));
+    }
+    return out;
+  }
+  function loadPast() {
+    pastWanted = true;
+    if (pastLoaded) return pastLoaded;
+    pastLoaded = (async () => {
+      let kept = null;
+      try { kept = JSON.parse(localStorage.getItem(PAST_KEY)); } catch { kept = null; }
+      if (kept && kept.json && Date.now() - kept.t < PAST_TTL) { Object.assign(pastFc, toPastDays(kept.json)); return; }
+      try {
+        const json = await getJson(pastUrl(`&past_days=${PAST_DAYS}&forecast_days=1`));
+        Object.assign(pastFc, toPastDays(json));
+        try { localStorage.setItem(PAST_KEY, JSON.stringify({ json, t: Date.now() })); } catch { /* storage full or blocked */ }
+      } catch (e) { console.warn("Past forecasts unavailable:", e.message); }
+    })();
+    return pastLoaded;
+  }
+  // Older months, once each, after the last 92 days are in
+  function loadPastMonth(month) {
+    if (pastMonths.has(month)) return pastMonths.get(month);
+    const [y, m] = month.split("-").map(Number);
+    const last = String(new Date(y, m, 0).getDate()).padStart(2, "0");
+    const p = getJson(pastUrl(`&start_date=${month}-01&end_date=${month}-${last}`)).then((json) => {
+      for (const [date, rec] of Object.entries(toPastDays(json))) if (!pastFc[date]) pastFc[date] = rec;
+    }).catch((e) => console.warn("Past forecasts unavailable:", e.message));
+    pastMonths.set(month, p);
+    return p;
+  }
+  // The forecast for a past day as it stood the day before, shaped like get()'s forecast records, or null
+  function pastForecast(key) {
+    const rec = pastFc[key], ahead = daysFromToday(key);
+    if (!rec || ahead >= 0) return null;
+    const mh = rec.hours.slice(MARKET[0], MARKET[1]).filter(Boolean);
+    const pops = mh.map((h) => h.pop).filter((v) => v !== null && v !== undefined);
+    const d = describe(worst(mh.map((h) => h.code)) ?? rec.code);
+    return d && { ...rec, kind: "forecast", dayBefore: true, ahead, extended: false, icon: d.icon, text: d.text, marketRainChance: pops.length ? Math.max(...pops) : rec.rainChance };
+  }
+
+  // Days before today in this month that the forecast doesn't cover → fetch the archive (and, once the new version
+  // has asked for them, the day-before forecasts). Returns a promise or null.
   function ensureMonth(month) {
     const todayKey = toKey(new Date());
     const [y, m] = month.split("-").map(Number);
     const first = `${month}-01`;
-    if (first >= todayKey || !Object.keys(days).length) return null;
+    if (first >= todayKey) return null;
     const last = toKey(new Date(y, m, 0));
-    const need = eachDay(parseDate(first), parseDate(last < todayKey ? last : todayKey)).some((d) => d < todayKey && !days[d]);
-    return need ? loadArchiveMonth(month) : null;
+    const before = eachDay(parseDate(first), parseDate(last < todayKey ? last : todayKey)).filter((d) => d < todayKey);
+    const jobs = [];
+    if (Object.keys(days).length && before.some((d) => !days[d])) jobs.push(loadArchiveMonth(month));
+    if (pastWanted) jobs.push(pastLoaded.then(() => (before.some((d) => !pastFc[d]) ? loadPastMonth(month) : null)));
+    return jobs.length > 1 ? Promise.all(jobs) : jobs[0] || null;
   }
 
   const daysFromToday = (key) => {
@@ -258,5 +330,6 @@ const Weather = (() => {
     return parts.join("");
   }
 
-  return { load, get, ensureMonth, detailsHtml, LINK_LABEL, describe, _set: (o) => { if (o.days) days = o.days; if (o.normals) normals = o.normals; if (o.alerts) alerts = o.alerts; } };
+  return { load, get, ensureMonth, detailsHtml, LINK_LABEL, describe, loadPast, pastForecast,
+    _set: (o) => { if (o.days) days = o.days; if (o.normals) normals = o.normals; if (o.alerts) alerts = o.alerts; if (o.pastFc) pastFc = o.pastFc; } };
 })();

@@ -46,7 +46,7 @@ const ASK = {
   apiVersion: '2026-10-21',
   briefingUrl: 'https://namebracelets.github.io/Calendar-/ask/briefing.md', // what Claude is told about the app and market
   maxQuestion: 300, // characters
-  maxContext: 12000, // characters of the vendor's calendar sent with the question (about 3,000 tokens)
+  maxContext: 28000, // characters of the vendor's calendar sent with the question (about 7,000 tokens): their next two weeks, estimates to the end of next month, and the events (2026-11-30)
 };
 
 function doPost(e) {
@@ -230,7 +230,8 @@ function ask_(p) {
   const q = String(p.question || '').replace(/\s+/g, ' ').trim();
   if (q.length < 3) return { ok: false, error: 'short' };
   if (q.length > ASK.maxQuestion) return { ok: false, error: 'long' };
-  const context = String(p.context || '').slice(0, ASK.maxContext);
+  let context = String(p.context || '');
+  if (context.length > ASK.maxContext) context = context.slice(0, Math.max(context.lastIndexOf('\n', ASK.maxContext), 0) || ASK.maxContext); // cut at a line
   const day = today_();
   const cap = Math.max(1, Number(prop_('ASK_DAILY_CAP', ASK.dailyCap)) || ASK.dailyCap);
   const sh = questionsTab_();

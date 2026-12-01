@@ -260,24 +260,24 @@ const Checkin = (() => {
       showWindow(`<div data-all-done><p class="text-2xl font-bold text-emerald-800">Thanks!</p>
         <p class="mt-2 text-base">You've reported every day from the past two weeks.</p>
         <p class="mt-2 text-sm text-stone-600">To report an earlier day, tap it on the calendar.</p>
-        ${hooks.noteHtml ? `<p class="mt-2 text-sm text-stone-600">See <strong>YOUR DAYS</strong>, at the bottom of the calendar, for the days that look best for you.</p>`
+        ${hooks.thanksNote ? `<div class="mt-2 text-sm text-stone-600">${hooks.thanksNote()}</div>`
           : rated >= NOTE_AFTER ? `<p class="mt-2 text-sm text-stone-600">See <strong>Your days</strong> under the calendar for how your days lined up.</p>` : ""}</div>`);
       updateYourDaysLink();
-      // No recent day left to report: back to the calendar
-      setTimeout(() => { if (box().querySelector("[data-all-done]") && !box().classList.contains("hidden")) closeWindow(); }, 4000);
+      // No recent day left to report (the question that follows a report only offers the past two weeks): back to the
+      // calendar after a few seconds, or when the ✕ is tapped. The new version gives slow readers longer.
+      setTimeout(() => { if (box().querySelector("[data-all-done]") && !box().classList.contains("hidden")) closeWindow(); }, hooks.allDoneMs || 4000);
       return;
     }
     showWindow(`<p class="text-2xl font-bold text-emerald-800">Thanks!</p>
       <div data-later class="opacity-0 transition-opacity duration-500">
-        ${hooks.noteHtml ? `<div data-your-days class="mt-3 rounded-xl bg-stone-50 p-3 text-sm">${LOOKING_BACK}</div>`
+        ${hooks.thanksNote ? `<div data-your-days class="mt-3 rounded-xl bg-stone-50 p-3 text-sm">${hooks.thanksNote()}</div>`
           : rated >= NOTE_AFTER ? `<div data-your-days class="mt-3 rounded-xl bg-stone-50 p-3 text-sm">${historyIn() ? yourDaysHtml(true) : LOOKING_BACK}</div>` : ""}
         <p class="mt-4 text-base font-semibold">Would you like to share your experience from any other day?</p>
         <div class="mt-3 grid grid-cols-2 gap-2">${btn('data-go="pick"', "Yes", true)}${btn('data-go="close"', "No")}</div>
       </div>`);
     setTimeout(() => { const el = box().querySelector("[data-later]"); if (el) el.classList.remove("opacity-0"); }, 900);
     updateYourDaysLink();
-    if (hooks.afterThanks) hooks.afterThanks();
-    else if (rated >= NOTE_AFTER) refreshNote(true);
+    if (!hooks.thanksNote && rated >= NOTE_AFTER) refreshNote(true);
   }
 
   // ---------------------------------------------------------------- pick-a-day mode
