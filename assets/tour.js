@@ -139,35 +139,12 @@ const Tour = (() => {
     if (current) { const c = current; current = null; c.abort(); c.cleanup(); }
   }
 
-  // A tap that stops the tutorial mustn't also press whatever then() puts under the finger (the day's question):
-  // then() waits for the finger to lift and that tap's click (swallowed), or 400 ms after it lifts, 3 s at most.
-  let tapStopped = false;
-  function afterTap(fn) {
-    if (!tapStopped) return fn();
-    tapStopped = false;
-    const ups = ["pointerup", "pointercancel", "touchend", "touchcancel"];
-    let done = false, timer = 0;
-    const go = () => {
-      if (done) return;
-      done = true; clearTimeout(timer);
-      window.removeEventListener("click", eat, true);
-      ups.forEach((t) => window.removeEventListener(t, up, true));
-      fn();
-    };
-    const eat = (e) => { e.preventDefault(); e.stopPropagation(); setTimeout(go, 0); };
-    const up = () => { clearTimeout(timer); timer = setTimeout(go, 400); };
-    window.addEventListener("click", eat, true);
-    ups.forEach((t) => window.addEventListener(t, up, true));
-    timer = setTimeout(go, 3000);
-  }
-
   // Run an animation script; input from the person ends it immediately.
   async function run(script, { onEnd } = {}) {
-    tapStopped = false;
     stop();
     const ctl = new AbortController();
     const events = ["pointerdown", "keydown", "wheel", "touchstart"];
-    const interrupt = (e) => { tapStopped = e.type === "pointerdown" || e.type === "touchstart"; stop(); };
+    const interrupt = () => stop();
     const cleanup = () => {
       events.forEach((t) => window.removeEventListener(t, interrupt, true));
       clearLayer();
@@ -194,27 +171,122 @@ const Tour = (() => {
     return keys[0] || null;
   }
 
-  // First-visit tutorial timing (ms), about 12 seconds in all. The message shows in the middle of the screen
-  // first, then slides to the bottom while the pointer moves; the day's details then stay open for 5 seconds.
-  const T = { start: 400, read: 3000, slide: 900, settle: 700, glide: 2400, tap: 800, details: 5000, still: 7000 };
+  // Tutorial timing (ms). Each message shows in the middle of the screen first, then slides to the bottom while
+  // the pointer moves. The day's details show for 3 seconds, then one of its events unfolds for about 5 seconds.
+  const T = { start: 400, read: 3000, slide: 900, settle: 700, glide: 2400, tap: 800, details: 3000, glide2: 1800, event: 6500, still: 7000 };
+
+  // The second step (Adam, 2026-12-01): in the day's details the pointer taps an event, and its card unfolds.
+  const EVENT_TAP = "Tap on any event for further details: start times, expected attendance, demographics of the crowd, etc.";
+  const EVENT_CLICK = "Click on any event for further details: start times, expected attendance, demographics of the crowd, etc.";
+  // Conventions if the day has them (Adam's example), otherwise its biggest event (the everyday-visitor listings
+  // are under Miscellaneous), otherwise the first card
+  function eventCard() {
+    const cards = [...document.querySelectorAll("#modal-events > details")];
+    const cat = (c) => ((c.querySelector("summary .rounded-full") || {}).textContent || "").trim();
+    return cards.find((c) => cat(c) === "Conventions") || cards.find((c) => cat(c) !== "Miscellaneous") || cards[0] || null;
+  }
+  // Unfold the card and scroll the window so it starts just under the window's heading
+  const modalScroll = (top) => { const m = document.getElementById("modal"); if (m) m.scrollTo({ top: Math.max(0, top), behavior: reducedMotion() ? "auto" : "smooth" }); };
+  function unfold(card) {
+    card.open = true;
+    const m = document.getElementById("modal"), head = m && m.querySelector(".sticky");
+    if (m) modalScroll(m.scrollTop + card.getBoundingClientRect().top - (head ? head.getBoundingClientRect().bottom : 0) - 8);
+  }
+  // Then, if the crowd profile is long, scroll on until the attendance, the market impact (the times) and the
+  // location show above the caption
+  function showRows(card) {
+    const m = document.getElementById("modal"), cap = document.getElementById("tour-caption");
+    const rows = card.querySelector("dl"), tag = rows && rows.nextElementSibling && rows.nextElementSibling.tagName === "P" ? rows.nextElementSibling : rows;
+    if (!m || !rows) return;
+    const limit = cap && !cap.classList.contains("hidden") ? cap.getBoundingClientRect().top - 12 : window.innerHeight - 12;
+    const by = tag.getBoundingClientRect().bottom - limit;
+    if (by > 0) modalScroll(m.scrollTop + by);
+  }
+  async function showEvent(signal, still) {
+    const card = eventCard();
+    if (!card) return;
+    const text = isTouch() ? EVENT_TAP : EVENT_CLICK;
+    if (still) {
+      unfold(card); showCaption(text);
+      await sleep(T.still / 2, signal); showRows(card); await sleep(T.still / 2, signal);
+      return;
+    }
+    showCaption(text, { center: true });
+    await sleep(T.read, signal);
+    moveCaptionDown(T.slide);
+    await pointTo(card.querySelector("summary .underline") || card.querySelector("summary"), signal, { settle: 500, glide: T.glide2, tap: T.tap });
+    clearLayer();
+    unfold(card);
+    await sleep(T.event / 2, signal);
+    showRows(card);
+    await sleep(T.event / 2, signal);
+  }
+
+  // When the tutorial has played to its end (not when a tap stopped it early): a bubble in the middle of the
+  // screen with ▶️ Replay and ❎ Close, which closes by itself after 8 seconds (Adam, 2026-12-01). A tap or key
+  // anywhere else closes it too.
+  const BUBBLE_MS = 8000;
+  function hideBubble(fade = false) {
+    const el = document.getElementById("tour-end");
+    window.removeEventListener("pointerdown", outside, true);
+    window.removeEventListener("keydown", onKey, true);
+    if (!el) return;
+    clearTimeout(el._t);
+    el.removeAttribute("id");
+    if (!fade || reducedMotion()) return el.remove();
+    el.style.transition = "opacity 400ms ease-in";
+    el.style.opacity = "0";
+    setTimeout(() => el.remove(), 450);
+  }
+  function outside(e) { const el = document.getElementById("tour-end"); if (el && !el.contains(e.target)) hideBubble(); }
+  function onKey(e) { if (e.key === "Escape") hideBubble(); }
+  function endBubble() {
+    hideBubble();
+    const el = document.createElement("div");
+    el.id = "tour-end";
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", "Tutorial");
+    el.className = "fixed z-[80] flex gap-3 rounded-2xl bg-emerald-900 px-4 py-3 shadow-2xl";
+    el.style.cssText = "left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap";
+    const button = (act, label) => `<button type="button" data-tour="${act}" class="min-h-11 rounded-xl bg-white px-4 py-2 text-base font-semibold text-emerald-900">${label}</button>`;
+    el.innerHTML = button("replay", "▶️ Replay") + button("close", "❎ Close");
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-tour]");
+      if (!b) return;
+      hideBubble();
+      if (b.dataset.tour === "replay") playTutorial({ replay: true });
+    });
+    if (!reducedMotion()) {
+      el.style.opacity = "0";
+      requestAnimationFrame(() => { el.style.transition = "opacity 300ms ease-out"; el.style.opacity = "1"; });
+    }
+    document.body.appendChild(el);
+    el._t = setTimeout(() => hideBubble(true), BUBBLE_MS);
+    setTimeout(() => {
+      if (document.getElementById("tour-end") !== el) return;
+      window.addEventListener("pointerdown", outside, true);
+      window.addEventListener("keydown", onKey, true);
+    }, 0);
+  }
 
   // More steps after the day's details, set by the new version (redesign.js: its Estimated Sales tab, then a day
   // there; 2026-12-01). before() runs as the tutorial starts, after(signal, { key }) once the day's details close,
-  // onEnd() whenever it ends, finished or stopped by a tap. Without it the tutorial is as before.
+  // onEnd() whenever it ends, finished or stopped by a tap. Without it the tutorial ends with the day's details.
   let ext = null;
   const extend = (x) => { ext = x; };
 
-  // then: what to do once it's over (finished or stopped), e.g. the day's question for a returning vendor
-  function playTutorial({ replay = false, then } = {}) {
+  function playTutorial({ replay = false } = {}) {
+    hideBubble();
     if (!replay) ls.set(SEEN_KEY, new Date().toISOString()); // set when it starts, so a reload doesn't replay it
     const caption = isTouch() ? CAPTION_TAP : CAPTION_CLICK;
-    let openedModal = false;
+    let openedModal = false, finished = false;
     if (ext && ext.before) ext.before({ replay });
     return run(async (signal) => {
       if (state.offset !== 0) { await showMonth(0); }
       const key = targetDay();
       const sel = key && `[data-date="${key}"]`;
-      if (reducedMotion() || !sel || !document.querySelector(sel)) {
+      const still = reducedMotion() || !sel || !document.querySelector(sel);
+      if (still) {
         showCaption(caption, { center: true });
         await sleep(T.still, signal);
       } else {
@@ -228,15 +300,20 @@ const Tour = (() => {
         openedModal = true;
         await sleep(T.details, signal);
       }
+      if (key && state.days[key]) {
+        if (!openedModal) { openModal(key); openedModal = true; } // reduced motion: the day opens without the pointer
+        await showEvent(signal, still);
+      }
       if (ext && ext.after) {
         if (openedModal) { closeModal(); openedModal = false; }
         clearLayer();
         await ext.after(signal, { key });
       }
+      finished = true;
     }, { onEnd: () => {
       if (openedModal) closeModal();
       if (ext && ext.onEnd) ext.onEnd();
-      if (then) afterTap(then); else tapStopped = false;
+      if (finished) endBubble();
     } });
   }
 

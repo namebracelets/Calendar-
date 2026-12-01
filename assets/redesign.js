@@ -1,16 +1,17 @@
 // The redesigned calendar and vendor check-in (Adam's spec of 2026-11-28/29, and his changes through 2026-12-01;
 // feature list items 18–27):
-//  - a one-time setup, offered on a vendor's second visit right after they report a day, or in place of the daily
-//    question on their third visit: a recovery code, then three short steps (busy and slow days, the week compared
-//    with a Saturday, who buys), then thanks;
+//  - one thing a visit (Adam, 2026-12-01): the tutorial on a vendor's next visit (a new visitor's first), the daily
+//    question on the visit after, then, once, a recovery code in its place, followed by the one-time offer of three
+//    short steps (busy and slow days, the week compared with a Saturday, who buys) and thanks; then the daily
+//    question again;
 //  - the daily answers with each vendor's own percentages;
 //  - two calendars on tabs: the Event Calendar and Estimated Sales (each day's estimate, and what was reported), with
 //    Ask AI (one question a day) under Estimated Sales;
 //  - a YOUR DAYS button and window: "What your reports show" and links to report a day, the other calendar, the
 //    sales details and the recovery code;
 //  - on a browser with no history, "Have you used this calendar before?": a recovery code brings a vendor's days back;
-//  - a longer tutorial (2026-12-01): after the Event Calendar's day details, the pointer taps Estimated Sales and a day
-//    there. Everyone sees it once: new visitors on their first visit, everyone else at the start of their next one.
+//  - a longer tutorial (2026-12-01): after the Event Calendar's day details and one of its events (tour.js), the
+//    pointer taps Estimated Sales and a day there, then ▶️ Replay / ❎ Close. Everyone sees it once.
 // Live for everyone since 2026-11-30 (Adam: publish "everything we've changed and making it all live for every user"
 // after the last audit). With forEveryone false it would run only on phones that opened the calendar with ?try=new
 // (?try=off turns it off again), and every other phone would keep the earlier version: none of the hooks below set.
@@ -29,11 +30,12 @@ const Redesign = (() => {
   if (typeof Checkin === "undefined" || !Checkin._api) return { on: () => false, start() {} };
   const C = Checkin._api;
   const { ls, hooks } = C;
-  const KEY = { on: "fm:tryNew", visits: "fm:visits", setup: "fm:setup", details: "fm:details", code: "fm:code", sent: "fm:detailsSent", asks: "fm:asks" };
+  const KEY = { on: "fm:tryNew", visits: "fm:visits", setup: "fm:setup", details: "fm:details", code: "fm:code", sent: "fm:detailsSent", asks: "fm:asks",
+    tour: "fm:tourCalendarsSeen", codeAsked: "fm:codeAsked", setupDay: "fm:setupDay" };
   const del = (k) => { try { localStorage.removeItem(k); } catch { /* storage blocked */ } };
 
-  // ?try=new turns the new version on for this phone; &step=2 or &step=3 walks through it as on a second or third
-  // visit (answers and details stay). ?try=off turns it off. The address is tidied so a reload doesn't repeat it.
+  // ?try=new turns the new version on for this phone; &step=2 or &step=3 shows the visit after the tutorial or the one
+  // after that (answers and details stay). ?try=off turns it off. The address is tidied so a reload doesn't repeat it.
   (function readLink() {
     let p;
     try { p = new URLSearchParams(location.search); } catch { return; }
@@ -42,8 +44,16 @@ const Redesign = (() => {
     if (t === "off") del(KEY.on);
     if (t === "new") {
       ls.set(KEY.on, true);
+      // &step=2: as on the visit after the tutorial (the daily question); &step=3: the visit after that (the recovery
+      // code, then the offer of the setup). This visit becomes visit v + 1; the tutorial is marked as seen before it.
       const step = p.get("step");
-      if (step === "2" || step === "3") { ls.set(KEY.visits, { n: Number(step) - 1, last: null }); del(KEY.setup); del("fm:checkinDay"); }
+      if (step === "2" || step === "3") {
+        const v = (ls.get(KEY.visits) || {}).n || 1;
+        ls.set(KEY.visits, { n: v, last: null });
+        ls.set(KEY.tour, { at: new Date().toISOString(), visit: v + 2 - Number(step) });
+        try { if (!localStorage.getItem("fm:tutorialSeen")) localStorage.setItem("fm:tutorialSeen", new Date().toISOString()); } catch { /* storage blocked */ }
+        del(KEY.setup); del(KEY.codeAsked); del(KEY.setupDay); del("fm:checkinDay");
+      }
     }
     try { history.replaceState(null, "", location.pathname + location.hash); } catch { /* old browser */ }
   })();
@@ -123,29 +133,60 @@ const Redesign = (() => {
   const setupState = () => ls.get(KEY.setup);
   const setSetup = (patch) => ls.set(KEY.setup, { ...(setupState() || {}), ...patch });
 
+  // One thing a visit (Adam, 2026-12-01): "only play the tutorial upon the next visit for returning users or upon the
+  // first visit for new users, the daily prompt only upon the next visit after that, and the prompt to create a
+  // recovery code (just once) upon the next visit after that. After those visits, we should return to a daily prompt
+  // to report sales performance." The tutorial's visit is kept with it (fm:tourCalendarsSeen).
   function start() {
     const n = countVisit();
     sendDetails();
     if (!Tour.hasSeen()) return codesOn() && !hasHistory() ? askReturning() : Tour.playTutorial();
-    // Everyone who saw the earlier tutorial sees the new one once (Adam, 2026-12-01), at the start of their next
-    // visit; the day's question (or the one-time offer) follows when it ends
-    if (!tourSeen()) return Tour.playTutorial({ then: () => checkIn(n) });
-    checkIn(n);
+    if (!tourSeen()) return Tour.playTutorial();
+    const tv = tourVisit();
+    if (n <= tv) return; // the tutorial's own visit, opened again the same day
+    if (n >= tv + 2 && setupDue()) return setupVisit();
+    checkIn();
   }
-  function checkIn(n) {
-    if (!setupState() && n >= 3) return offerSetup("in-place"); // once, in place of the daily question
+  function checkIn() {
     // A weekday the vendor marked "rarely/never work": no daily question, unless it hasn't been asked in over a week
     // (Adam, 2026-11-30, 11:57 AM)
     const last = ls.get(C.K.day);
     if (details().off[new Date().getDay()] && last && (parseDate(C.todayKey()) - parseDate(last)) / 864e5 <= 7) return;
     Checkin.maybeShow();
   }
-  // Second visit or later: a sales report (not "I didn't work") brings the offer, once
-  function afterReport(key, code) {
-    if (sales) setTimeout(() => renderCalendar(), 0); // Estimated Sales shows the report in the day's square right away
-    if (!/^[1-5]$/.test(code) || setupState() || visitNumber() < 2) return false;
-    offerSetup("after-report");
-    return true;
+  // After a report, Estimated Sales shows it in the day's square right away. (Until 2026-12-01 a sales report on the
+  // second visit also brought the offer of the setup; it has its own visit now.)
+  function afterReport() {
+    if (sales) setTimeout(() => renderCalendar(), 0);
+    return false;
+  }
+
+  // The recovery code is asked once (fm:codeAsked; vendors who went through the setup before 2026-12-01 were asked in
+  // it), and the setup is offered once (fm:setup)
+  function codeAsked() {
+    const s = setupState() || {};
+    return !!ls.get(KEY.codeAsked) || s.outcome === "finished" || s.outcome === "restored" || (s.outcome === "closed" && !!s.closedAt && s.closedAt !== "offer");
+  }
+  const codeDue = () => codesOn() && !ls.get(KEY.code) && !codeAsked();
+  // One such visit only (fm:setupDay): opened again that day it picks up where it was left; after that day, the daily
+  // question, whatever was left undone (YOUR DAYS has the code and the details any time)
+  const setupDue = () => { const d = ls.get(KEY.setupDay); return (!d || d === C.todayKey()) && (!setupState() || codeDue()); };
+  // The visit after the daily question's, in its place: the recovery code first, then the offer of the setup if it
+  // hasn't been made (with a code already, the offer alone)
+  function setupVisit() {
+    ls.set(KEY.setupDay, C.todayKey());
+    ls.set(C.K.day, C.todayKey());
+    if (!codeDue()) return offerSetup("in-place");
+    ls.set(KEY.codeAsked, C.todayKey());
+    startFlow({ kind: "code" });
+    codeWindow({ inSetup: true });
+  }
+  // After that code, saved or skipped
+  function afterCode(saved) {
+    endFlow();
+    if (!setupState()) return offerSetup("in-place");
+    C.closeWindow();
+    if (saved) toast("Your code is saved. You'll find it under YOUR DAYS.");
   }
 
   let flow = null; // the setup or restore in progress
@@ -158,6 +199,11 @@ const Redesign = (() => {
       endFlow();
       if (f2.kind === "setup" && !f2.edit) {
         setSetup({ outcome: "closed", closedAt: f2.steps ? f2.steps[f2.i] : "offer" });
+        setTimeout(() => toast("If you change your mind, tap YOUR DAYS at the bottom of the calendar."), 50);
+      }
+      // The ✕ on the recovery code that opens the setup's visit ends it there: the setup counts as offered
+      if (f2.kind === "code") {
+        if (!setupState()) setSetup({ offered: C.todayKey(), via: "in-place", outcome: "closed", closedAt: "code" });
         setTimeout(() => toast("If you change your mind, tap YOUR DAYS at the bottom of the calendar."), 50);
       }
       if (f2.kind === "returning") setTimeout(() => Tour.playTutorial(), 50);
@@ -177,7 +223,7 @@ const Redesign = (() => {
 
   function runSetup(edit) {
     const steps = [];
-    if (!edit && codesOn() && !ls.get(KEY.code)) steps.push("code");
+    if (!edit && codeDue()) steps.push("code"); // only if the setup's visit didn't start with it
     steps.push("bands", "week", "gender", "reach", "age", "thanks");
     startFlow({ kind: "setup", edit, steps, i: 0, note: "", picks: {}, via: (setupState() || {}).via });
     showStep();
@@ -185,7 +231,7 @@ const Redesign = (() => {
   function next(note = "") { flow.note = note; flow.i += 1; showStep(); }
   function showStep() {
     const s = flow.steps[flow.i];
-    if (s === "code") return codeWindow({ inSetup: true });
+    if (s === "code") { ls.set(KEY.codeAsked, C.todayKey()); return codeWindow({ inSetup: true }); }
     if (s === "bands") return bandsWindow();
     if (s === "week") return weekWindow();
     if (s === "thanks") return finishSetup();
@@ -345,7 +391,7 @@ const Redesign = (() => {
     if (!r || !r.ok) return say("Something went wrong saving your code. Please try again.");
     ls.set(KEY.code, code);
     say("Saved.", true);
-    setTimeout(() => (flow && flow.kind === "setup" ? next() : showYourDaysWindow()), 700);
+    setTimeout(() => (flow && flow.kind === "setup" ? next() : flow && flow.kind === "code" ? afterCode(true) : showYourDaysWindow()), 700);
   }
   function myCodeWindow() {
     const code = ls.get(KEY.code);
@@ -1206,16 +1252,18 @@ const Redesign = (() => {
   }
 
   // ---------------------------------------------------------------- the tutorial's new steps (Adam, 2026-12-01)
-  // After the Event Calendar's day details (as before): the pointer taps the Estimated Sales tab, with a line on what
-  // that calendar shows, then taps a day there and its window opens. It ends back on the Event Calendar. Everyone
-  // sees it once: new visitors on their first visit, everyone else at the start of their next one (fm:tourCalendarsSeen).
-  const TOUR_KEY = "fm:tourCalendarsSeen";
+  // After the Event Calendar's day details and one of its events (tour.js): the pointer taps the Estimated Sales tab,
+  // with a line on what that calendar shows, then taps a day there and its window opens. It ends back on the Event
+  // Calendar. Everyone sees it once: new visitors on their first visit, everyone else at the start of their next one.
+  // fm:tourCalendarsSeen keeps when, and on which visit (start() counts the visits after it).
+  const TOUR_KEY = KEY.tour;
   const tourSeen = () => !!ls.get(TOUR_KEY);
+  const tourVisit = () => { const v = ls.get(TOUR_KEY); return v && typeof v === "object" && Number.isFinite(v.visit) ? v.visit : 0; };
   const TT = { read: 3200, slide: 900, settle: 500, glide: 1800, tap: 800, look: 2400, details: 5500, still: 5500 };
   let tourWindow = false;
   function tourSteps() {
     Tour.extend({
-      before: ({ replay }) => { if (!replay) ls.set(TOUR_KEY, new Date().toISOString()); loadForSales(); },
+      before: ({ replay }) => { if (!replay) ls.set(TOUR_KEY, { at: new Date().toISOString(), visit: visitNumber() }); loadForSales(); },
       after: async (signal, { key }) => {
         const word = Tour.isTouch() ? "Tap" : "Click";
         const about = `${word} Estimated Sales to see your own estimate for every day: how your sales may compare with your average for that day of the week.`;
@@ -1466,7 +1514,7 @@ const Redesign = (() => {
     if (a === "setup-go") return runSetup(false);
     if (a === "setup-no") { setSetup({ outcome: "declined" }); endFlow(); C.closeWindow(); return toast("No problem. If you change your mind, tap YOUR DAYS at the bottom of the calendar."); }
     if (a === "code-save") return saveCode();
-    if (a === "code-skip") return next();
+    if (a === "code-skip") return flow && flow.kind === "code" ? afterCode(false) : next();
     if (a === "code-change") return codeWindow({ change: true });
     if (a === "later" || a === "never") {
       const s = setupState() || {};
