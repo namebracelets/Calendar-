@@ -1290,8 +1290,12 @@ const Redesign = (() => {
     Tour.hideCaption();
     Checkin.reportFromDetails(day);
     unfocus();
+    // The tutorial's line on that screen, under its question, in the captions' green (Adam, 2026-12-01, 8:27 AM)
+    const h = C.box().querySelector("h2");
+    if (h) h.insertAdjacentHTML("afterend", `<p data-tour-note class="mt-2 rounded-xl bg-emerald-900 px-3 py-2 text-base font-semibold leading-snug text-white">${TOUR_NOTE}</p>`);
     await Tour.sleep(still ? TT.still : TT.answers, signal);
   }
+  const TOUR_NOTE = "No dollar amounts or names, just how the day went.";
   // A window opened by the tutorial focuses its first button, which then shows a ring (no finger really tapped), so
   // the first answer could look already chosen: the tutorial takes the focus off
   const unfocus = () => { const el = document.activeElement; if (el && el !== document.body && el.blur) el.blur(); };
