@@ -252,22 +252,11 @@ const Checkin = (() => {
     return a.label;
   }
 
-  // After every report: "Thanks!", then offer another day. If every recent day is reported,
-  // say so and go back to the calendar.
+  // After every report: "Thanks!", then offer another day.
   function showThanks() {
     const rated = ratedDays().length;
-    if (!availableDays().length) {
-      showWindow(`<div data-all-done><p class="text-2xl font-bold text-emerald-800">Thanks!</p>
-        <p class="mt-2 text-base">You've reported every day from the past two weeks.</p>
-        <p class="mt-2 text-sm text-stone-600">To report an earlier day, tap it on the calendar.</p>
-        ${hooks.thanksNote ? `<div class="mt-2 text-sm text-stone-600">${hooks.thanksNote()}</div>`
-          : rated >= NOTE_AFTER ? `<p class="mt-2 text-sm text-stone-600">See <strong>Your days</strong> under the calendar for how your days lined up.</p>` : ""}</div>`);
-      updateYourDaysLink();
-      // No recent day left to report (the question that follows a report only offers the past two weeks): back to the
-      // calendar after a few seconds, or when the ✕ is tapped. The new version gives slow readers longer.
-      setTimeout(() => { if (box().querySelector("[data-all-done]") && !box().classList.contains("hidden")) closeWindow(); }, hooks.allDoneMs || 4000);
-      return;
-    }
+    // The question that follows offers any day since the calendar's first month, even once every day of the past two
+    // weeks is reported (Adam, 2026-11-30, 9:59 PM; it used to close by itself then, as there was no recent day left)
     showWindow(`<p class="text-2xl font-bold text-emerald-800">Thanks!</p>
       <div data-later class="opacity-0 transition-opacity duration-500">
         ${hooks.thanksNote ? `<div data-your-days class="mt-3 rounded-xl bg-stone-50 p-3 text-sm">${hooks.thanksNote()}</div>`
@@ -282,16 +271,22 @@ const Checkin = (() => {
 
   // ---------------------------------------------------------------- pick-a-day mode
 
+  // Any day from the calendar's first month through today can be chosen. With a day of the past two weeks still to
+  // report, the calendar goes to this month and points at the most recent one; once those are all reported, it stays
+  // on the month being viewed (someone working through an older month carries on there) and just says to tap a day.
+  const PICK_RECENT = `Tap the most recent day you worked. <span class="font-normal text-emerald-200">(Or any earlier day: ‹ goes back a month. ✓ = reported; tap it to change your answer.)</span>`;
+  const PICK_ANY = `Tap any day you'd like to report. <span class="font-normal text-emerald-200">(‹ goes back a month. ✓ = reported; tap it to change your answer.)</span>`;
   async function startPicking() {
     closeWindow();
-    const open = availableDays();
-    if (!open.length) return; // nothing left to report: stay on the calendar
+    const open = availableDays(); // the past two weeks' days not yet reported, most recent first
     state.pick = { from: firstDay(), to: todayKey(), done: new Set(Object.keys(ls.get(K.answers, {}))) };
-    document.getElementById("pick-banner").classList.remove("hidden");
-    if (state.offset !== 0) await showMonth(0); else renderCalendar();
-    const caption = "Tap the most recent day you worked.";
+    const banner = document.getElementById("pick-banner");
+    banner.querySelector("p").innerHTML = open.length ? PICK_RECENT : PICK_ANY;
+    banner.classList.remove("hidden");
+    if (open.length && state.offset !== 0) await showMonth(0); else renderCalendar();
+    const caption = open.length ? "Tap the most recent day you worked." : "Tap any day you'd like to report.";
     Tour.run(async (signal) => {
-      if (Tour.reducedMotion()) { Tour.showCaption(caption); await Tour.sleep(3000, signal); return; }
+      if (Tour.reducedMotion() || !open.length) { Tour.showCaption(caption); await Tour.sleep(3000, signal); return; }
       await Tour.sleep(300, signal);
       // Point at the most recent day not yet reported (it may be in last month)
       if (!document.querySelector(`[data-date="${open[0]}"]`)) await showMonth(-1);

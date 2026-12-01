@@ -1474,10 +1474,8 @@ const Redesign = (() => {
     hooks.answerText = answerText;
     hooks.afterReport = afterReport;
     hooks.yourDays = showYourDaysWindow;
-    // After a report: where it shows, with a link to the other calendar. When every recent day is reported, the
-    // thanks stays up 10 seconds rather than 4, for slow readers; the ✕ still closes it sooner (Adam, 2026-11-30, 8:06 PM).
+    // After a report: where it shows, with a link to the other calendar (Adam, 2026-11-30, 8:06 PM)
     hooks.thanksNote = thanksNote;
-    hooks.allDoneMs = 10000;
     const m = C.box();
     m.addEventListener("click", onClick);
     m.addEventListener("submit", onSubmit);
