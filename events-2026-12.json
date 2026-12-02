@@ -1,6 +1,6 @@
 {
   "month": "2026-12",
-  "lastUpdated": "2026-12-01",
+  "lastUpdated": "2026-12-02",
   "hotelOccupancy": {
     "2026-12-01": 45,
     "2026-12-02": 61,
@@ -548,6 +548,25 @@
         "https://www2.census.gov/library/publications/2025/demo/acsbr-025.pdf",
         "https://www.wafb.com/2020/09/24/saints-allow-family-members-team-into-superdome-packers-game/",
         "https://www.neworleanssaints.com/news/green-bay-packers-at-new-orleans-saints-week-3-september-27-2020-history"
+      ]
+    },
+    {
+      "id": "ev-ktai6p8p",
+      "title": "Tours: Premier World Discovery group",
+      "category": "Tours/Charters",
+      "startDate": "2026-12-04",
+      "totalAttendance": 30,
+      "marketVisitors": 15,
+      "impactWindow": "Market hours",
+      "location": "French Quarter (staying at the Wyndham French Quarter or the Bienville House)",
+      "proximity": "Whole French Quarter",
+      "whosComing": "Premier World Discovery group: mostly older adults and retirees on an escorted holiday tour, sold through community travel programs (chambers of commerce, city recreation departments, newspapers). Retirees are the age group with the most savings (Fed). No figures on past visits.",
+      "notes": "About 15 expected through the sheds from this listing today. • Premier World Discovery: New Orleans Holiday: about 30. Group size not published (about 30 assumed). Timing: a yearly 5-day holiday tour that starts on the Tuesday of the first week of December (2026 dates not posted by its partners, so Dec 1–5 is assumed), with four nights in the French Quarter. Day 4 (Fri Dec 4) is free time in the Quarter for cafés, galleries and shopping, then dinner at the Court of Two Sisters and Celebration in the Oaks. Market estimate: tour groups count by where and when they're let off; a free day in the Quarter, with no drop-off point or time listed, so the defaults apply (two blocks away, before 3 PM): 50%: about 15.",
+      "sources": [
+        "https://roseboroughtravel.com/Page/NewOrleansHoliday",
+        "https://seraofpa.com/trip/new-orleans-holiday/",
+        "https://www.cityoforinda.gov/DocumentCenter/View/2239/New-Orleans-Holiday",
+        "https://www.federalreserve.gov/publications/files/scf26.pdf"
       ]
     },
     {
@@ -1620,6 +1639,24 @@
       ]
     },
     {
+      "id": "ev-at49cvjj",
+      "title": "Tours: Collette group",
+      "category": "Tours/Charters",
+      "startDate": "2026-12-13",
+      "totalAttendance": 30,
+      "marketVisitors": 15,
+      "impactWindow": "Market hours",
+      "location": "French Quarter (staying at the Sheraton New Orleans, 500 Canal St.)",
+      "proximity": "Whole French Quarter",
+      "whosComing": "Collette group: mostly older couples and retirees on an escorted holiday tour of New Orleans, Memphis and Nashville. Retirees are the age group with the most savings (Fed). No figures on past visits.",
+      "notes": "About 15 expected through the sheds from this listing today. • Collette: America's Music Cities Holiday: about 30. Group size not published (about 30 assumed). Timing: an 8-day holiday tour, Dec 13–20, that starts with two nights in New Orleans before Memphis and Nashville. Day 1 (Sun Dec 13) is arrival, with time to explore on their own. Market estimate: tour groups count by where and when they're let off; arrival day, with no drop-off point or time listed, so the defaults apply (two blocks away, before 3 PM): 50%: about 15.",
+      "sources": [
+        "https://www.happytrailtours.com/americas-music-cities-holiday-2026.html",
+        "https://www.tourradar.com/t/110725",
+        "https://www.federalreserve.gov/publications/files/scf26.pdf"
+      ]
+    },
+    {
       "id": "ev-dih5gsdj",
       "title": "College graduations",
       "category": "Miscellaneous",
@@ -1733,6 +1770,24 @@
         "https://hnoc.org/visit/field-trips",
         "https://www.neworleans.com/groups/student-groups/itineraries/",
         "https://allk12.com/rankings/counties/largest/louisiana"
+      ]
+    },
+    {
+      "id": "ev-e9evtx50",
+      "title": "Tours: Collette group",
+      "category": "Tours/Charters",
+      "startDate": "2026-12-14",
+      "totalAttendance": 30,
+      "marketVisitors": 15,
+      "impactWindow": "Market hours",
+      "location": "French Quarter (staying at the Sheraton New Orleans, 500 Canal St.)",
+      "proximity": "Whole French Quarter",
+      "whosComing": "Collette group: mostly older couples and retirees on an escorted holiday tour of New Orleans, Memphis and Nashville. Retirees are the age group with the most savings (Fed). No figures on past visits.",
+      "notes": "About 15 expected through the sheds from this listing today. • Collette: America's Music Cities Holiday: about 30. Group size not published (about 30 assumed). Timing: an 8-day holiday tour, Dec 13–20, that starts with two nights in New Orleans before Memphis and Nashville. Day 2 (Mon Dec 14) has a guided walking tour of the French Quarter and a city tour. Market estimate: tour groups count by where and when they're let off; a French Quarter walking tour, with no drop-off point or time listed, so the defaults apply (two blocks away, before 3 PM): 50%: about 15.",
+      "sources": [
+        "https://www.happytrailtours.com/americas-music-cities-holiday-2026.html",
+        "https://www.tourradar.com/t/110725",
+        "https://www.federalreserve.gov/publications/files/scf26.pdf"
       ]
     },
     {
