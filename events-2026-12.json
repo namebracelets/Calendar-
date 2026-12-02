@@ -555,13 +555,13 @@
       "title": "Tours: Premier World Discovery group",
       "category": "Tours/Charters",
       "startDate": "2026-12-04",
-      "totalAttendance": 30,
-      "marketVisitors": 15,
+      "totalAttendance": 20,
+      "marketVisitors": 10,
       "impactWindow": "Market hours",
       "location": "French Quarter (staying at the Wyndham French Quarter or the Bienville House)",
       "proximity": "Whole French Quarter",
       "whosComing": "Premier World Discovery group: mostly older adults and retirees on an escorted holiday tour, sold through community travel programs (chambers of commerce, city recreation departments, newspapers). Retirees are the age group with the most savings (Fed). No figures on past visits.",
-      "notes": "About 15 expected through the sheds from this listing today. • Premier World Discovery: New Orleans Holiday: about 30. Group size not published (about 30 assumed). Timing: a yearly 5-day holiday tour that starts on the Tuesday of the first week of December (2026 dates not posted by its partners, so Dec 1–5 is assumed), with four nights in the French Quarter. Day 4 (Fri Dec 4) is free time in the Quarter for cafés, galleries and shopping, then dinner at the Court of Two Sisters and Celebration in the Oaks. Market estimate: tour groups count by where and when they're let off; a free day in the Quarter, with no drop-off point or time listed, so the defaults apply (two blocks away, before 3 PM): 50%: about 15.",
+      "notes": "About 10 expected through the sheds from this listing today. • Premier World Discovery: New Orleans Holiday: about 20. Group size not published (about 20 assumed: a small group). Timing: a yearly 5-day holiday tour that starts on the Tuesday of the first week of December (2026 dates not posted by its partners, so Dec 1–5 is assumed), with four nights in the French Quarter. Day 4 (Fri Dec 4) is free time in the Quarter for cafés, galleries and shopping, then dinner at the Court of Two Sisters and Celebration in the Oaks. Market estimate: tour groups count by where and when they're let off; a free day in the Quarter, with no drop-off point or time listed, so the defaults apply (two blocks away, before 3 PM): 50%: about 10.",
       "sources": [
         "https://roseboroughtravel.com/Page/NewOrleansHoliday",
         "https://seraofpa.com/trip/new-orleans-holiday/",
@@ -990,17 +990,19 @@
       "title": "Cruise ships: American Heritage (American Cruise Lines) + guests before and after sailing",
       "category": "Cruise Ships",
       "startDate": "2026-12-08",
-      "totalAttendance": 623,
-      "marketVisitors": 62,
+      "totalAttendance": 703,
+      "marketVisitors": 70,
       "impactWindow": "Market hours",
       "location": "Downtown hotels and others",
       "proximity": "Whole French Quarter",
       "whosComing": "American Cruise Lines: mostly retirees on a small-ship river cruise. Retirees are the age group with the most savings (Fed). • Carnival Valor: Carnival's 4- and 5-night cruises draw many young adults and families. • Ocean cruisers: average age 46.7, with about 35% under 40 and 34% over 60 (CLIA, 2025). 90% of the port's cruise passengers come from out of state and about a third fly in, so most of the rest likely drive in from nearby states (Port NOLA, 2022). No figures on past visits.",
-      "notes": "About 62 expected through the sheds from this listing today (2 parts below). • American Heritage (American Cruise Lines): guests disembark in the morning; about 180 guests (as in November). Market estimate: river ship day in port, about 1 in 10 guests walk through the sheds: about 18; and about 14 crew members with a few hours free between sailings, 1 in 10 of them. • Carnival Valor guests staying on after their cruise: about 430 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 43.",
+      "notes": "About 70 expected through the sheds from this listing today (3 parts below). • American Heritage (American Cruise Lines): guests disembark in the morning; about 180 guests (as in November). Market estimate: river ship day in port, about 1 in 10 guests walk through the sheds: about 18; and about 14 crew members with a few hours free between sailings, 1 in 10 of them. • Carnival Valor guests staying on after their cruise: about 430 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 43. • American Symphony (American Cruise Lines) guests on the hotel night before sailing: about 80 in town and free (the cruise includes a hotel night here before sailing (guests ÷ 2 rooms)). Market estimate: 1 in 10 pass through the sheds on a free day: about 8.",
       "sources": [
         "https://m.icruise.com/itineraries/7-night-highlights-of-the-mississippi-cruise-and-land-tour_american-heritage_12-1-2026.html",
         "https://cruisedayguide.com/guide/new-orleans/sailings/december-2026",
         "https://www.federalreserve.gov/publications/files/scf26.pdf",
+        "https://www.cruisemapper.com/ships/ACL-American-Symphony-1560",
+        "https://www.americancruiselines.com/cruises/southeast-us-cruises/gulf-coast-cruise",
         "https://cruising.org/sites/default/files/2026-05/CLIA%20001%20Overview%20Global.pdf",
         "https://portnola.com/assets/pdf/PORT-NOLA-2022-FACT-SHEET-CRUISE.pdf"
       ]
@@ -1095,6 +1097,24 @@
       "notes": "About 187 expected through the sheds from this listing today (2 parts below). • Smaller conventions & meetings (grouped): 17 meetings with about 4,657 attendees in town on the city's convention calendar (halls and hotels across downtown). Kinds of groups, as the city calendar labels them: legal and government (3), corporate (3), health and medical (2), social services (1), tech companies (1), science and engineering (1), booked by a meeting planner (kind not given) (1), religious (1), trade and business (1), medical and drug companies (1), education (1), athletic and sports (1). Market estimate: 3% on a meeting day (3 in 10 free during market hours × 1 in 10): about 140. • Family members traveling with convention attendees (smaller meetings): about 470, free all day (0.25 per attendee at the biggest meetings, 0.15 typical, 0.10 for smaller meetings). Market estimate: 1 in 10 pass through the sheds: about 47.",
       "sources": [
         "https://www.neworleans.com/meeting-planners/convention-calendar/"
+      ]
+    },
+    {
+      "id": "ev-mjq96y3m",
+      "title": "Cruise ships: American Symphony (American Cruise Lines) + guests before and after sailing",
+      "category": "Cruise Ships",
+      "startDate": "2026-12-09",
+      "totalAttendance": 313,
+      "marketVisitors": 31,
+      "impactWindow": "Day in port",
+      "location": "Riverfront (Robin Street Wharf area) and others",
+      "proximity": "French Quarter Riverfront",
+      "whosComing": "American Cruise Lines: mostly retirees on a small-ship cruise. Retirees are the age group with the most savings (Fed). No figures on past visits.",
+      "notes": "About 31 expected through the sheds from this listing today (2 parts below). • American Symphony (American Cruise Lines): guests board for the 7-night Gulf Coast cruise and land tour to Pensacola (a land tour of New Orleans, then river cruising toward the Gulf); about 180 guests. Market estimate: river ship day in port, about 1 in 10 guests walk through the sheds: about 18; and about 14 crew members with a few hours free between sailings, 1 in 10 of them. • American Symphony (American Cruise Lines) guests on the hotel night before sailing: about 120 in town and free (the cruise includes a hotel night here before sailing (guests ÷ 2 rooms)). Market estimate: 1 in 10 pass through the sheds on a free day: about 12.",
+      "sources": [
+        "https://www.cruisemapper.com/ships/ACL-American-Symphony-1560",
+        "https://www.americancruiselines.com/cruises/southeast-us-cruises/gulf-coast-cruise",
+        "https://www.federalreserve.gov/publications/files/scf26.pdf"
       ]
     },
     {
@@ -1643,16 +1663,17 @@
       "title": "Tours: Collette group",
       "category": "Tours/Charters",
       "startDate": "2026-12-13",
-      "totalAttendance": 30,
-      "marketVisitors": 15,
+      "totalAttendance": 35,
+      "marketVisitors": 18,
       "impactWindow": "Market hours",
       "location": "French Quarter (staying at the Sheraton New Orleans, 500 Canal St.)",
       "proximity": "Whole French Quarter",
       "whosComing": "Collette group: mostly older couples and retirees on an escorted holiday tour of New Orleans, Memphis and Nashville. Retirees are the age group with the most savings (Fed). No figures on past visits.",
-      "notes": "About 15 expected through the sheds from this listing today. • Collette: America's Music Cities Holiday: about 30. Group size not published (about 30 assumed). Timing: an 8-day holiday tour, Dec 13–20, that starts with two nights in New Orleans before Memphis and Nashville. Day 1 (Sun Dec 13) is arrival, with time to explore on their own. Market estimate: tour groups count by where and when they're let off; arrival day, with no drop-off point or time listed, so the defaults apply (two blocks away, before 3 PM): 50%: about 15.",
+      "notes": "About 18 expected through the sheds from this listing today. • Collette: America's Music Cities Holiday: about 35. Group size not published for this departure; Collette's classic tours average 35 travelers (Travel Market Report). Timing: an 8-day holiday tour, Dec 13–20, that starts with two nights in New Orleans before Memphis and Nashville. Day 1 (Sun Dec 13) is arrival, with time to explore on their own. Market estimate: tour groups count by where and when they're let off; arrival day, with no drop-off point or time listed, so the defaults apply (two blocks away, before 3 PM): 50%: about 18.",
       "sources": [
         "https://www.happytrailtours.com/americas-music-cities-holiday-2026.html",
         "https://www.tourradar.com/t/110725",
+        "https://www.travelmarketreport.com/packaged-travel/articles/collette-explorations-redesigning-the-small-group-tour",
         "https://www.federalreserve.gov/publications/files/scf26.pdf"
       ]
     },
@@ -1777,16 +1798,17 @@
       "title": "Tours: Collette group",
       "category": "Tours/Charters",
       "startDate": "2026-12-14",
-      "totalAttendance": 30,
-      "marketVisitors": 15,
+      "totalAttendance": 35,
+      "marketVisitors": 18,
       "impactWindow": "Market hours",
       "location": "French Quarter (staying at the Sheraton New Orleans, 500 Canal St.)",
       "proximity": "Whole French Quarter",
       "whosComing": "Collette group: mostly older couples and retirees on an escorted holiday tour of New Orleans, Memphis and Nashville. Retirees are the age group with the most savings (Fed). No figures on past visits.",
-      "notes": "About 15 expected through the sheds from this listing today. • Collette: America's Music Cities Holiday: about 30. Group size not published (about 30 assumed). Timing: an 8-day holiday tour, Dec 13–20, that starts with two nights in New Orleans before Memphis and Nashville. Day 2 (Mon Dec 14) has a guided walking tour of the French Quarter and a city tour. Market estimate: tour groups count by where and when they're let off; a French Quarter walking tour, with no drop-off point or time listed, so the defaults apply (two blocks away, before 3 PM): 50%: about 15.",
+      "notes": "About 18 expected through the sheds from this listing today. • Collette: America's Music Cities Holiday: about 35. Group size not published for this departure; Collette's classic tours average 35 travelers (Travel Market Report). Timing: an 8-day holiday tour, Dec 13–20, that starts with two nights in New Orleans before Memphis and Nashville. Day 2 (Mon Dec 14) has a guided walking tour of the French Quarter and a city tour. Market estimate: tour groups count by where and when they're let off; a French Quarter walking tour, with no drop-off point or time listed, so the defaults apply (two blocks away, before 3 PM): 50%: about 18.",
       "sources": [
         "https://www.happytrailtours.com/americas-music-cities-holiday-2026.html",
         "https://www.tourradar.com/t/110725",
+        "https://www.travelmarketreport.com/packaged-travel/articles/collette-explorations-redesigning-the-small-group-tour",
         "https://www.federalreserve.gov/publications/files/scf26.pdf"
       ]
     },
@@ -2461,18 +2483,22 @@
     },
     {
       "id": "ev-auytbunc",
-      "title": "Cruise ships: Norwegian Breakaway turnaround + guests before and after sailing",
+      "title": "Cruise ships: Norwegian Breakaway turnaround, American Symphony (American Cruise Lines) + guests before and after sailing",
       "category": "Cruise Ships",
       "startDate": "2026-12-20",
-      "totalAttendance": 7369,
-      "marketVisitors": 469,
+      "totalAttendance": 7643,
+      "marketVisitors": 496,
       "impactWindow": "Morning arrivals, afternoon departure",
       "location": "Julia Street Cruise Terminal and others",
       "proximity": "French Quarter Riverfront",
-      "whosComing": "Norwegian Breakaway: couples, families and retirees (7-night cruises); holiday sailings carry more families (school break). • Mariner of the Seas (Royal Caribbean): families and couples of all ages (7-night cruises). • Carnival Valor: Carnival's 4- and 5-night cruises draw many young adults and families. • Carnival Liberty: cruise passengers of all ages. • Ocean cruisers: average age 46.7, with about 35% under 40 and 34% over 60 (CLIA, 2025). 90% of the port's cruise passengers come from out of state and about a third fly in, so most of the rest likely drive in from nearby states (Port NOLA, 2022). No figures on past visits.",
-      "notes": "About 469 expected through the sheds from this listing today (7 parts below). • Norwegian Breakaway turnaround: about 4,082 guests get off in the morning and 4,201 board for the afternoon departure: 3,963 guests at two per cabin × Norwegian's reported occupancy, about 103%, or 106% on holiday sailings. Market estimate: most go straight between the ship and the airport or their car. Guests with a hotel night here today (about 2,500) are counted in their own part; about 1 in 20 of the other 2,900 spend some of the day in the Quarter and pass through the sheds: about 145. Also about 317 crew members with a few hours free between sailings (about 2 crew for every 5 guests, a fifth of them ashore): about 1 in 10 pass through the sheds: about 32. • Norwegian Breakaway guests in town the night before sailing: about 910 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 91. • Mariner of the Seas guests staying on after their cruise: about 480 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 48. • Carnival Valor guests in town the night before sailing: about 460 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 46. • Carnival Liberty guests staying on after their cruise: about 430 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 43. • Norwegian Breakaway guests staying on after their cruise: about 380 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 38. • Carnival Valor guests in town two nights before sailing: about 260 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 26.",
+      "whosComing": "Norwegian Breakaway: couples, families and retirees (7-night cruises); holiday sailings carry more families (school break). • Mariner of the Seas (Royal Caribbean): families and couples of all ages (7-night cruises). • Carnival Valor: Carnival's 4- and 5-night cruises draw many young adults and families. • Carnival Liberty: cruise passengers of all ages. • American Cruise Lines: mostly retirees on a small-ship cruise. Retirees are the age group with the most savings (Fed). • Ocean cruisers: average age 46.7, with about 35% under 40 and 34% over 60 (CLIA, 2025). 90% of the port's cruise passengers come from out of state and about a third fly in, so most of the rest likely drive in from nearby states (Port NOLA, 2022). No figures on past visits.",
+      "notes": "About 496 expected through the sheds from this listing today (9 parts below). • Norwegian Breakaway turnaround: about 4,082 guests get off in the morning and 4,201 board for the afternoon departure: 3,963 guests at two per cabin × Norwegian's reported occupancy, about 103%, or 106% on holiday sailings. Market estimate: most go straight between the ship and the airport or their car. Guests with a hotel night here today (about 2,500) are counted in their own part; about 1 in 20 of the other 2,900 spend some of the day in the Quarter and pass through the sheds: about 145. Also about 317 crew members with a few hours free between sailings (about 2 crew for every 5 guests, a fifth of them ashore): about 1 in 10 pass through the sheds: about 32. • American Symphony (American Cruise Lines): back in New Orleans for its last night (the Gulf Coast cruise from Pensacola); about 180 guests. Market estimate: river ship day in port, about 1 in 10 guests walk through the sheds: about 18; and about 14 crew members with a few hours free between sailings, 1 in 10 of them. • Norwegian Breakaway guests in town the night before sailing: about 910 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 91. • Mariner of the Seas guests staying on after their cruise: about 480 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 48. • Carnival Valor guests in town the night before sailing: about 460 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 46. • Carnival Liberty guests staying on after their cruise: about 430 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 43. • Norwegian Breakaway guests staying on after their cruise: about 380 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 38. • Carnival Valor guests in town two nights before sailing: about 260 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 26. • American Symphony (American Cruise Lines) guests on the hotel night before sailing: about 80 in town and free (the cruise includes a hotel night here before sailing (guests ÷ 2 rooms)). Market estimate: 1 in 10 pass through the sheds on a free day: about 8.",
       "sources": [
         "https://cruisedayguide.com/guide/new-orleans/sailings/december-2026",
+        "https://www.cruisemapper.com/ships/ACL-American-Symphony-1560",
+        "https://www.icruise.com/ships/american-cruise-lines-american-serenade-cruise-itineraries.html",
+        "https://www.americancruiselines.com/cruises/southeast-us-cruises/gulf-coast-cruise",
+        "https://www.federalreserve.gov/publications/files/scf26.pdf",
         "https://cruising.org/sites/default/files/2026-05/CLIA%20001%20Overview%20Global.pdf",
         "https://portnola.com/assets/pdf/PORT-NOLA-2022-FACT-SHEET-CRUISE.pdf"
       ]
@@ -2554,20 +2580,23 @@
     },
     {
       "id": "ev-atgltfgq",
-      "title": "Cruise ships: Carnival Valor turnaround + guests before and after sailing",
+      "title": "Cruise ships: Carnival Valor turnaround, American Symphony (American Cruise Lines) + guests before and after sailing",
       "category": "Cruise Ships",
       "startDate": "2026-12-21",
-      "totalAttendance": 5173,
-      "marketVisitors": 311,
+      "totalAttendance": 5486,
+      "marketVisitors": 342,
       "impactWindow": "Morning arrivals, afternoon departure",
       "location": "Erato Street Cruise Terminal and others",
       "proximity": "French Quarter Riverfront",
-      "whosComing": "Carnival Valor: Carnival's 4- and 5-night cruises draw many young adults and families; holiday sailings carry more families (school break). • Norwegian Breakaway: couples, families and retirees (7-night cruises). • Viking Mississippi: mostly retirees on a river cruise; Viking focuses on travelers 55 and older (Skift). Retirees are the age group with the most savings (Fed). • Ocean cruisers: average age 46.7, with about 35% under 40 and 34% over 60 (CLIA, 2025). 90% of the port's cruise passengers come from out of state and about a third fly in, so most of the rest likely drive in from nearby states (Port NOLA, 2022). No figures on past visits.",
-      "notes": "About 311 expected through the sheds from this listing today (5 parts below). • Carnival Valor turnaround: about 3,103 guests get off in the morning and 3,342 board for the afternoon departure: 2,984 guests at two per cabin × Carnival's reported occupancy, about 104%, or 112% on holiday sailings. Market estimate: most go straight between the ship and the airport or their car. Guests with a hotel night here today (about 1,900) are counted in their own part; about 1 in 20 of the other 2,300 spend some of the day in the Quarter and pass through the sheds: about 115. Also about 239 crew members with a few hours free between sailings (about 2 crew for every 5 guests, a fifth of them ashore): about 1 in 10 pass through the sheds: about 24. • Carnival Valor guests in town the night before sailing: about 690 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 69. • Norwegian Breakaway guests staying on after their cruise: about 570 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 57. • Carnival Valor guests staying on after their cruise: about 290 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 29. • Viking Mississippi guests on the hotel night before sailing: about 170 in town and free (river cruises include a hotel night here before sailing (guests ÷ 2 rooms)). Market estimate: 1 in 10 pass through the sheds on a free day: about 17.",
+      "whosComing": "Carnival Valor: Carnival's 4- and 5-night cruises draw many young adults and families; holiday sailings carry more families (school break). • Norwegian Breakaway: couples, families and retirees (7-night cruises). • Viking Mississippi: mostly retirees on a river cruise; Viking focuses on travelers 55 and older (Skift). Retirees are the age group with the most savings (Fed). • American Cruise Lines: mostly retirees on a small-ship cruise. Retirees are the age group with the most savings (Fed). • Ocean cruisers: average age 46.7, with about 35% under 40 and 34% over 60 (CLIA, 2025). 90% of the port's cruise passengers come from out of state and about a third fly in, so most of the rest likely drive in from nearby states (Port NOLA, 2022). No figures on past visits.",
+      "notes": "About 342 expected through the sheds from this listing today (7 parts below). • Carnival Valor turnaround: about 3,103 guests get off in the morning and 3,342 board for the afternoon departure: 2,984 guests at two per cabin × Carnival's reported occupancy, about 104%, or 112% on holiday sailings. Market estimate: most go straight between the ship and the airport or their car. Guests with a hotel night here today (about 1,900) are counted in their own part; about 1 in 20 of the other 2,300 spend some of the day in the Quarter and pass through the sheds: about 115. Also about 239 crew members with a few hours free between sailings (about 2 crew for every 5 guests, a fifth of them ashore): about 1 in 10 pass through the sheds: about 24. • American Symphony (American Cruise Lines): guests from Pensacola get off in the morning and the next guests board for the Gulf Coast cruise to Pensacola; about 180 guests. Market estimate: river ship day in port, about 1 in 10 guests walk through the sheds: about 18; and about 14 crew members with a few hours free between sailings, 1 in 10 of them. • Carnival Valor guests in town the night before sailing: about 690 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 69. • Norwegian Breakaway guests staying on after their cruise: about 570 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 57. • Carnival Valor guests staying on after their cruise: about 290 in town and free (hotel estimate: about +2 points per 3,000 guests the night before sailing, +¾ two nights before and +1¼ the night they get off). Market estimate: 1 in 10 pass through the sheds on a free day: about 29. • Viking Mississippi guests on the hotel night before sailing: about 170 in town and free (river cruises include a hotel night here before sailing (guests ÷ 2 rooms)). Market estimate: 1 in 10 pass through the sheds on a free day: about 17. • American Symphony (American Cruise Lines) guests on the hotel night before sailing: about 120 in town and free (the cruise includes a hotel night here before sailing (guests ÷ 2 rooms)). Market estimate: 1 in 10 pass through the sheds on a free day: about 12.",
       "sources": [
         "https://cruisedayguide.com/guide/new-orleans/sailings/december-2026",
         "https://skift.com/?p=685359",
         "https://www.federalreserve.gov/publications/files/scf26.pdf",
+        "https://www.cruisemapper.com/ships/ACL-American-Symphony-1560",
+        "https://www.icruise.com/ships/american-cruise-lines-american-serenade-cruise-itineraries.html",
+        "https://www.americancruiselines.com/cruises/southeast-us-cruises/gulf-coast-cruise",
         "https://cruising.org/sites/default/files/2026-05/CLIA%20001%20Overview%20Global.pdf",
         "https://portnola.com/assets/pdf/PORT-NOLA-2022-FACT-SHEET-CRUISE.pdf"
       ]
