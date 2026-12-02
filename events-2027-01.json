@@ -1889,6 +1889,23 @@
       ]
     },
     {
+      "id": "ev-r1xs8pmv",
+      "title": "Tours: Diamond Tours group",
+      "category": "Tours/Charters",
+      "startDate": "2027-01-20",
+      "totalAttendance": 55,
+      "marketVisitors": 28,
+      "impactWindow": "Market hours",
+      "location": "French Quarter (drop-off point not published)",
+      "proximity": "Whole French Quarter",
+      "whosComing": "Diamond Tours group: mostly retirees on a motorcoach tour (its trips are for travelers 55 and older). Retirees are the age group with the most savings (Fed). No figures on past visits.",
+      "notes": "About 28 expected through the sheds from this listing today. • Diamond Tours: New Orleans, from Bradenton, FL: about 55. Group size not published: one bus, about 55 (its coaches seat 54 or more). Timing: a 6-day motorcoach trip, Mon–Sat, Jan 18–23, with four nights in the New Orleans area; Day 3 (Wed Jan 20): Destrehan Plantation, then free time in the French Quarter. Market estimate: tour groups count by where and when they're let off; free time in the French Quarter, with no drop-off point or time listed, so the defaults apply (two blocks away, before 3 PM): 50%: about 28.",
+      "sources": [
+        "https://www.diamondtours.com/tours/2319543",
+        "https://www.federalreserve.gov/publications/files/scf26.pdf"
+      ]
+    },
+    {
       "id": "ev-qshfgnjd",
       "title": "Cruise ships: Cruise guests in town before or after sailing",
       "category": "Cruise Ships",
@@ -2107,6 +2124,23 @@
         "https://www.wafb.com/2026/08/13/new-orleans-pelicans-release-26-27-schedule/",
         "https://en.wikipedia.org/wiki/Smoothie_King_Center",
         "https://statista.com/statistics/1478725/nba-fans-gender"
+      ]
+    },
+    {
+      "id": "ev-1t7kteql",
+      "title": "Tours: Diamond Tours group",
+      "category": "Tours/Charters",
+      "startDate": "2027-01-22",
+      "totalAttendance": 55,
+      "marketVisitors": 55,
+      "impactWindow": "Market hours",
+      "location": "French Market District (the bus drop-off)",
+      "proximity": "Direct Market Proximity (1200 Block N. Peters)",
+      "whosComing": "Diamond Tours group: mostly retirees on a motorcoach tour (its trips are for travelers 55 and older). Retirees are the age group with the most savings (Fed). No figures on past visits.",
+      "notes": "About 55 expected through the sheds from this listing today. • Diamond Tours: New Orleans, from Bradenton, FL: about 55. Group size not published: one bus, about 55 (its coaches seat 54 or more). Timing: a 6-day motorcoach trip, Mon–Sat, Jan 18–23, with four nights in the New Orleans area; Day 5 (Fri Jan 22): Mardi Gras World, then the French Market District. Market estimate: tour groups count by where and when they're let off; the bus lets the group off at the French Market, before 4 PM: 100%: about 55.",
+      "sources": [
+        "https://www.diamondtours.com/tours/2319543",
+        "https://www.federalreserve.gov/publications/files/scf26.pdf"
       ]
     },
     {
@@ -2518,17 +2552,18 @@
     },
     {
       "id": "ev-5rgox6ml",
-      "title": "Tours: Road Scholar group",
+      "title": "Tours: Road Scholar and Diamond Tours groups",
       "category": "Tours/Charters",
       "startDate": "2027-01-26",
-      "totalAttendance": 50,
-      "marketVisitors": 21,
+      "totalAttendance": 105,
+      "marketVisitors": 48,
       "impactWindow": "Time on their own",
       "location": "The French Quarter (drop-off point not published) and others",
       "proximity": "French Quarter Riverfront",
-      "whosComing": "Road Scholar travelers on an independent-style program: average age 72, 67% aged 60–79; 70% women; 53% have a net worth of $1 million or more (Road Scholar). Retirees are the age group with the most savings (Fed). • Road Scholar group: older adults on a gentler-paced learning trip; Road Scholar travelers average 72 (two-thirds are 60–79), and 70% are women; 53% have a net worth of $1 million or more (Road Scholar). Retirees are the age group with the most savings (Fed). From across North America; no figures on past visits.",
-      "notes": "About 21 expected through the sheds from this listing today (2 parts below). • Road Scholar: Jazz, Jambalaya and Joie de Vivre (independent program): about 25. Timing: Sun–Fri, Jan 24–29; an independent-style program with days on their own, no drop-off point or time published, so the defaults (two blocks, before 3 PM) are used. Market estimate: the tour rule by drop-off point and time, the default for a group on its own (two blocks, before 3 PM): 50%, about 12. • Road Scholar: New Orleans at a Slower Pace: about 25. Timing: Sun–Fri, Jan 24–29, at the Hotel Monteleone; Day 3 (Tue Jan 26) has a free afternoon with museum vouchers at Jackson Square (the program's itinerary as read Oct 29; the January session was listed then). Market estimate: the tour rule by drop-off point and time, at Jackson Square before 3 PM: 35%, about 9.",
+      "whosComing": "Road Scholar travelers on an independent-style program: average age 72, 67% aged 60–79; 70% women; 53% have a net worth of $1 million or more (Road Scholar). Retirees are the age group with the most savings (Fed). • Road Scholar group: older adults on a gentler-paced learning trip; Road Scholar travelers average 72 (two-thirds are 60–79), and 70% are women; 53% have a net worth of $1 million or more (Road Scholar). Retirees are the age group with the most savings (Fed). From across North America; no figures on past visits. • Diamond Tours group: mostly retirees on a motorcoach tour (its trips are for travelers 55 and older). Retirees are the age group with the most savings (Fed). No figures on past visits.",
+      "notes": "About 48 expected through the sheds from this listing today (3 parts below). • Road Scholar: Jazz, Jambalaya and Joie de Vivre (independent program): about 25. Timing: Sun–Fri, Jan 24–29; an independent-style program with days on their own, no drop-off point or time published, so the defaults (two blocks, before 3 PM) are used. Market estimate: the tour rule by drop-off point and time, the default for a group on its own (two blocks, before 3 PM): 50%, about 12. • Road Scholar: New Orleans at a Slower Pace: about 25. Timing: Sun–Fri, Jan 24–29, at the Hotel Monteleone; Day 3 (Tue Jan 26) has a free afternoon with museum vouchers at Jackson Square (the program's itinerary as read Oct 29; the January session was listed then). Market estimate: the tour rule by drop-off point and time, at Jackson Square before 3 PM: 35%, about 9. • Diamond Tours: New Orleans, from Tell City, IN: about 55. Group size not published: one bus, about 55 (its coaches seat 54 or more). Timing: a 6-day motorcoach trip, Sun–Fri, Jan 24–29, with four nights in the New Orleans area; Day 3 (Tue Jan 26): Destrehan Plantation, then free time in the French Quarter. Market estimate: tour groups count by where and when they're let off; free time in the French Quarter, with no drop-off point or time listed, so the defaults apply (two blocks away, before 3 PM): 50%: about 28.",
       "sources": [
+        "https://www.diamondtours.com/tours/2319647",
         "https://www.roadscholar.org/find-an-adventure/21665/jazz-jambalaya-and-joie-de-vivre-in-new-orleans/dates",
         "https://www.roadscholar.org/find-an-adventure/1475/New-Orleans-at-a-Slower-Pace-A-City-of-History-Culture-and-Celebration/itinerary/",
         "https://uqpejk.files.cmp.optimizely.com/download/assets/Road+Scholar+Sponsorship+Deck+5.19.26.pdf/140546e853bc11f18ac3dee4b50d716e",
@@ -2759,17 +2794,18 @@
     },
     {
       "id": "ev-ixloi7y0",
-      "title": "Tours: Road Scholar group",
+      "title": "Tours: Road Scholar and Diamond Tours groups",
       "category": "Tours/Charters",
       "startDate": "2027-01-28",
-      "totalAttendance": 25,
-      "marketVisitors": 12,
-      "impactWindow": "Time on their own",
-      "location": "The French Quarter (drop-off point not published)",
-      "proximity": "French Quarter Riverfront",
-      "whosComing": "Road Scholar travelers on an independent-style program: average age 72, 67% aged 60–79; 70% women; 53% have a net worth of $1 million or more (Road Scholar). Retirees are the age group with the most savings (Fed).",
-      "notes": "About 12 expected through the sheds from this listing today. • Road Scholar: Jazz, Jambalaya and Joie de Vivre (independent program): about 25. Timing: Sun–Fri, Jan 24–29; an independent-style program with days on their own, no drop-off point or time published, so the defaults (two blocks, before 3 PM) are used. Market estimate: the tour rule by drop-off point and time, the default for a group on its own (two blocks, before 3 PM): 50%, about 12.",
+      "totalAttendance": 80,
+      "marketVisitors": 67,
+      "impactWindow": "Market hours",
+      "location": "French Market District (the bus drop-off) and others",
+      "proximity": "Direct Market Proximity (1200 Block N. Peters)",
+      "whosComing": "Road Scholar travelers on an independent-style program: average age 72, 67% aged 60–79; 70% women; 53% have a net worth of $1 million or more (Road Scholar). Retirees are the age group with the most savings (Fed). • Diamond Tours group: mostly retirees on a motorcoach tour (its trips are for travelers 55 and older). Retirees are the age group with the most savings (Fed). No figures on past visits.",
+      "notes": "About 67 expected through the sheds from this listing today (2 parts below). • Road Scholar: Jazz, Jambalaya and Joie de Vivre (independent program): about 25. Timing: Sun–Fri, Jan 24–29; an independent-style program with days on their own, no drop-off point or time published, so the defaults (two blocks, before 3 PM) are used. Market estimate: the tour rule by drop-off point and time, the default for a group on its own (two blocks, before 3 PM): 50%, about 12. • Diamond Tours: New Orleans, from Tell City, IN: about 55. Group size not published: one bus, about 55 (its coaches seat 54 or more). Timing: a 6-day motorcoach trip, Sun–Fri, Jan 24–29, with four nights in the New Orleans area; Day 5 (Thu Jan 28): Mardi Gras World, then the French Market District. Market estimate: tour groups count by where and when they're let off; the bus lets the group off at the French Market, before 4 PM: 100%: about 55.",
       "sources": [
+        "https://www.diamondtours.com/tours/2319647",
         "https://www.roadscholar.org/find-an-adventure/21665/jazz-jambalaya-and-joie-de-vivre-in-new-orleans/dates",
         "https://uqpejk.files.cmp.optimizely.com/download/assets/Road+Scholar+Sponsorship+Deck+5.19.26.pdf/140546e853bc11f18ac3dee4b50d716e",
         "https://www.federalreserve.gov/publications/files/scf26.pdf"
