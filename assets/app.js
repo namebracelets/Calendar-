@@ -621,14 +621,14 @@ function estimateHtml(list) {
   return `<span class="font-semibold text-emerald-800">Estimated market visitors: ${given.length ? `~${given.reduce((n, it) => n + it.mv, 0).toLocaleString()}` : "not given"}</span>`;
 }
 // A folded event card. With several events (same category) the details list each one under its own heading.
-function eventCardHtml(title, c, list, hl) {
+function eventCardHtml(title, c, list) {
   const details = list.length === 1 ? eventDetailsHtml(list[0].ev, list[0].att)
     : list.map((it) => `<section class="border-t border-stone-200 pt-2 mt-2 first:mt-0 first:border-t-0 first:pt-0">
         <h4 class="font-bold leading-snug">${escapeHtml(it.ev.title)}</h4>
         <p class="mb-1 text-sm">${estimateHtml([it])}</p>
         ${eventDetailsHtml(it.ev, it.att)}
       </section>`).join("");
-  return `<details class="group rounded-xl border border-stone-200 ${hl}">
+  return `<details class="group rounded-xl border border-stone-200">
       <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none px-3 py-2.5 min-h-11">
         <div class="flex items-start justify-between gap-2">
           <h3 class="font-bold leading-snug">${escapeHtml(title)}</h3>
@@ -643,7 +643,7 @@ function eventCardHtml(title, c, list, hl) {
     </details>`;
 }
 
-function openModal(key, focusCat) {
+function openModal(key) {
   const occ = occupancyFor(key);
   const issues = issuesFor(key);
   const day = state.days[key] || (occ !== null || issues.length || weatherFor(key) ? { total: 0, downtown: 0, items: [] } : null);
@@ -663,29 +663,23 @@ function openModal(key, focusCat) {
   $("modal-weather").innerHTML = weatherLineHtml(key);
   $("modal-weather").classList.toggle("hidden", !$("modal-weather").innerHTML);
 
-  const items = [...day.items].sort((a, b) => {
-    if (focusCat) {
-      const fa = a.ev._cat.name === focusCat, fb = b.ev._cat.name === focusCat;
-      if (fa !== fb) return fa ? -1 : 1;
-    }
-    if (state.market) return (b.mv ?? -1) - (a.mv ?? -1) || b.att - a.att;
-    return b.att - a.att;
-  });
+  // Largest first: by estimated market visitors (by attendance in months without them). Any tap on a day opens it
+  // this way, on phones and computers alike (Adam, 2026-12-10); before, a tapped badge's category came first, outlined.
+  const items = [...day.items].sort((a, b) => state.market ? (b.mv ?? -1) - (a.mv ?? -1) || b.att - a.att : b.att - a.att);
 
   // Each event shows its title, category and the day's estimate; "Details" opens the rest. Two versions: one card
   // per event, and one where events in the same category share a card (used only if it helps the day fit on one
   // screen; see fitModal).
-  const hl = (c) => (focusCat && c.name === focusCat ? "ring-2 ring-emerald-600" : "");
-  const separate = items.map((it) => eventCardHtml(it.ev.title, it.ev._cat, [it], hl(it.ev._cat))).join("");
+  const separate = items.map((it) => eventCardHtml(it.ev.title, it.ev._cat, [it])).join("");
   const groups = new Map(); // category → its events, in the order above
   items.forEach((it) => { const k = it.ev._cat.name; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
   const combined = [...groups.values()].some((g) => g.length > 1)
     ? [...groups.values()].map((g) => {
         const c = g[0].ev._cat;
-        if (g.length === 1) return eventCardHtml(g[0].ev.title, c, g, hl(c));
+        if (g.length === 1) return eventCardHtml(g[0].ev.title, c, g);
         // "Festivals: A, B": each title without its own "Category:" opening
         const names = g.map(({ ev }) => ev.title.replace(/^[^:]{1,30}:\s+/, ""));
-        return eventCardHtml(`${c.name}: ${names.join(", ")}`, c, g, hl(c));
+        return eventCardHtml(`${c.name}: ${names.join(", ")}`, c, g);
       }).join("")
     : "";
   modalViews = { separate, combined };
@@ -782,8 +776,7 @@ $("calendar").addEventListener("click", (e) => {
   const cell = e.target.closest("[data-date]");
   if (!cell) return;
   if (state.pick) { if (typeof Checkin !== "undefined") Checkin.pickDay(cell.dataset.date); return; }
-  const badge = e.target.closest("[data-cat]");
-  openModal(cell.dataset.date, badge ? badge.dataset.cat : null);
+  openModal(cell.dataset.date); // anywhere on the day, a badge included: events largest first (Adam, 2026-12-10)
 });
 $("modal-close").addEventListener("click", closeModal);
 $("modal-backdrop").addEventListener("click", closeModal);
