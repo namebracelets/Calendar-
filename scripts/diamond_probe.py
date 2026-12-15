@@ -9,6 +9,8 @@ ZIPS = ["61602", "70801"]
 
 rp = urllib.robotparser.RobotFileParser(BASE + "/robots.txt")
 try:
+    with urllib.request.urlopen(urllib.request.Request(BASE + "/robots.txt", headers={"User-Agent": UA}), timeout=30) as r:
+        print("robots.txt text:\n" + r.read().decode("utf-8", "replace")[:1500])
     rp.read()
     print("robots.txt: search allowed for our bot:", rp.can_fetch(UA, BASE + "/join-a-bus-tour/search?zip=61602"),
           "| trip pages allowed:", rp.can_fetch(UA, BASE + "/tours/2319543"))
@@ -24,7 +26,7 @@ try:
 except Exception as e:
     print("plain download failed:", e)
 
-if "--browser" not in sys.argv:
+if "--browser" not in sys.argv or not rp.can_fetch(UA, BASE + "/join-a-bus-tour/search?zip=61602"):
     sys.exit(0)
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
