@@ -14,8 +14,13 @@ const minOffset = () => { const [y, m] = FIRST_MONTH.split("-").map(Number); ret
 // pick: { from, to } while a vendor is choosing a day to rate (check-in), else null.
 const state = { offset: 0, data: null, days: {}, market: false, pick: null };
 const cache = new Map();
-// The month after next counts only once its file has loaded; it's looked for whenever someone views next month.
-const maxOffset = () => { const { y, m } = monthFor(2); const r = cache.get(monthKey(y, m)); return r && r.ok ? 2 : 1; };
+// Months after next count only once their file has loaded; the next one is looked for whenever someone views a month
+// from next month on. Basic forecasts can be published up to a year ahead (Adam, 2026-12-15).
+const MAX_AHEAD = 12;
+const maxOffset = () => { let k = 1; while (k < MAX_AHEAD) { const { y, m } = monthFor(k + 1); const r = cache.get(monthKey(y, m)); if (!(r && r.ok)) break; k++; } return k; };
+// A tentative forecast month (published more than a month ahead): one note above the calendar, one in each day's details
+const TENTATIVE_DAY_NOTE = `<div class="rounded-xl border-2 border-amber-300 bg-amber-50 text-amber-900 p-3 text-sm"><strong>Tentative and incomplete.</strong> This day was published more than a month in advance, so expect more events to be added and these estimates to change as the date gets closer.</div>`;
+const isTentative = (key) => { const r = cache.get(String(key).slice(0, 7)); return !!(r && r.ok && r.json.tentative); };
 
 // Bad hotel occupancy entries flagged by the admin import. date === null → shown above the month.
 const occupancyIssues = () => (state.data && state.data.hotelOccupancyIssues) || [];
@@ -144,9 +149,9 @@ function renderNav() {
   };
   step($("month-prev"), state.offset - 1, state.offset > minOffset(), "No earlier months");
   step($("month-next"), state.offset + 1, state.offset < maxOffset(), "No later months yet");
-  if (state.offset === 1) {
-    const { y, m } = monthFor(2);
-    if (!cache.has(monthKey(y, m))) loadMonth(y, m).then(() => { if (state.offset === 1) renderNav(); });
+  if (state.offset >= 1 && state.offset < MAX_AHEAD) {
+    const at = state.offset, { y, m } = monthFor(at + 1);
+    if (!cache.has(monthKey(y, m))) loadMonth(y, m).then(() => { if (state.offset === at) renderNav(); });
   }
 }
 
@@ -208,6 +213,7 @@ function renderCalendar() {
   $("month-total").textContent = "";
   $("updated").textContent = "";
   $("sample-banner").classList.add("hidden");
+  $("tentative-banner").classList.add("hidden");
   $("issue-banner").classList.add("hidden");
   $("legend-note").textContent = state.market ? LEGEND_NOTE_MARKET : LEGEND_NOTE_ATTENDANCE;
 
@@ -224,6 +230,7 @@ function renderCalendar() {
 
   const json = state.data || { events: [] }; // while picking a day, a month without a file still shows its days
   if (json.sample) $("sample-banner").classList.remove("hidden");
+  if (json.tentative) $("tentative-banner").classList.remove("hidden");
   const undated = occupancyIssues().filter((i) => !i.date);
   if (undated.length) {
     $("issue-banner").innerHTML = issuesBoxHtml(undated, `Hotel occupancy data problem${undated.length === 1 ? "" : "s"} (not shown on a day)`);
@@ -693,6 +700,7 @@ function openModal(key) {
     $("modal-body").insertAdjacentHTML("afterbegin",
       issuesBoxHtml(issues, `Hotel occupancy entry problem${issues.length === 1 ? "" : "s"} for this day`));
   }
+  if (state.data && state.data.tentative) $("modal-body").insertAdjacentHTML("afterbegin", TENTATIVE_DAY_NOTE);
 
   lastFocus = document.activeElement;
   $("modal").classList.remove("hidden");

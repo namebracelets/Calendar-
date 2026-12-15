@@ -118,6 +118,8 @@ function normalizeMonthFile(json) {
     month: root.month,
     lastUpdated: pick(root, "lastUpdated", "last_updated"),
     sample: !!root.sample,
+    // A basic forecast published more than a month ahead (Adam, 2026-12-15): the calendar flags it as tentative and incomplete
+    tentative: !!root.tentative,
     hotelOccupancy: readOccupancyMap(pick(root, "hotelOccupancy", "hotel_occupancy")),
     hotelOccupancyNotes: pick(root, "hotelOccupancyNotes", "hotel_occupancy_notes"),
     hotelOccupancySources: Array.isArray(occSources) && occSources.length ? occSources : undefined,
