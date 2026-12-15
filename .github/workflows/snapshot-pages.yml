@@ -1,4 +1,5 @@
-# Every Monday morning, downloads the ~20 pages the calendar's scheduled update reads (arena, Superdome, Jazz Museum,
+# Every Monday morning (and on the last Monday of each month, Diamond Tours' trip search through a headless
+# browser: scripts/diamond_scan.py), downloads the ~20 pages the calendar's scheduled update reads (arena, Superdome, Jazz Museum,
 # convention calendar, cruise schedules, French Market, Songkick, city permits) and saves them, encrypted, to the
 # "page-snapshots" branch. The update can't open those links itself; it reads these copies instead. Only the private key
 # in Adam's Claude Project can open them (this repository is public). Run by hand: Actions → "Snapshot calendar pages" →
@@ -20,11 +21,27 @@ concurrency:
 jobs:
   snapshot:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Download the pages
         run: python3 scripts/snapshot_pages.py "$RUNNER_TEMP/pages"
+      - name: Diamond Tours scan (last Monday of the month, or when run by hand)
+        run: |
+          # The last Monday: a week later is next month. That morning's snapshot feeds the end-of-month update, which builds new months.
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && [ "$(TZ=America/Chicago date +%m)" = "$(TZ=America/Chicago date -d '+7 days' +%m)" ]; then echo "Not the last Monday: no Diamond scan"; exit 0; fi
+          pip install -q playwright && python3 -m playwright install --with-deps chromium > /dev/null
+          OK=true; python3 scripts/diamond_scan.py "$RUNNER_TEMP/pages" || OK=false
+          python3 - "$RUNNER_TEMP/pages" "$OK" <<'PY'
+          import json, os, sys
+          d, ok = sys.argv[1], sys.argv[2] == "true" and os.path.exists(os.path.join(sys.argv[1], "diamond.json"))
+          idx = json.load(open(os.path.join(d, "index.json")))
+          entry = {"name": "diamond-scan", "url": "https://www.diamondtours.com/join-a-bus-tour/search", "status": 200 if ok else 0, "ok": ok}
+          if ok:
+              entry.update(file="diamond.json", bytes=os.path.getsize(os.path.join(d, "diamond.json")))
+          idx["pages"].append(entry)
+          json.dump(idx, open(os.path.join(d, "index.json"), "w"), indent=1)
+          PY
       - name: Pack and encrypt
         run: |
           set -e

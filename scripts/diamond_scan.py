@@ -1,4 +1,4 @@
-"""Monthly Diamond Tours scan (2026-12-15), run by the page-snapshot job on the first Monday of each month and by hand.
+"""Monthly Diamond Tours scan (2026-12-15), run by the page-snapshot job on the last Monday of each month and by hand.
 Does on a GitHub runner, with a headless Chromium, what claude/tools/diamond/diamond_rescan.js did in the browser on
 Adam's laptop: loads Diamond's public "Join a Bus Tour" search for each zip (Diamond loads its results with scripts,
 so a plain download sees none), keeps the New Orleans and Biloxi trips, and reads the day-by-day itinerary of any trip
