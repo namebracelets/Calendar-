@@ -93,19 +93,21 @@ def main(out):
         res["new"] = sorted(n for n in res["trips"] if n not in KNOWN)
         res["gone"] = sorted(n for n in KNOWN if n not in res["trips"])
         res["itineraries"] = {}
-        ctx = b.new_context(user_agent=UA)
-        pg = ctx.new_page()
         for n in res["new"]:
+            ctx = b.new_context(user_agent=UA)
+            pg = ctx.new_page()
             try:
-                pg.goto(f"{BASE}/tours/{n}", wait_until="networkidle", timeout=60000)
-                for _ in range(20):
+                pg.goto(f"{BASE}/tours/{n}", wait_until="domcontentloaded", timeout=60000)
+                txt = ""
+                for _ in range(60):                       # up to about 30 seconds for the itinerary to appear
                     txt = pg.inner_text("body")
-                    if "Daily Itinerary" in txt:
+                    if "Daily Itinerary" in txt and "Price Includes" in txt:
                         break
                     time.sleep(0.5)
                 res["itineraries"][n] = summary(txt) if "Daily Itinerary" in txt else {"error": "itinerary didn't load", "chars": len(txt)}
             except Exception as e:
                 res["itineraries"][n] = {"error": str(e)[:120]}
+            ctx.close()
             time.sleep(2)
         b.close()
     res["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())

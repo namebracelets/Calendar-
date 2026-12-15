@@ -18,5 +18,5 @@ jobs:
         run: |
           pip install -q playwright
           python3 -m playwright install --with-deps chromium > /dev/null
-          DIAMOND_ZIPS=6 python3 scripts/diamond_scan.py "$RUNNER_TEMP/d"
+          python3 scripts/diamond_scan.py "$RUNNER_TEMP/d"
           python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print({n: (v.get('dates'), v.get('summary') or v.get('error')) for n, v in d['itineraries'].items()})" "$RUNNER_TEMP/d/diamond.json"
