@@ -8,7 +8,7 @@
    "ok": true,
    "file": "arena-events.html",
    "bytes": 59758,
-   "fetched_at": "2026-12-15T01:50:32+00:00"
+   "fetched_at": "2026-12-15T03:49:53+00:00"
   },
   {
    "name": "arena-start-times",
@@ -16,8 +16,8 @@
    "status": 200,
    "ok": true,
    "file": "arena-start-times.html",
-   "bytes": 244667,
-   "fetched_at": "2026-12-15T01:50:35+00:00"
+   "bytes": 244666,
+   "fetched_at": "2026-12-15T03:49:56+00:00"
   },
   {
    "name": "superdome",
@@ -26,7 +26,7 @@
    "ok": true,
    "file": "superdome.html",
    "bytes": 259745,
-   "fetched_at": "2026-12-15T01:50:39+00:00"
+   "fetched_at": "2026-12-15T03:49:59+00:00"
   },
   {
    "name": "jazz-museum",
@@ -35,7 +35,7 @@
    "ok": true,
    "file": "jazz-museum.html",
    "bytes": 1242435,
-   "fetched_at": "2026-12-15T01:50:42+00:00"
+   "fetched_at": "2026-12-15T03:50:02+00:00"
   },
   {
    "name": "convention-calendar",
@@ -44,14 +44,14 @@
    "ok": true,
    "file": "convention-calendar.html",
    "bytes": 575315,
-   "fetched_at": "2026-12-15T01:50:46+00:00"
+   "fetched_at": "2026-12-15T03:50:05+00:00"
   },
   {
    "name": "crew-center-port",
    "url": "https://crew-center.com/new-orleans-louisiana-cruise-ship-schedule",
    "status": 307,
    "ok": false,
-   "fetched_at": "2026-12-15T01:50:49+00:00"
+   "fetched_at": "2026-12-15T03:50:09+00:00"
   },
   {
    "name": "cruisemapper-port",
@@ -59,15 +59,24 @@
    "status": 200,
    "ok": true,
    "file": "cruisemapper-port.html",
-   "bytes": 69663,
-   "fetched_at": "2026-12-15T01:50:54+00:00"
+   "bytes": 69661,
+   "fetched_at": "2026-12-15T03:50:13+00:00"
   },
   {
    "name": "2026-12-cruisedayguide",
    "url": "https://cruisedayguide.com/guide/new-orleans/sailings/december-2026",
    "status": 429,
    "ok": false,
-   "fetched_at": "2026-12-15T01:51:57+00:00"
+   "fetched_at": "2026-12-15T03:51:16+00:00"
+  },
+  {
+   "name": "2026-12-cruisemapper-port",
+   "url": "https://www.cruisemapper.com/ports/new-orleans-port-43?month=2026-12",
+   "status": 200,
+   "ok": true,
+   "file": "2026-12-cruisemapper-port.html",
+   "bytes": 69675,
+   "fetched_at": "2026-12-15T03:51:20+00:00"
   },
   {
    "name": "2026-12-french-market",
@@ -76,7 +85,7 @@
    "ok": true,
    "file": "2026-12-french-market.html",
    "bytes": 312731,
-   "fetched_at": "2026-12-15T01:52:03+00:00"
+   "fetched_at": "2026-12-15T03:51:24+00:00"
   },
   {
    "name": "2026-12-songkick-p1",
@@ -85,7 +94,7 @@
    "ok": true,
    "file": "2026-12-songkick-p1.html",
    "bytes": 266854,
-   "fetched_at": "2026-12-15T01:52:07+00:00"
+   "fetched_at": "2026-12-15T03:51:28+00:00"
   },
   {
    "name": "2026-12-songkick-p2",
@@ -94,7 +103,7 @@
    "ok": true,
    "file": "2026-12-songkick-p2.html",
    "bytes": 137561,
-   "fetched_at": "2026-12-15T01:52:11+00:00"
+   "fetched_at": "2026-12-15T03:51:31+00:00"
   },
   {
    "name": "2026-12-songkick-p3",
@@ -103,14 +112,23 @@
    "ok": true,
    "file": "2026-12-songkick-p3.html",
    "bytes": 59009,
-   "fetched_at": "2026-12-15T01:52:14+00:00"
+   "fetched_at": "2026-12-15T03:51:34+00:00"
   },
   {
    "name": "2027-01-cruisedayguide",
    "url": "https://cruisedayguide.com/guide/new-orleans/sailings/january-2027",
    "status": 429,
    "ok": false,
-   "fetched_at": "2026-12-15T01:53:17+00:00"
+   "fetched_at": "2026-12-15T03:52:37+00:00"
+  },
+  {
+   "name": "2027-01-cruisemapper-port",
+   "url": "https://www.cruisemapper.com/ports/new-orleans-port-43?month=2027-01",
+   "status": 200,
+   "ok": true,
+   "file": "2027-01-cruisemapper-port.html",
+   "bytes": 70374,
+   "fetched_at": "2026-12-15T03:52:40+00:00"
   },
   {
    "name": "2027-01-french-market",
@@ -119,7 +137,7 @@
    "ok": true,
    "file": "2027-01-french-market.html",
    "bytes": 325799,
-   "fetched_at": "2026-12-15T01:53:24+00:00"
+   "fetched_at": "2026-12-15T03:52:44+00:00"
   },
   {
    "name": "2027-01-songkick-p1",
@@ -128,7 +146,7 @@
    "ok": true,
    "file": "2027-01-songkick-p1.html",
    "bytes": 263831,
-   "fetched_at": "2026-12-15T01:53:27+00:00"
+   "fetched_at": "2026-12-15T03:52:48+00:00"
   },
   {
    "name": "2027-01-songkick-p2",
@@ -137,7 +155,7 @@
    "ok": true,
    "file": "2027-01-songkick-p2.html",
    "bytes": 159597,
-   "fetched_at": "2026-12-15T01:53:31+00:00"
+   "fetched_at": "2026-12-15T03:52:51+00:00"
   },
   {
    "name": "2027-01-songkick-p3",
@@ -146,14 +164,23 @@
    "ok": true,
    "file": "2027-01-songkick-p3.html",
    "bytes": 59009,
-   "fetched_at": "2026-12-15T01:53:34+00:00"
+   "fetched_at": "2026-12-15T03:52:54+00:00"
   },
   {
    "name": "2027-02-cruisedayguide",
    "url": "https://cruisedayguide.com/guide/new-orleans/sailings/february-2027",
    "status": 429,
    "ok": false,
-   "fetched_at": "2026-12-15T01:54:37+00:00"
+   "fetched_at": "2026-12-15T03:53:57+00:00"
+  },
+  {
+   "name": "2027-02-cruisemapper-port",
+   "url": "https://www.cruisemapper.com/ports/new-orleans-port-43?month=2027-02",
+   "status": 200,
+   "ok": true,
+   "file": "2027-02-cruisemapper-port.html",
+   "bytes": 69515,
+   "fetched_at": "2026-12-15T03:54:00+00:00"
   },
   {
    "name": "2027-02-french-market",
@@ -162,7 +189,7 @@
    "ok": true,
    "file": "2027-02-french-market.html",
    "bytes": 251846,
-   "fetched_at": "2026-12-15T01:54:41+00:00"
+   "fetched_at": "2026-12-15T03:54:04+00:00"
   },
   {
    "name": "2027-02-songkick-p1",
@@ -171,7 +198,7 @@
    "ok": true,
    "file": "2027-02-songkick-p1.html",
    "bytes": 236208,
-   "fetched_at": "2026-12-15T01:54:45+00:00"
+   "fetched_at": "2026-12-15T03:54:08+00:00"
   },
   {
    "name": "2027-02-songkick-p2",
@@ -180,7 +207,7 @@
    "ok": true,
    "file": "2027-02-songkick-p2.html",
    "bytes": 59009,
-   "fetched_at": "2026-12-15T01:54:48+00:00"
+   "fetched_at": "2026-12-15T03:54:11+00:00"
   },
   {
    "name": "2027-02-songkick-p3",
@@ -189,7 +216,7 @@
    "ok": true,
    "file": "2027-02-songkick-p3.html",
    "bytes": 59009,
-   "fetched_at": "2026-12-15T01:54:51+00:00"
+   "fetched_at": "2026-12-15T03:54:14+00:00"
   },
   {
    "name": "permits-second-line",
@@ -198,7 +225,7 @@
    "ok": true,
    "file": "permits-second-line.json",
    "bytes": 49403,
-   "fetched_at": "2026-12-15T01:54:56+00:00"
+   "fetched_at": "2026-12-15T03:54:17+00:00"
   },
   {
    "name": "permits-2ndline",
@@ -207,7 +234,7 @@
    "ok": true,
    "file": "permits-2ndline.json",
    "bytes": 8717,
-   "fetched_at": "2026-12-15T01:54:59+00:00"
+   "fetched_at": "2026-12-15T03:54:20+00:00"
   },
   {
    "name": "permits-attendees",
@@ -216,7 +243,7 @@
    "ok": true,
    "file": "permits-attendees.json",
    "bytes": 17697,
-   "fetched_at": "2026-12-15T01:55:03+00:00"
+   "fetched_at": "2026-12-15T03:54:24+00:00"
   }
  ]
 }
