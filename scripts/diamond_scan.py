@@ -60,9 +60,11 @@ def main(out):
            "trips": {}, "years": None}
     with sync_playwright() as p:
         b = p.chromium.launch()
-        pg = b.new_page(user_agent=UA)
-        for z in ZIPS:
+        zips = ZIPS[:int(os.environ["DIAMOND_ZIPS"])] if os.environ.get("DIAMOND_ZIPS") else ZIPS
+        for z in zips:
             t1, txt = time.time(), ""
+            ctx = b.new_context(user_agent=UA)          # a fresh session per search (a reused page showed no trips after the first)
+            pg = ctx.new_page()
             try:
                 txt, ok = search(pg, z)
                 if not ok:
@@ -84,11 +86,15 @@ def main(out):
                         t["from"].append(m.group(6))
             except Exception as e:
                 res["errs"].append(f"{z}: {str(e)[:120]}")
-            print(f"  zip {z}: {txt.count('Tour # ')} trips listed, {time.time() - t1:.0f}s", flush=True)
+            print(f"  zip {z}: {txt.count('Tour # ')} trips listed, {time.time() - t1:.0f}s"
+                  + ("" if txt.count("Tour # ") else f" | page title {pg.title()!r} | text starts {' '.join(txt.split())[:160]!r}"), flush=True)
+            ctx.close()
             time.sleep(2)
         res["new"] = sorted(n for n in res["trips"] if n not in KNOWN)
         res["gone"] = sorted(n for n in KNOWN if n not in res["trips"])
         res["itineraries"] = {}
+        ctx = b.new_context(user_agent=UA)
+        pg = ctx.new_page()
         for n in res["new"]:
             try:
                 pg.goto(f"{BASE}/tours/{n}", wait_until="networkidle", timeout=60000)
