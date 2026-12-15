@@ -1,0 +1,63 @@
+# Every Monday morning, downloads the ~20 pages the calendar's scheduled update reads (arena, Superdome, Jazz Museum,
+# convention calendar, cruise schedules, French Market, Songkick, city permits) and saves them, encrypted, to the
+# "page-snapshots" branch. The update can't open those links itself; it reads these copies instead. Only the private key
+# in Adam's Claude Project can open them (this repository is public). Run by hand: Actions → "Snapshot calendar pages" →
+# "Run workflow". It never touches main or the live site.
+name: Snapshot calendar pages
+
+on:
+  schedule:
+    - cron: "7 11 * * 1"   # Mondays 11:07 UTC = 5:07 AM Central in winter, 6:07 AM in summer
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: snapshot-pages
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the pages
+        run: python3 scripts/snapshot_pages.py "$RUNNER_TEMP/pages"
+      - name: Pack and encrypt
+        run: |
+          set -e
+          D=$(TZ=America/Chicago date +%F)
+          echo "D=$D" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/out/$D"
+          cp "$RUNNER_TEMP/pages/index.json" "$RUNNER_TEMP/out/$D/index.json"
+          tar -czf "$RUNNER_TEMP/pages.tar.gz" -C "$RUNNER_TEMP/pages" .
+          openssl rand -out "$RUNNER_TEMP/k" 32
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -in "$RUNNER_TEMP/pages.tar.gz" \
+            -out "$RUNNER_TEMP/out/$D/pages.tar.gz.enc" -pass "file:$RUNNER_TEMP/k"
+          openssl pkeyutl -encrypt -pubin -inkey .github/snapshot-key.pub.pem \
+            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 \
+            -in "$RUNNER_TEMP/k" -out "$RUNNER_TEMP/out/$D/key.enc"
+          rm -f "$RUNNER_TEMP/k" "$RUNNER_TEMP/pages.tar.gz"
+      - name: Save to the page-snapshots branch
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin page-snapshots >/dev/null; then
+            git fetch --depth 1 origin page-snapshots
+            git worktree add "$RUNNER_TEMP/branch" FETCH_HEAD
+            cd "$RUNNER_TEMP/branch" && git checkout -B page-snapshots
+          else
+            git worktree add --detach "$RUNNER_TEMP/branch"
+            cd "$RUNNER_TEMP/branch" && git checkout --orphan page-snapshots && git rm -rfq .
+            printf '%s\n' "Encrypted weekly copies of the pages the calendar update reads (see .github/workflows/snapshot-pages.yml on main)." > README.md
+          fi
+          mkdir -p snapshots
+          rm -rf "snapshots/$D" && cp -r "$RUNNER_TEMP/out/$D" "snapshots/$D"
+          ls -1d snapshots/*/ | sort | head -n -8 | xargs -r rm -rf    # keep the latest 8 weeks in the tree
+          printf '%s\n' "$D" > LATEST
+          git add -A
+          git commit -q -m "Page snapshots $D"
+          git push origin page-snapshots
