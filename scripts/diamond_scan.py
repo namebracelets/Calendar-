@@ -27,9 +27,10 @@ def page_text(pg):
 
 
 def search(pg, z):
+    """Loads one zip's search and waits until the list of trips stops growing (Diamond fills it in with scripts)."""
     pg.goto(f"{BASE}/join-a-bus-tour/search?zip={z}", wait_until="domcontentloaded", timeout=60000)
-    last, stable, txt = -1, 0, ""
-    for _ in range(90):                                   # up to about 45 seconds
+    last, stable, txt, t0 = -1, 0, "", time.time()
+    while time.time() - t0 < 30:
         time.sleep(0.5)
         loaded = pg.evaluate("""() => [...document.querySelectorAll('[wire\\\\:snapshot]')].some(el => { try {
             const s = JSON.parse(el.getAttribute('wire:snapshot'));
@@ -38,9 +39,9 @@ def search(pg, z):
         n = txt.count("Tour # ")
         stable = stable + 1 if n == last else 0
         last = n
-        if loaded and stable >= 3:
+        if (n > 0 and stable >= 3) or (loaded and stable >= 3) or (n == 0 and re.search(r"no tours|no results|0 tours", txt, re.I)):
             return txt, True
-    return txt, False
+    return txt, last > 0
 
 
 def summary(txt):
@@ -61,6 +62,7 @@ def main(out):
         b = p.chromium.launch()
         pg = b.new_page(user_agent=UA)
         for z in ZIPS:
+            t1, txt = time.time(), ""
             try:
                 txt, ok = search(pg, z)
                 if not ok:
@@ -82,6 +84,7 @@ def main(out):
                         t["from"].append(m.group(6))
             except Exception as e:
                 res["errs"].append(f"{z}: {str(e)[:120]}")
+            print(f"  zip {z}: {txt.count('Tour # ')} trips listed, {time.time() - t1:.0f}s", flush=True)
             time.sleep(2)
         res["new"] = sorted(n for n in res["trips"] if n not in KNOWN)
         res["gone"] = sorted(n for n in KNOWN if n not in res["trips"])
