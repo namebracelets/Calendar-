@@ -53,7 +53,17 @@ def page_list(run_date):
         pages += month_pages(yy, mm)
     # Backups for the cruise list if CruiseMapper fails: cruisetimetables' whole-year port schedule (times and
     # passenger counts) for each year the three months touch, and cruisedig's next 50 arrivals. Neither lists river boats.
-    years = sorted({y, y + (m + 1) // 12})
+    # Last Monday of the month (a week later is next month): the end-of-month update also builds basic forecast months
+    # up to a year ahead (Adam, 2026-12-15), so add CruiseMapper's month page and Songkick's first page for months 3–11 ahead.
+    far = (run_date + dt.timedelta(days=7)).month != run_date.month
+    if far:
+        for i in range(3, 12):
+            yy, mm = y + (m - 1 + i) // 12, (m - 1 + i) % 12 + 1
+            tag, last = f"{yy}-{mm:02d}", (dt.date(yy + (mm == 12), mm % 12 + 1, 1) - dt.timedelta(days=1)).day
+            pages.append((f"{tag}-cruisemapper-port", f"https://www.cruisemapper.com/ports/new-orleans-port-43?month={tag}"))
+            pages.append((f"{tag}-songkick-p1", "https://www.songkick.com/metro-areas/11772-us-new-orleans?filters%5BminDate%5D="
+                          f"{mm:02d}%2F01%2F{yy}&filters%5BmaxDate%5D={mm:02d}%2F{last:02d}%2F{yy}"))
+    years = sorted({y, y + (m + 1) // 12} | ({y + (m + 10) // 12} if far else set()))
     pages += [(f"{yy}-cruisetimetables-year", f"https://www.cruisetimetables.com/new-orleans-louisiana-cruise-ship-schedule-{yy}.html")
               for yy in years]
     pages.append(("cruisedig-arrivals", "https://cruisedig.com/ports/new-orleans-louisiana/arrivals?page=1"))
