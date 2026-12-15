@@ -11,7 +11,7 @@ around a refusal (a refused or failed page is logged as such, and the update fal
 
 Usage: python3 scripts/snapshot_pages.py <out dir> [YYYY-MM-DD run date, Central time; default today]
 """
-import datetime as dt, json, os, sys, time, urllib.parse, urllib.request, urllib.robotparser
+import datetime as dt, gzip, json, os, sys, time, zlib, urllib.parse, urllib.request, urllib.robotparser
 from zoneinfo import ZoneInfo
 
 UA = "FrenchMarketCalendarBot/1.0 (+https://github.com/namebracelets/Calendar-; weekly, 20 pages)"
@@ -73,6 +73,26 @@ def allowed(url):
     return ROBOTS[root].can_fetch(UA, url)
 
 
+def fetch(url, hops=0):
+    """GET one page: follows a redirect within the same site (up to 3), and unpacks gzip or deflate bodies."""
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+                                               "Accept-Encoding": "gzip, deflate"})
+    try:
+        r = urllib.request.urlopen(req, timeout=45)
+    except urllib.error.HTTPError as e:
+        loc = e.headers.get("Location")
+        if e.code in (301, 302, 303, 307, 308) and loc and hops < 3:
+            nxt = urllib.parse.urljoin(url, loc)
+            if urllib.parse.urlsplit(nxt).netloc.split(":")[0].removeprefix("www.") == urllib.parse.urlsplit(url).netloc.removeprefix("www.") and allowed(nxt):
+                return fetch(nxt, hops + 1)
+        raise
+    with r:
+        body = r.read(); enc = (r.headers.get("Content-Encoding") or "").lower()
+        if enc == "gzip" or body[:2] == b"\x1f\x8b": body = gzip.decompress(body)
+        elif enc == "deflate": body = zlib.decompress(body, -zlib.MAX_WBITS) if body[:1] != b"x" else zlib.decompress(body)
+        return body, r.headers.get("Content-Type") or "", r.status
+
+
 def main(out, run_date):
     os.makedirs(out, exist_ok=True)
     index = []
@@ -81,18 +101,24 @@ def main(out, run_date):
         if not allowed(url):
             rec.update(status="robots.txt disallows", ok=False)
         else:
-            try:
-                req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html,application/json;q=0.9,*/*;q=0.8"})
-                with urllib.request.urlopen(req, timeout=45) as r:
-                    body = r.read()
-                    ext = "json" if "json" in (r.headers.get("Content-Type") or "") or url.split("?")[0].endswith(".json") else "html"
+            for attempt in (1, 2):
+                try:
+                    body, ctype, status = fetch(url)
+                    ext = "json" if "json" in ctype or url.split("?")[0].endswith(".json") else "html"
                     fn = f"{name}.{ext}"
                     open(os.path.join(out, fn), "wb").write(body)
-                    rec.update(status=r.status, ok=True, file=fn, bytes=len(body))
-            except urllib.error.HTTPError as e:
-                rec.update(status=e.code, ok=False)
-            except Exception as e:
-                rec.update(status=f"error: {type(e).__name__}", ok=False)
+                    rec.update(status=status, ok=True, file=fn, bytes=len(body))
+                    break
+                except urllib.error.HTTPError as e:
+                    rec.update(status=e.code, ok=False)
+                    if e.code == 429 and attempt == 1:          # asked to slow down: wait as told (at most 2 minutes), try once more
+                        wait = e.headers.get("Retry-After") or "60"
+                        time.sleep(min(120, int(wait)) if wait.isdigit() else 60)
+                        continue
+                    break
+                except Exception as e:
+                    rec.update(status=f"error: {type(e).__name__}", ok=False)
+                    break
         rec["fetched_at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         index.append(rec)
         print(name, rec["status"], rec.get("bytes", ""))
