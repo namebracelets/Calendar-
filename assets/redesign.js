@@ -931,6 +931,7 @@ const Redesign = (() => {
   function renderSales() {
     const { y, m } = monthFor(state.offset), cal = $("calendar");
     $("sample-banner").classList.add("hidden");
+    $("tentative-banner").classList.toggle("hidden", !(state.data && state.data.tentative));
     $("issue-banner").classList.add("hidden");
     cal.classList.remove("tier-one", "tier-tiny");
     monthLabel(y, m);
@@ -975,7 +976,7 @@ const Redesign = (() => {
       <div><button type="button" class="rd-blue-link" data-rd="day-report" data-key="${key}">Change my report</button></div></div>`;
     else if (canReport(key)) report = act("Report sales for this day", true);
     else if (daysAhead(key) === 0) report = `<p class="mt-3 text-sm text-stone-600">You can report today's sales after 4 PM.</p>`;
-    const title = `<p class="text-xs font-semibold uppercase tracking-wide text-emerald-800">Estimated Sales</p><h2 class="mt-1 text-lg font-bold leading-snug pr-10">${escapeHtml(C.fmtLong(key))}</h2>`;
+    const title = `<p class="text-xs font-semibold uppercase tracking-wide text-emerald-800">Estimated Sales</p><h2 class="mt-1 text-lg font-bold leading-snug pr-10">${escapeHtml(C.fmtLong(key))}</h2>${isTentative(key) ? `<div class="mt-2">${TENTATIVE_DAY_NOTE}</div>` : ""}`;
     const back = `<div class="mt-4">${C.btn('data-rd="done"', "Back to the calendar")}</div>`;
     if (!parts || parts.none) return C.showWindow(`${title}${report}<p class="mt-3 text-sm">${parts ? parts.none : salesReady ? "This day's calendar hasn't loaded yet, so there's no estimate." : "Working out the estimate…"}</p>${back}`);
     C.showWindow(`${title}${parts.head}${report}<h3 class="mt-4 font-bold text-base">How this estimate was worked out</h3>${parts.list}${back}`);
