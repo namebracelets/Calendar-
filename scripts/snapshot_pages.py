@@ -33,6 +33,7 @@ def month_pages(y, m):
     sk = (f"https://www.songkick.com/metro-areas/11772-us-new-orleans?filters%5BminDate%5D={m:02d}%2F01%2F{y}"
           f"&filters%5BmaxDate%5D={m:02d}%2F{last:02d}%2F{y}")
     return [(f"{tag}-cruisedayguide", f"https://cruisedayguide.com/guide/new-orleans/sailings/{MONTH_NAMES[m - 1]}-{y}"),
+            (f"{tag}-cruisemapper-port", f"https://www.cruisemapper.com/ports/new-orleans-port-43?month={tag}"),
             (f"{tag}-french-market", f"https://www.frenchmarket.org/events/month/{tag}/"),
             (f"{tag}-songkick-p1", sk), (f"{tag}-songkick-p2", sk + "&page=2"), (f"{tag}-songkick-p3", sk + "&page=3")]
 
