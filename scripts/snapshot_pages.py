@@ -14,7 +14,7 @@ Usage: python3 scripts/snapshot_pages.py <out dir> [YYYY-MM-DD run date, Central
 import datetime as dt, gzip, json, os, sys, time, zlib, urllib.parse, urllib.request, urllib.robotparser
 from zoneinfo import ZoneInfo
 
-UA = "FrenchMarketCalendarBot/1.0 (+https://github.com/namebracelets/Calendar-; weekly, 20 pages)"
+UA = "FrenchMarketCalendarBot/1.0 (+https://github.com/namebracelets/Calendar-; weekly, about 30 pages)"
 EVERY_RUN = [
     ("arena-events", "https://www.smoothiekingcenter.com/events"),
     ("arena-start-times", "https://parking.com/new-orleans/sports/smoothie-king-center/events"),
@@ -51,6 +51,12 @@ def page_list(run_date):
     for i in range(3):                                              # this month and the next two cover both kinds of run
         yy, mm = y + (m - 1 + i) // 12, (m - 1 + i) % 12 + 1
         pages += month_pages(yy, mm)
+    # Backups for the cruise list if CruiseMapper fails: cruisetimetables' whole-year port schedule (times and
+    # passenger counts) for each year the three months touch, and cruisedig's next 50 arrivals. Neither lists river boats.
+    years = sorted({y, y + (m + 1) // 12})
+    pages += [(f"{yy}-cruisetimetables-year", f"https://www.cruisetimetables.com/new-orleans-louisiana-cruise-ship-schedule-{yy}.html")
+              for yy in years]
+    pages.append(("cruisedig-arrivals", "https://cruisedig.com/ports/new-orleans-louisiana/arrivals?page=1"))
     return pages + permit_pages(run_date)
 
 
