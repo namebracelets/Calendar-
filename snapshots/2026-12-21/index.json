@@ -1,0 +1,276 @@
+{
+ "run_date": "2026-12-21",
+ "pages": [
+  {
+   "name": "arena-events",
+   "url": "https://www.smoothiekingcenter.com/events",
+   "status": 200,
+   "ok": true,
+   "file": "arena-events.html",
+   "bytes": 58329,
+   "fetched_at": "2026-12-21T20:10:48+00:00"
+  },
+  {
+   "name": "arena-start-times",
+   "url": "https://parking.com/new-orleans/sports/smoothie-king-center/events",
+   "status": 200,
+   "ok": true,
+   "file": "arena-start-times.html",
+   "bytes": 244550,
+   "fetched_at": "2026-12-21T20:10:52+00:00"
+  },
+  {
+   "name": "superdome",
+   "url": "https://new-orleans.events/venue/caesars-superdome/",
+   "status": 200,
+   "ok": true,
+   "file": "superdome.html",
+   "bytes": 265182,
+   "fetched_at": "2026-12-21T20:10:56+00:00"
+  },
+  {
+   "name": "jazz-museum",
+   "url": "https://nolajazzmuseum.org/events",
+   "status": 200,
+   "ok": true,
+   "file": "jazz-museum.html",
+   "bytes": 977392,
+   "fetched_at": "2026-12-21T20:10:59+00:00"
+  },
+  {
+   "name": "convention-calendar",
+   "url": "https://www.neworleans.com/meeting-planners/convention-calendar/",
+   "status": 200,
+   "ok": true,
+   "file": "convention-calendar.html",
+   "bytes": 575325,
+   "fetched_at": "2026-12-21T20:11:03+00:00"
+  },
+  {
+   "name": "crew-center-port",
+   "url": "https://crew-center.com/new-orleans-louisiana-cruise-ship-schedule",
+   "status": 307,
+   "ok": false,
+   "fetched_at": "2026-12-21T20:11:07+00:00"
+  },
+  {
+   "name": "cruisemapper-port",
+   "url": "https://www.cruisemapper.com/ports/new-orleans-port-43",
+   "status": 200,
+   "ok": true,
+   "file": "cruisemapper-port.html",
+   "bytes": 69534,
+   "fetched_at": "2026-12-21T20:11:11+00:00"
+  },
+  {
+   "name": "2026-12-cruisedayguide",
+   "url": "https://cruisedayguide.com/guide/new-orleans/sailings/december-2026",
+   "status": 429,
+   "ok": false,
+   "fetched_at": "2026-12-21T20:12:15+00:00"
+  },
+  {
+   "name": "2026-12-cruisemapper-port",
+   "url": "https://www.cruisemapper.com/ports/new-orleans-port-43?month=2026-12",
+   "status": 200,
+   "ok": true,
+   "file": "2026-12-cruisemapper-port.html",
+   "bytes": 69548,
+   "fetched_at": "2026-12-21T20:12:19+00:00"
+  },
+  {
+   "name": "2026-12-french-market",
+   "url": "https://www.frenchmarket.org/events/month/2026-12/",
+   "status": 200,
+   "ok": true,
+   "file": "2026-12-french-market.html",
+   "bytes": 312976,
+   "fetched_at": "2026-12-21T20:12:23+00:00"
+  },
+  {
+   "name": "2026-12-songkick-p1",
+   "url": "https://www.songkick.com/metro-areas/11772-us-new-orleans?filters%5BminDate%5D=12%2F01%2F2026&filters%5BmaxDate%5D=12%2F31%2F2026",
+   "status": 200,
+   "ok": true,
+   "file": "2026-12-songkick-p1.html",
+   "bytes": 223841,
+   "fetched_at": "2026-12-21T20:12:27+00:00"
+  },
+  {
+   "name": "2026-12-songkick-p2",
+   "url": "https://www.songkick.com/metro-areas/11772-us-new-orleans?filters%5BminDate%5D=12%2F01%2F2026&filters%5BmaxDate%5D=12%2F31%2F2026&page=2",
+   "status": 200,
+   "ok": true,
+   "file": "2026-12-songkick-p2.html",
+   "bytes": 59084,
+   "fetched_at": "2026-12-21T20:12:30+00:00"
+  },
+  {
+   "name": "2026-12-songkick-p3",
+   "url": "https://www.songkick.com/metro-areas/11772-us-new-orleans?filters%5BminDate%5D=12%2F01%2F2026&filters%5BmaxDate%5D=12%2F31%2F2026&page=3",
+   "status": 200,
+   "ok": true,
+   "file": "2026-12-songkick-p3.html",
+   "bytes": 59084,
+   "fetched_at": "2026-12-21T20:12:34+00:00"
+  },
+  {
+   "name": "2027-01-cruisedayguide",
+   "url": "https://cruisedayguide.com/guide/new-orleans/sailings/january-2027",
+   "status": 429,
+   "ok": false,
+   "fetched_at": "2026-12-21T20:13:37+00:00"
+  },
+  {
+   "name": "2027-01-cruisemapper-port",
+   "url": "https://www.cruisemapper.com/ports/new-orleans-port-43?month=2027-01",
+   "status": 200,
+   "ok": true,
+   "file": "2027-01-cruisemapper-port.html",
+   "bytes": 70247,
+   "fetched_at": "2026-12-21T20:13:41+00:00"
+  },
+  {
+   "name": "2027-01-french-market",
+   "url": "https://www.frenchmarket.org/events/month/2027-01/",
+   "status": 200,
+   "ok": true,
+   "file": "2027-01-french-market.html",
+   "bytes": 325799,
+   "fetched_at": "2026-12-21T20:13:45+00:00"
+  },
+  {
+   "name": "2027-01-songkick-p1",
+   "url": "https://www.songkick.com/metro-areas/11772-us-new-orleans?filters%5BminDate%5D=01%2F01%2F2027&filters%5BmaxDate%5D=01%2F31%2F2027",
+   "status": 200,
+   "ok": true,
+   "file": "2027-01-songkick-p1.html",
+   "bytes": 269646,
+   "fetched_at": "2026-12-21T20:13:48+00:00"
+  },
+  {
+   "name": "2027-01-songkick-p2",
+   "url": "https://www.songkick.com/metro-areas/11772-us-new-orleans?filters%5BminDate%5D=01%2F01%2F2027&filters%5BmaxDate%5D=01%2F31%2F2027&page=2",
+   "status": 200,
+   "ok": true,
+   "file": "2027-01-songkick-p2.html",
+   "bytes": 221668,
+   "fetched_at": "2026-12-21T20:13:52+00:00"
+  },
+  {
+   "name": "2027-01-songkick-p3",
+   "url": "https://www.songkick.com/metro-areas/11772-us-new-orleans?filters%5BminDate%5D=01%2F01%2F2027&filters%5BmaxDate%5D=01%2F31%2F2027&page=3",
+   "status": 200,
+   "ok": true,
+   "file": "2027-01-songkick-p3.html",
+   "bytes": 59084,
+   "fetched_at": "2026-12-21T20:13:55+00:00"
+  },
+  {
+   "name": "2027-02-cruisedayguide",
+   "url": "https://cruisedayguide.com/guide/new-orleans/sailings/february-2027",
+   "status": 429,
+   "ok": false,
+   "fetched_at": "2026-12-21T20:14:58+00:00"
+  },
+  {
+   "name": "2027-02-cruisemapper-port",
+   "url": "https://www.cruisemapper.com/ports/new-orleans-port-43?month=2027-02",
+   "status": 200,
+   "ok": true,
+   "file": "2027-02-cruisemapper-port.html",
+   "bytes": 69388,
+   "fetched_at": "2026-12-21T20:15:02+00:00"
+  },
+  {
+   "name": "2027-02-french-market",
+   "url": "https://www.frenchmarket.org/events/month/2027-02/",
+   "status": 200,
+   "ok": true,
+   "file": "2027-02-french-market.html",
+   "bytes": 251846,
+   "fetched_at": "2026-12-21T20:15:06+00:00"
+  },
+  {
+   "name": "2027-02-songkick-p1",
+   "url": "https://www.songkick.com/metro-areas/11772-us-new-orleans?filters%5BminDate%5D=02%2F01%2F2027&filters%5BmaxDate%5D=02%2F28%2F2027",
+   "status": 200,
+   "ok": true,
+   "file": "2027-02-songkick-p1.html",
+   "bytes": 266748,
+   "fetched_at": "2026-12-21T20:15:09+00:00"
+  },
+  {
+   "name": "2027-02-songkick-p2",
+   "url": "https://www.songkick.com/metro-areas/11772-us-new-orleans?filters%5BminDate%5D=02%2F01%2F2027&filters%5BmaxDate%5D=02%2F28%2F2027&page=2",
+   "status": 200,
+   "ok": true,
+   "file": "2027-02-songkick-p2.html",
+   "bytes": 59084,
+   "fetched_at": "2026-12-21T20:15:13+00:00"
+  },
+  {
+   "name": "2027-02-songkick-p3",
+   "url": "https://www.songkick.com/metro-areas/11772-us-new-orleans?filters%5BminDate%5D=02%2F01%2F2027&filters%5BmaxDate%5D=02%2F28%2F2027&page=3",
+   "status": 200,
+   "ok": true,
+   "file": "2027-02-songkick-p3.html",
+   "bytes": 59084,
+   "fetched_at": "2026-12-21T20:15:16+00:00"
+  },
+  {
+   "name": "2026-cruisetimetables-year",
+   "url": "https://www.cruisetimetables.com/new-orleans-louisiana-cruise-ship-schedule-2026.html",
+   "status": 200,
+   "ok": true,
+   "file": "2026-cruisetimetables-year.html",
+   "bytes": 27694,
+   "fetched_at": "2026-12-21T20:15:19+00:00"
+  },
+  {
+   "name": "2027-cruisetimetables-year",
+   "url": "https://www.cruisetimetables.com/new-orleans-louisiana-cruise-ship-schedule-2027.html",
+   "status": 200,
+   "ok": true,
+   "file": "2027-cruisetimetables-year.html",
+   "bytes": 140785,
+   "fetched_at": "2026-12-21T20:15:23+00:00"
+  },
+  {
+   "name": "cruisedig-arrivals",
+   "url": "https://cruisedig.com/ports/new-orleans-louisiana/arrivals?page=1",
+   "status": 200,
+   "ok": true,
+   "file": "cruisedig-arrivals.html",
+   "bytes": 583807,
+   "fetched_at": "2026-12-21T20:15:27+00:00"
+  },
+  {
+   "name": "permits-second-line",
+   "url": "https://data.nola.gov/resource/aib5-en5t.json?$q=second%20line&$where=application_submitted%3E%272026-11-09T00:00:00%27&$order=application_submitted&$limit=50",
+   "status": 200,
+   "ok": true,
+   "file": "permits-second-line.json",
+   "bytes": 49361,
+   "fetched_at": "2026-12-21T20:15:31+00:00"
+  },
+  {
+   "name": "permits-2ndline",
+   "url": "https://data.nola.gov/resource/aib5-en5t.json?$q=2ndline&$where=application_submitted%3E%272026-11-09T00:00:00%27&$order=application_submitted&$limit=50",
+   "status": 200,
+   "ok": true,
+   "file": "permits-2ndline.json",
+   "bytes": 13072,
+   "fetched_at": "2026-12-21T20:15:34+00:00"
+  },
+  {
+   "name": "permits-attendees",
+   "url": "https://data.nola.gov/resource/aib5-en5t.json?$q=Attendees&$where=application_submitted%3E%272026-11-09T00:00:00%27&$order=application_submitted&$limit=50",
+   "status": 200,
+   "ok": true,
+   "file": "permits-attendees.json",
+   "bytes": 12678,
+   "fetched_at": "2026-12-21T20:15:38+00:00"
+  }
+ ]
+}
