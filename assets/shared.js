@@ -108,6 +108,7 @@ function normalizeMonthFile(json) {
       proximity: pick(e, "proximity"),
       whosComing: pick(e, "whosComing", "whos_coming"),
       crowdMix: readCrowdMix(pick(e, "crowdMix", "crowd_mix")),
+      labels: readLabels(pick(e, "labels")),
       listingType: /^visitors?$/i.test(String(pick(e, "listingType", "listing_type") || "").trim()) ? "visitors" : undefined,
       notes: pick(e, "notes"),
       sources,
@@ -153,6 +154,17 @@ function readCrowdMix(value) {
   };
   const reach = part(v.reach, MIX_REACH), age = part(v.age, MIX_AGE);
   return reach && age ? { women, reach, age } : undefined;
+}
+
+// A listing's labels (Adam, 2026-12-21): short tags such as "school-break" or "party-weekend" that let each vendor's reports
+// show how such days go for them (redesign.js, LABELS). A JSON list or text separated by commas, semicolons or " • ".
+// Unreadable or empty → undefined.
+function readLabels(value) {
+  let v = value;
+  if (typeof v === "string") { const t = v.trim(); if (!t) return undefined; if (t.startsWith("[")) { try { v = JSON.parse(t); } catch { return undefined; } } else v = t.split(/\s*(?:[;,]|•)\s*/); }
+  if (!Array.isArray(v)) return undefined;
+  const out = [...new Set(v.map((x) => String(x || "").trim().toLowerCase().replace(/\s+/g, "-")).filter((x) => /^[a-z][a-z0-9-]{1,39}$/.test(x)))];
+  return out.length ? out : undefined;
 }
 
 // Bad hotel occupancy entries kept from an import so they can be flagged on the calendar:

@@ -187,6 +187,8 @@ const FIELD_ALIASES = {
   whosComing: ["whoscoming", "whoiscoming", "crowdprofile", "audienceprofile", "demographics"],
   // The listing's own crowd mix for the sales estimates, as JSON (Adam, 2026-12-21; shared.js, readCrowdMix)
   crowdMix: ["crowdmix"],
+  // Labels for the vendors' reports to learn from (Adam, 2026-12-21; shared.js, readLabels)
+  labels: ["labels", "daylabels"],
   listingType: ["listingtype", "listingkind", "rowtype"], // "visitors" for everyday-visitor listings; not "type" or "kind" (those mean category)
   notes: ["notes", "note", "description", "details", "comments", "comment", "info"],
   sources: ["sources", "source", "url", "link", "links", "reference", "references", "website"],
@@ -326,6 +328,11 @@ function recordToEvent(rec, defaultYear) {
     const mix = readCrowdMix(rec.crowdMix);
     if (mix) ev.crowdMix = mix;
     else warnings.push("The crowd mix couldn't be read, so the category's usual mix will be used.");
+  }
+  if (rec.labels !== undefined && rec.labels !== null && (Array.isArray(rec.labels) || str(rec.labels))) {
+    const labels = readLabels(rec.labels);
+    if (labels) ev.labels = labels;
+    else warnings.push("The labels couldn't be read, so this listing has none.");
   }
   if (/^\s*visitors?\s*$/i.test(str(rec.listingType))) ev.listingType = "visitors";
   if (str(rec.notes)) ev.notes = str(rec.notes);

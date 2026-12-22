@@ -6,7 +6,7 @@ const VAULT_KEY = "fmAdminVault:v1";
 const FILE_RE = /^events-(\d{4})-(\d{2})\.json$/;
 const FIELD_ORDER = ["id", "title", "category", "startDate", "endDate", "totalAttendance", "dailyAttendance",
   "marketVisitors", "dailyMarketVisitors",
-  "impactWindow", "location", "proximity", "listingType", "whosComing", "crowdMix", "notes", "sources"];
+  "impactWindow", "location", "proximity", "listingType", "whosComing", "crowdMix", "labels", "notes", "sources"];
 
 const S = {
   gh: null,
@@ -568,6 +568,7 @@ let formSave = null;
 let formDaily = {};
 let formMarketDaily = {}; // date → market visitors; 0 is a real value, a missing date means "not given"
 let formCrowdMix; // the listing's own crowd mix: no field on the form, so it's kept as it was
+let formLabels; // the listing's labels: also no field, kept as they were
 
 function openForm(ev, onSave) {
   const f = $("event-form");
@@ -575,6 +576,7 @@ function openForm(ev, onSave) {
   formDaily = { ...(ev.dailyAttendance || {}) };
   formMarketDaily = { ...(ev.dailyMarketVisitors || {}) };
   formCrowdMix = ev.crowdMix;
+  formLabels = ev.labels;
   $("form-title").textContent = ev.id || ev._importIndex !== undefined ? "Edit event" : "Add event";
   f.dataset.id = ev.id || "";
   f.elements.title.value = ev.title || "";
@@ -650,6 +652,7 @@ $("event-form").addEventListener("submit", (e) => {
     listingType: val("listingType") || undefined,
     whosComing: val("whosComing") || undefined,
     crowdMix: formCrowdMix || undefined,
+    labels: formLabels || undefined,
     notes: val("notes") || undefined,
     sources: val("sources") ? val("sources").split(/\s*;\s*/).filter(Boolean) : undefined,
   };

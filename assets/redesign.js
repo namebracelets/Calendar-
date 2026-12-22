@@ -583,12 +583,39 @@ const Redesign = (() => {
       score += HOUR_SHARE[i] * p * hard;
       if (p * hard >= 0.12) { wetHours.push(10 + i); worst = Math.max(worst, hard); }
     });
+    return { w, score, total, chance, wetHours, worst, conds: condsOf(score, feelsOf(w)), feels: feelsOf(w) };
+  }
+  // How hot or cold it felt in market hours: the National Weather Service's heat index or wind chill (Adam, 2026-12-21:
+  // "feels like" for the cold too, so wind off the river counts). Older records without it fall back to the day's high.
+  const feelsOf = (w) => w.feels ?? w.feelsMax ?? w.hi ?? null;
+  function condsOf(score, feels) {
     const conds = [];
-    if ((w.feelsMax ?? -99) >= 105) conds.push("hot");
-    const windy = (w.wind ?? 0) >= 20 || (w.gusts ?? 0) >= 30;
-    if (w.hi != null && (w.hi < 40 || (w.hi < 50 && (score >= STEADY_SCORE || windy)))) conds.push("veryCold");
-    else if (w.hi != null && w.hi < 50) conds.push("cold");
-    return { w, score, total, chance, wetHours, worst, conds };
+    if (feels == null) return conds;
+    if (feels >= 105) conds.push("hot");
+    if (feels < 40 || (feels < 50 && score >= STEADY_SCORE)) conds.push("veryCold");
+    else if (feels < 50) conds.push("cold");
+    return conds;
+  }
+  // Each month's usual weather (weather-usual.json: every day of 2016–2025 at the NOAA station, as rain classes for the
+  // seven market hours and the most it felt like), so a day's weather counts against what's usual for its month rather
+  // than against perfect weather: a vendor's "average Saturday in August" already includes August's heat and storms
+  // (Adam, 2026-12-21). A day as good as the month's usual = no change; better = a plus; worse = a minus.
+  const CLASS_HARD = [0, 0.4, 0.6, 0.8, 1];
+  const usualMemo = new Map();
+  function usualFactor(g, mm) {
+    const months = typeof Weather !== "undefined" && Weather.usual ? Weather.usual() : null;
+    const list = months && months[mm];
+    if (!list || !list.length) return 1;
+    const memoKey = `${g}|${mm}|${list.length}`;
+    if (usualMemo.has(memoKey)) return usualMemo.get(memoKey);
+    let sum = 0;
+    for (const s of list) {
+      const [c, f] = s.split(":"), score = [...c].reduce((t, k, i) => t + HOUR_SHARE[i] * CLASS_HARD[Number(k)], 0);
+      sum += groupFactor(g, { score, conds: condsOf(score, Number(f)) });
+    }
+    const u = sum / list.length;
+    usualMemo.set(memoKey, u);
+    return u;
   }
   // Past days: how much of each group's response to the weather follows the forecast they saw the day before, rather
   // than the weather on the day (Adam, 2026-11-30, 8:06 PM: people who stayed home over a threat of rain that never
@@ -599,19 +626,25 @@ const Redesign = (() => {
   // half the day before and half on the day; visitors already in town mostly go by what they see; people with
   // tickets come anyway.
   const DAY_BEFORE = { regional: 0.6, local: 0.5, out: 0.3, ticketed: 0.1 };
-  const groupBlend = (g, wx, fc) => { if (!fc) return groupFactor(g, wx); const w = DAY_BEFORE[g] ?? 0.5; return w * groupFactor(g, fc) + (1 - w) * groupFactor(g, wx); };
-  const calm = (wx) => !wx || (wx.score <= 0 && !wx.conds.length);
-  // How the weather changes this vendor's crowd: each listing's visitors by group, weighed by the vendor's customers.
-  // fc: for a past day, the forecast as it stood the day before (blended with wx, what happened).
+  const groupBlend = (g, wx, fc, mm) => {
+    const u = usualFactor(g, mm);
+    if (!fc) return groupFactor(g, wx) / u;
+    const w = DAY_BEFORE[g] ?? 0.5;
+    return (w * groupFactor(g, fc) + (1 - w) * groupFactor(g, wx)) / u;
+  };
+  // How the weather changes this vendor's crowd, against the month's usual weather: each listing's visitors by group,
+  // weighed by the vendor's customers. fc: for a past day, the forecast as it stood the day before (blended with wx,
+  // what happened). No weather known = the month's usual weather (no change).
   function weatherFactor(day, W, wx, fc = null) {
-    if (!wx || (calm(wx) && calm(fc))) return 1;
+    if (!wx) return 1;
+    const mm = day.key.slice(5, 7);
     let num = 0, den = 0;
     for (const it of day.items) {
       const p = profileFor(it.ev), f = fitOf(p, W);
-      let wf = groupBlend("ticketed", wx, fc);
+      let wf = groupBlend("ticketed", wx, fc, mm);
       if (!TICKETED.has(it.ev.category)) {
         let n = 0, d = 0;
-        for (const [g, s] of Object.entries(p.reach)) { const wt = s * (W.reach[g] ?? 1); n += wt * groupBlend(g, wx, fc); d += wt; }
+        for (const [g, s] of Object.entries(p.reach)) { const wt = s * (W.reach[g] ?? 1); n += wt * groupBlend(g, wx, fc, mm); d += wt; }
         wf = d ? n / d : 1;
       }
       num += it.v * f * wf; den += it.v * f;
@@ -626,10 +659,53 @@ const Redesign = (() => {
       const span = n >= 6 ? "most of market hours" : `${n === to - from ? `about ${hourText(from)} to ${hourText(to)}` : `on and off between ${hourText(from)} and ${hourText(to)}`}`;
       parts.push(`${HARD[hardness(wx.worst)]} ${n >= 6 ? "through" : ""} ${span} (${n} of 7 market hours${wx.total >= 0.01 ? `, about ${wx.total.toFixed(2)} in.` : ""}${wx.chance ? `, chance up to ${Math.round(wx.chance)}%` : ""})`.replace(/\s+/g, " "));
     } else if (wx.chance >= 30) parts.push(`a slight chance of showers (up to ${Math.round(wx.chance)}%)`);
-    if (wx.conds.includes("hot")) parts.push(`very hot (feels like ${Math.round(w.feelsMax)}°F)`);
-    if (wx.conds.includes("veryCold")) parts.push(`very cold (high ${Math.round(w.hi)}°F)`);
-    else if (wx.conds.includes("cold")) parts.push(`cold (high ${Math.round(w.hi)}°F)`);
+    if (wx.conds.includes("hot")) parts.push(`very hot (feels like ${Math.round(wx.feels)}°F)`);
+    if (wx.conds.includes("veryCold")) parts.push(`very cold (feels like ${Math.round(wx.feels)}°F at most)`);
+    else if (wx.conds.includes("cold")) parts.push(`cold (feels like ${Math.round(wx.feels)}°F at most)`);
     return parts.length ? parts.join("; ") : `no weather problems${w.kind === "observed" ? "" : " expected"} (${String(w.text || "").toLowerCase()}, high ${Math.round(w.hi)}°F)`;
+  }
+  const sourceOf = (wx) => (wx && wx.w.source === "station" ? " (NOAA weather station)" : wx && wx.w.source === "nws" ? " (National Weather Service)" : "");
+
+  // ---------------------------------------------------------------- day labels (Adam, 2026-12-21)
+  // Labels a day can carry besides its biggest kind of crowd, so each vendor's reports can show how such days go for
+  // them, with no new questions. From the month files (a listing's `labels`, counted when the listings carrying a label
+  // make up at least `share` of the day's market visitors) or worked out here (gift-buying weeks; rain in the forecast).
+  const LABELS = {
+    "school-break": { name: "a school break", days: "school-break days", share: 0.1 },
+    "holiday-weekend": { name: "a holiday weekend", days: "holiday weekends", share: 0.1 },
+    "party-weekend": { name: "a party weekend", days: "party weekends (Halloween, New Year's Eve, St. Patrick's Day, Carnival)", short: "party weekends", share: 0.1 },
+    "game-time": { name: "a Saints or LSU game in market hours", days: "days with a Saints or LSU game in market hours", short: "game days", share: 0 },
+    "cruise-turnaround": { name: "a big cruise turnaround", days: "big cruise turnaround days", share: 0.1 },
+    "first-timers": { name: "many first-time visitors", days: "days with many first-time visitors", share: 0.25 },
+    "gift-season": { name: "gift-buying weeks", days: "gift-buying weeks (before Christmas, Valentine's Day and Mother's Day)", short: "gift-buying weeks" },
+    "rain-forecast": { name: "rain in the forecast", days: "days with rain in the forecast" },
+  };
+  const labelDays = (l, short = false) => (LABELS[l] ? (short && LABELS[l].short) || LABELS[l].days : `${l.replace(/-/g, " ")} days`);
+  const labelName = (l) => (LABELS[l] ? LABELS[l].name : l.replace(/-/g, " "));
+  // Gift-buying weeks: December 1–24, February 1–14, and the 10 days up to Mother's Day (the second Sunday in May)
+  function giftSeason(key) {
+    const d = parseDate(key), m = d.getMonth(), day = d.getDate();
+    if (m === 11) return day <= 24;
+    if (m === 1) return day <= 14;
+    const y = d.getFullYear(), first = new Date(y, 4, 1), mothers = new Date(y, 4, 1 + ((7 - first.getDay()) % 7) + 7);
+    const before = Math.round((mothers - d) / 864e5);
+    return before >= 0 && before < 10;
+  }
+  // A day's labels from its listings and its date (rain in the forecast is added with the weather)
+  function dayLabels(day) {
+    if (day.labels) return day.labels;
+    const out = new Set(), total = day.items.reduce((s, it) => s + it.v, 0) || 1, by = {};
+    for (const it of day.items) for (const l of it.ev.labels || []) by[l] = (by[l] || 0) + it.v;
+    for (const [l, v] of Object.entries(by)) if (v / total >= (LABELS[l] ? LABELS[l].share ?? 0.1 : 0.1)) out.add(l);
+    if (giftSeason(day.key)) out.add("gift-season");
+    day.labels = out;
+    return out;
+  }
+  // …plus rain in the forecast: what the day before's forecast said for a past day, the forecast for a coming one
+  function labelsWith(day, wx, fc) {
+    const base = dayLabels(day), seen = fc || (wx && wx.w.kind === "forecast" ? wx : null);
+    if (!seen || seen.score < 0.2) return base;
+    return new Set([...base, "rain-forecast"]);
   }
 
   const indexMemo = new Map();
@@ -701,6 +777,7 @@ const Redesign = (() => {
       r.k = r.day.top || "other";
       const { wx, fc } = weatherPair(r.a.date);
       r.lr = Math.log(r.b / (crowd(r.day) * fitRel(r.day) * weatherFactor(r.day, W, wx, fc)));
+      r.labels = labelsWith(r.day, wx, fc);
       (sums[r.k] ||= { s: 0, n: 0 });
       sums[r.k].s += r.lr;
       sums[r.k].n += 1;
@@ -714,7 +791,22 @@ const Redesign = (() => {
       const n = s.n - (out ? 1 : 0);
       return n > 0 ? Math.exp((s.s - (out ? skip.lr : 0)) / (n + K_PRIOR)) : 1;
     };
-    return { d, W, all, byKey, typFor, crowd, fitRel, adj, sums, w: reportWeight(reports.length), reports, usable, reportOf };
+    // How each label's days have gone beyond what their kind of day already explains, shrunk toward no change the same
+    // way, so a label counts only once it has several reports (Adam, 2026-12-21)
+    const lsums = {};
+    for (const r of usable) {
+      r.lr2 = r.lr - Math.log(adj(r.day));
+      for (const l of r.labels) { (lsums[l] ||= { s: 0, n: 0 }); lsums[l].s += r.lr2; lsums[l].n += 1; }
+    }
+    const adjLabel = (l, skip) => {
+      const s = lsums[l];
+      if (!s) return 1;
+      const out = skip && skip.lr2 !== undefined && skip.labels && skip.labels.has(l);
+      const n = s.n - (out ? 1 : 0);
+      return n > 0 ? Math.exp((s.s - (out ? skip.lr2 : 0)) / (n + K_PRIOR)) : 1;
+    };
+    const adjLabels = (labels, skip) => [...labels].reduce((p, l) => p * adjLabel(l, skip), 1);
+    return { d, W, all, byKey, typFor, crowd, fitRel, adj, sums, lsums, adjLabel, adjLabels, w: reportWeight(reports.length), reports, usable, reportOf };
   }
   // A day's estimate, as sales compared with a normal day of the same weekday for this vendor (1 = normal). Weather:
   // the forecast for today and the next 13 days; for past days, what was recorded blended with the forecast the day
@@ -723,9 +815,10 @@ const Redesign = (() => {
   function estimate(m, x) {
     const { wx, fc } = weatherPair(x.key), own = m.reportOf[x.key] || null;
     const w = own ? reportWeight(m.reports.length - 1) : m.w;
-    const crowd = m.crowd(x), fit = m.fitRel(x), wf = weatherFactor(x, m.W, wx, fc), rep = w ? 1 - w + w * m.adj(x, own) : 1;
+    const labels = labelsWith(x, wx, fc);
+    const crowd = m.crowd(x), fit = m.fitRel(x), wf = weatherFactor(x, m.W, wx, fc), rep = w ? 1 - w + w * m.adj(x, own) * m.adjLabels(labels, own) : 1;
     const rel = crowd * fit * wf * rep;
-    return { key: x.key, x, wd: x.wd, wx, fc, crowd, fit, wf, rep, rel, own, w, pct: Math.round((rel - 1) * 100) };
+    return { key: x.key, x, wd: x.wd, wx, fc, crowd, fit, wf, rep, rel, own, w, labels, pct: Math.round((rel - 1) * 100) };
   }
   // Soft colors for an estimate: green above a usual day, red below
   const toneOf = (p) => (p >= 10 ? { bg: "#d1fae5", ink: "#065f46" } : p >= 3 ? { bg: "#ecfdf5", ink: "#047857" }
@@ -752,6 +845,19 @@ const Redesign = (() => {
     const why = best && Math.abs(best.impact) > 0.001 ? ` (${best.more ? "more" : "fewer"} ${GROUP_WORDS[best.g]} than usual)` : "";
     return `A crowd that suits your business ${e.fit > 1 ? "better" : "less well"} than a usual ${name}${why}: ${eff(e.fit)}.`;
   }
+  // How many of a label's reports count for this day (its own report is left out)
+  const labelN = (m, l, own) => { const s = m.lsums[l]; return s ? s.n - (own && own.lr2 !== undefined && own.labels && own.labels.has(l) ? 1 : 0) : 0; };
+  function labelsLine(m, e) {
+    if (!e.labels || !e.labels.size) return null;
+    const ls = [...e.labels], names = ls.map(labelName);
+    const bits = ls.map((l) => {
+      const n = labelN(m, l, e.own);
+      if (!n) return `${labelDays(l, true)}: none yet`;
+      const p = Math.round((m.adjLabel(l, e.own) - 1) * 100);
+      return `${labelDays(l, true)} (${n} day${n === 1 ? "" : "s"}): ${p === 0 ? "about as expected" : `about ${Math.abs(p)}% ${p > 0 ? "better" : "worse"} than expected`}`;
+    });
+    return `Also on this day: ${names.join(", ")}. Your reports from such days: ${bits.join("; ")}.`;
+  }
   function reportsLine(m, x, e) {
     const own = e.own, n = m.reports.length - (own ? 1 : 0); // a reported day's own report is left out of its estimate
     const besides = own ? " besides this day's own" : "";
@@ -759,8 +865,9 @@ const Redesign = (() => {
       : "Your reports: none yet. Once you report how days went, they'll count here too.";
     const label = !x.top || x.top === "Miscellaneous" ? "days with no big event" : `days led by ${x.top}`, s = m.sums[x.top || "other"];
     const sn = s ? s.n - (own && own.lr !== undefined && own.k === (x.top || "other") ? 1 : 0) : 0;
-    const share = `your ${n} report${n === 1 ? "" : "s"}${own ? " (not counting this day's)" : ""} count for about ${Math.round(e.w * 100)}%`;
-    if (!sn) return `Your reports: none yet from ${label}${besides}, so they don't change this day (${share}).`;
+    const labelled = [...(e.labels || [])].some((l) => labelN(m, l, own) > 0);
+    const share = `your ${n} report${n === 1 ? "" : "s"}${own ? " (not counting this day's)" : ""}${labelled ? ", with the days above," : ""} count for about ${Math.round(e.w * 100)}%`;
+    if (!sn) return labelled ? `Your reports: none yet from ${label}${besides}; ${share}: ${eff(e.rep)}.` : `Your reports: none yet from ${label}${besides}, so they don't change this day (${share}).`;
     const p = Math.round((m.adj(x, own) - 1) * 100);
     return `Your reports from ${label} (${sn} day${sn === 1 ? "" : "s"}${own ? ", not counting this one" : ""}): ${p === 0 ? "about as their crowds suggested" : `about ${Math.abs(p)}% ${p > 0 ? "better" : "worse"} than their crowds suggested`}; ${share}: ${eff(e.rep)}.`;
   }
@@ -779,10 +886,13 @@ const Redesign = (() => {
     }
     items.push(fitLine(m, x, e));
     const seen = e.wx && e.wx.w.kind === "observed";
-    const forBusiness = e.wf < 0.995 ? `. For your business${e.fc ? ", counting both" : ""}: ${eff(e.wf)}` : ""; // (Adam, 8:06 PM: "business", not "customers")
-    items.push(!e.wx ? `Weather: ${ahead > 13 ? "too far ahead for a forecast" : ahead < 0 ? "no record for this day" : "no forecast available right now"}, so it isn't counted.`
-      : e.fc ? `Weather that day: ${weatherText(e.wx)}. The forecast the day before: ${weatherText(e.fc)}${forBusiness}.`
-      : `${seen ? "Weather that day" : "Weather forecast"}: ${weatherText(e.wx)}${forBusiness}.`);
+    // (Adam, 8:06 PM: "business", not "customers"; 2026-12-21: against the month's usual weather)
+    const forBusiness = Math.abs(e.wf - 1) >= 0.005 ? `. Compared with usual ${mon} weather, for your business${e.fc ? ", counting both" : ""}: ${eff(e.wf)}` : `. About usual for ${mon}: no change`;
+    items.push(!e.wx ? `Weather: ${ahead > 13 ? "too far ahead for a forecast" : ahead < 0 ? "no record for this day" : "no forecast available right now"}, so ${mon}'s usual weather is assumed.`
+      : e.fc ? `Weather that day${sourceOf(e.wx)}: ${weatherText(e.wx)}. The forecast the day before: ${weatherText(e.fc)}${forBusiness}.`
+      : `${seen ? "Weather that day" : "Weather forecast"}${sourceOf(e.wx)}: ${weatherText(e.wx)}${forBusiness}.`);
+    const ll = labelsLine(m, e);
+    if (ll) items.push(ll);
     items.push(reportsLine(m, x, e));
     // (Adam, 2026-11-30, 6:06 PM: no line restating the estimate against a Saturday, and no "Each part multiplies…")
     const head = `<p class="mt-2 text-base"><strong>${pctText(e.pct)}</strong>: estimated sales compared with your average ${name} in ${mon}.</p>`;
@@ -809,6 +919,10 @@ const Redesign = (() => {
     const kindName = (k) => (k === "Miscellaneous" ? "No big event" : k);
     const kinds = groups((r) => r.day.top);
     const kindList = kinds.map((g) => `${kindName(g.k)}: ${say(g.m)} (${g.v.length} days)`);
+    // Labelled days (a day can carry several), once a label has enough reports
+    const byLabel = {};
+    for (const r of rs) for (const l of r.labels || []) (byLabel[l] ||= []).push(r.b);
+    for (const [l, v] of Object.entries(byLabel)) if (v.length >= C.MIN_DAYS) { const t = labelDays(l, true); kindList.push(`${t[0].toUpperCase()}${t.slice(1)}: ${say(shrunk(v))} (${v.length} days)`); }
     const kindNote = kinds.length < 2 ? "" : kinds[0].m - kinds[kinds.length - 1].m >= 0.08 ? `${kindName(kinds[0].k)} days have gone best so far; ${kindName(kinds[kinds.length - 1].k)} days least well.` : "No kind of day stands out yet.";
     const lines = [];
     const big = rs.filter((r) => m.crowd(r.day) >= 1.07).map((r) => r.b), small = rs.filter((r) => m.crowd(r.day) <= 0.93).map((r) => r.b);
@@ -1427,6 +1541,7 @@ const Redesign = (() => {
       const crowds = x.cats.filter(([, v]) => v >= 100).slice(0, 3); // the three biggest kinds, 100 market visitors or more
       if (crowds.length) parts.push(`crowds: ${crowds.map(([c, v]) => `${c} ${count(v)}`).join(", ")}`);
       parts.push(e.wx ? `weather: ${weatherText(e.wx)}` : "weather: no forecast");
+      if (e.labels && e.labels.size) parts.push(`also: ${[...e.labels].map(labelName).join(", ")}`);
       const a = ans[e.key];
       if (a) parts.push(a.answer === "didn't work" ? "they reported not working" : `they reported ${bandWords(a.answer).l}`);
       L.push(`- ${head}: ${parts.join("; ")}.`);
@@ -1671,6 +1786,6 @@ const Redesign = (() => {
     tourSteps();
   }
 
-  return { on, start, _model: model, _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
+  return { on, start, _model: model, _usualFactor: usualFactor, _giftSeason: giftSeason, _askContext: () => askContext(), _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
     _showTab: showTab, _sales: () => sales, _estimate: (key) => { const m = model(); return m.byKey[key] ? estimate(m, m.byKey[key]) : null; } };
 })();

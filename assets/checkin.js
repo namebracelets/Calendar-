@@ -205,8 +205,12 @@ const Checkin = (() => {
   const btn = (attrs, text, primary) => `<button type="button" ${attrs}
     class="w-full min-h-11 rounded-xl px-4 py-2.5 text-left text-base font-semibold ${primary ? "bg-emerald-800 text-white hover:bg-emerald-700" : "bg-stone-100 hover:bg-stone-200 text-stone-900"}">${text}</button>`;
 
+  // Every answer compares the day with the vendor's usual day of that weekday in that month (Adam, 2026-12-21: one
+  // vendor seemed to be rating how busy the day was in general)
   function answerButtons(key, current) {
-    return `<div class="mt-4 space-y-2">${ANSWERS.map((a) =>
+    const d = parseDate(key);
+    return `<p data-answer-lead class="mt-3 text-sm font-semibold text-stone-700">Compared with your usual ${WEEKDAY[d.getDay()]} in ${MONTHS_LONG[d.getMonth()]}:</p>
+      <div class="mt-2 space-y-2">${ANSWERS.map((a) =>
       btn(`data-answer="${escapeHtml(a.code)}" data-date="${key}"${a.code === current ? ' aria-current="true"' : ""}`,
         escapeHtml(answerText(key, a.code)) + (a.code === current ? ' <span class="font-normal text-sm">(your answer)</span>' : ""), a.code === current)
     ).join("")}</div>`;
