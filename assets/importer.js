@@ -185,6 +185,8 @@ const FIELD_ALIASES = {
   proximity: ["proximity", "proximitytag", "area", "zone", "distance", "neighborhood"],
   // Crowd profile ("Who's coming"). Not "crowd": that header already means attendance (above).
   whosComing: ["whoscoming", "whoiscoming", "crowdprofile", "audienceprofile", "demographics"],
+  // The listing's own crowd mix for the sales estimates, as JSON (Adam, 2026-12-21; shared.js, readCrowdMix)
+  crowdMix: ["crowdmix"],
   listingType: ["listingtype", "listingkind", "rowtype"], // "visitors" for everyday-visitor listings; not "type" or "kind" (those mean category)
   notes: ["notes", "note", "description", "details", "comments", "comment", "info"],
   sources: ["sources", "source", "url", "link", "links", "reference", "references", "website"],
@@ -320,6 +322,11 @@ function recordToEvent(rec, defaultYear) {
   if (str(rec.location)) ev.location = str(rec.location);
   ev.proximity = str(rec.proximity) || guessProximity(`${str(rec.location)} ${ev.title}`) || undefined;
   if (str(rec.whosComing)) ev.whosComing = str(rec.whosComing);
+  if (rec.crowdMix !== undefined && rec.crowdMix !== null && str(typeof rec.crowdMix === "object" ? "x" : rec.crowdMix)) {
+    const mix = readCrowdMix(rec.crowdMix);
+    if (mix) ev.crowdMix = mix;
+    else warnings.push("The crowd mix couldn't be read, so the category's usual mix will be used.");
+  }
   if (/^\s*visitors?\s*$/i.test(str(rec.listingType))) ev.listingType = "visitors";
   if (str(rec.notes)) ev.notes = str(rec.notes);
   const src = Array.isArray(rec.sources) ? rec.sources.map(str).filter(Boolean) : str(rec.sources).split(/\s*[;|]\s*|\s+(?=https?:)/).filter(Boolean);

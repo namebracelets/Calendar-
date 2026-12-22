@@ -468,8 +468,8 @@ const Redesign = (() => {
 
   // ---------------------------------------------------------------- the next two weeks
 
-  // Who each kind of listing brings: typical mixes by kind (Claude's estimates, 2026-11-30), until the month files
-  // carry each listing's own numbers. women = share of women; reach and age shares add up to 1.
+  // Who each kind of listing brings: typical mixes by kind (Claude's estimates, 2026-11-30), for listings whose month file
+  // doesn't give their own mix (crowdMix, from January 2027). women = share of women; reach and age shares add up to 1.
   const PROFILES = {
     freeRange: { women: 0.53, reach: { out: 0.8, regional: 0.2, local: 0 }, age: { families: 0.1, teens: 0.04, young: 0.16, adults: 0.52, retirees: 0.18 } },
     locals: { women: 0.52, reach: { out: 0, regional: 0.45, local: 0.55 }, age: { families: 0.14, teens: 0.06, young: 0.18, adults: 0.47, retirees: 0.15 } },
@@ -483,7 +483,10 @@ const Redesign = (() => {
     Parades: { women: 0.52, reach: { out: 0.15, regional: 0.25, local: 0.6 }, age: { families: 0.25, teens: 0.08, young: 0.15, adults: 0.4, retirees: 0.12 } },
     other: { women: 0.5, reach: { out: 0.45, regional: 0.3, local: 0.25 }, age: { families: 0.1, teens: 0.06, young: 0.24, adults: 0.48, retirees: 0.12 } },
   };
+  // A listing's own crowd mix, when its month file gives one (Adam, 2026-12-21: "I would like for the weighting to reflect the
+  // demographics of the crowd ... when considering any event that draws a crowd that falls outside the norm")
   function profileFor(ev) {
+    if (ev.crowdMix) return ev.crowdMix;
     if (ev.listingType === "visitors") {
       const t = String(ev.title || "").toLowerCase();
       return t.startsWith("locals") ? PROFILES.locals : t.includes("holiday") ? PROFILES.holiday : PROFILES.freeRange;

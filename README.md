@@ -49,7 +49,7 @@ Events that run across two months (e.g. Oct 30 – Nov 1) are saved into both mo
 Spreadsheets and CSVs use one row per event, with this header (other column names are recognized too):
 
 ```
-title,category,start_date,end_date,total_attendance,daily_attendance,market_visitors,daily_market_visitors,impact_window,location,proximity,listing_type,whos_coming,notes,sources
+title,category,start_date,end_date,total_attendance,daily_attendance,market_visitors,daily_market_visitors,impact_window,location,proximity,listing_type,whos_coming,crowd_mix,notes,sources
 ```
 
 - `category` is one of the 9 categories. `daily_attendance` is optional (`2026-10-16:12000; 2026-10-17:13000`). If it's left blank, the total is split evenly across the days. `sources` are separated by `;`.
@@ -63,6 +63,7 @@ title,category,start_date,end_date,total_attendance,daily_attendance,market_visi
   - The day window starts with *Estimated Market Visitors*, then *Estimated Downtown Visitors* (the day's total attendees across everything listed), hotel occupancy and weather.
   - Each event shows its market visitors and total daily attendees.
   - Months without market figures look as they always have.
+- **Crowd mix** (optional, `crowd_mix`; `crowdMix` in the month files): who a listing brings through the market, as JSON, for the Estimated Sales calendar: `{"women":0.45,"reach":{"out":1,"regional":0,"local":0},"age":{"families":0.08,"teens":0.07,"young":0.25,"adults":0.5,"retirees":0.1}}`. `women` is the share of women; the `reach` shares (out-of-town, regional, local) and the `age` shares each add up to 1. A listing without one (or with one that doesn't add up) uses its category's usual mix. The monthly builds add it when a crowd differs from its category's usual one (Adam, 2026-12-21), e.g. Sugar Bowl fans in town, almost all from out of town, or a Road Scholar group of retirees.
 - **Free-range tourists:** visitors staying downtown with no scheduled event during market hours. They come as one ordinary **Miscellaneous** row per day, titled "Free-range tourists". `total_attendance` is the number of such visitors in town; `market_visitors` is those likely to pass through the sheds.
 - **Estimated hotel occupancy** goes in one extra row with the same header and **Hotel Occupancy** as its category (any capitalization). It isn't an event: it never becomes a badge and never counts toward crowd totals.
   - `daily_attendance`: one whole-number percentage (0–100) per date, e.g. `2026-10-01:51; 2026-10-02:74; …; 2026-10-31:92`.

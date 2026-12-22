@@ -107,6 +107,7 @@ function normalizeMonthFile(json) {
       location: pick(e, "location"),
       proximity: pick(e, "proximity"),
       whosComing: pick(e, "whosComing", "whos_coming"),
+      crowdMix: readCrowdMix(pick(e, "crowdMix", "crowd_mix")),
       listingType: /^visitors?$/i.test(String(pick(e, "listingType", "listing_type") || "").trim()) ? "visitors" : undefined,
       notes: pick(e, "notes"),
       sources,
@@ -126,6 +127,32 @@ function normalizeMonthFile(json) {
     hotelOccupancyIssues: readOccupancyIssues(pick(root, "hotelOccupancyIssues", "hotel_occupancy_issues")),
     events,
   };
+}
+
+// A listing's own crowd mix (Adam, 2026-12-21): the share of women, where people come from and their age groups, among the
+// people expected through the market, so a crowd outside its category's norm (Sugar Bowl fans in town, mostly from out of
+// town; a Road Scholar group of retirees) is weighed as it is. Only the Estimated Sales calendar uses it (redesign.js,
+// profileFor). Missing or unreadable → undefined, and the category's usual mix is used.
+const MIX_REACH = ["out", "regional", "local"], MIX_AGE = ["families", "teens", "young", "adults", "retirees"];
+function readCrowdMix(value) {
+  let v = value;
+  if (typeof v === "string") { const t = v.trim(); if (!t) return undefined; try { v = JSON.parse(t); } catch { return undefined; } }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const women = Number(v.women);
+  if (v.women === undefined || v.women === null || v.women === "" || !Number.isFinite(women) || women < 0 || women > 1) return undefined;
+  const part = (obj, keys) => {
+    if (!obj || typeof obj !== "object") return null;
+    const out = {};
+    let sum = 0;
+    for (const k of keys) {
+      const n = obj[k] === undefined || obj[k] === null || obj[k] === "" ? 0 : Number(obj[k]);
+      if (!Number.isFinite(n) || n < 0) return null;
+      out[k] = n; sum += n;
+    }
+    return Math.abs(sum - 1) <= 0.05 ? out : null; // the shares add up to 1, give or take rounding
+  };
+  const reach = part(v.reach, MIX_REACH), age = part(v.age, MIX_AGE);
+  return reach && age ? { women, reach, age } : undefined;
 }
 
 // Bad hotel occupancy entries kept from an import so they can be flagged on the calendar:

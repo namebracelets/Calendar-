@@ -6,7 +6,7 @@ const VAULT_KEY = "fmAdminVault:v1";
 const FILE_RE = /^events-(\d{4})-(\d{2})\.json$/;
 const FIELD_ORDER = ["id", "title", "category", "startDate", "endDate", "totalAttendance", "dailyAttendance",
   "marketVisitors", "dailyMarketVisitors",
-  "impactWindow", "location", "proximity", "listingType", "whosComing", "notes", "sources"];
+  "impactWindow", "location", "proximity", "listingType", "whosComing", "crowdMix", "notes", "sources"];
 
 const S = {
   gh: null,
@@ -567,12 +567,14 @@ $("proximity-options").innerHTML = PROXIMITY_RULES.map(([tag]) => `<option value
 let formSave = null;
 let formDaily = {};
 let formMarketDaily = {}; // date → market visitors; 0 is a real value, a missing date means "not given"
+let formCrowdMix; // the listing's own crowd mix: no field on the form, so it's kept as it was
 
 function openForm(ev, onSave) {
   const f = $("event-form");
   formSave = onSave;
   formDaily = { ...(ev.dailyAttendance || {}) };
   formMarketDaily = { ...(ev.dailyMarketVisitors || {}) };
+  formCrowdMix = ev.crowdMix;
   $("form-title").textContent = ev.id || ev._importIndex !== undefined ? "Edit event" : "Add event";
   f.dataset.id = ev.id || "";
   f.elements.title.value = ev.title || "";
@@ -647,6 +649,7 @@ $("event-form").addEventListener("submit", (e) => {
     proximity: val("proximity") || undefined,
     listingType: val("listingType") || undefined,
     whosComing: val("whosComing") || undefined,
+    crowdMix: formCrowdMix || undefined,
     notes: val("notes") || undefined,
     sources: val("sources") ? val("sources").split(/\s*;\s*/).filter(Boolean) : undefined,
   };
