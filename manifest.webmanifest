@@ -1,7 +1,7 @@
 {
   "id": "/Calendar-/",
   "name": "French Market Foot Traffic",
-  "short_name": "Market Cal",
+  "short_name": "Mkt Calendar",
   "description": "Events expected to bring foot traffic to the New Orleans French Market, and estimated sales for each day.",
   "start_url": "./",
   "scope": "./",
