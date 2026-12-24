@@ -1307,9 +1307,10 @@ const Redesign = (() => {
     ui.tabSales.setAttribute("aria-selected", String(sales));
     ui.legend.classList.toggle("hidden", sales);
     ui.ask.classList.toggle("hidden", !sales);
-    // YOUR DAYS: on the Categories heading's line under Event Calendar, on Ask AI's under Estimated Sales
+    // YOUR DAYS: on the Categories heading's line under Event Calendar, on Ask AI's under Estimated Sales. (GET THE APP
+    // stays with the Categories key, on the Event Calendar: the page everyone lands on; Ask AI's line has no room.)
     const yd = $("your-days-link");
-    if (yd) (sales ? ui.askTop : ui.linksHome).appendChild(yd);
+    if (yd) (sales ? ui.askTop : ui.linksHome).insertBefore(yd, sales ? null : $("get-app"));
     if (sales) loadForSales();
     renderCalendar();
     const cal = $("calendar");
@@ -1435,7 +1436,7 @@ const Redesign = (() => {
     css.textContent = CALENDARS_CSS;
     document.head.appendChild(css);
     document.body.classList.add("rd-on");
-    const cal = $("calendar"), upd = $("updated"), row = upd.parentElement, sub = row.nextElementSibling;
+    const cal = $("calendar"), upd = $("updated"), row = upd.parentElement, sub = $("subtitle") || row.nextElementSibling;
     const titleRow = $("month-total").parentElement, legend = $("legend").closest("section");
     // The header: the month's name and ‹ › take the place of "Updated …"; the old line above the calendar goes
     const month = document.createElement("div");

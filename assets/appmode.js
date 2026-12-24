@@ -1,0 +1,152 @@
+// The app on the home screen (Adam, 2026-12-24). Loaded first on the calendar and on the "Get the app" page (app/).
+//  - Tells the home-screen app from the browser: the "Get The App" link shows only in the browser (Adam, 2:35 PM: "if a
+//    user initially chooses to use the browser version but changes their mind later, there is an easy path to switch").
+//  - Brings a vendor's saved days into the iPhone app. On iPhones the home-screen app keeps its own storage, separate
+//    from Safari's, but Safari copies the site's cookies into it when it's added (iOS 17.2 and later). So the "Get the
+//    app" page puts the vendor's saved days into short-lived cookies just before they're added (writeCarry), and the
+//    app's first launch moves them into its own storage and deletes the cookies (below). Android and computers share
+//    the browser's storage, so nothing is needed there. If the cookies don't arrive, the usual "Have you used this
+//    calendar before?" question restores from a recovery code.
+//  - Registers the offline copy (sw.js): network first, the last saved copy when offline.
+const AppMode = (() => {
+  const base = new URL("..", document.currentScript ? document.currentScript.src : location.href).pathname; // /Calendar-/
+  const standalone = () => window.__fmStandalone === true // tests
+    || ["standalone", "fullscreen", "minimal-ui"].some((m) => matchMedia(`(display-mode: ${m})`).matches)
+    || navigator.standalone === true;
+
+  // ---------------------------------------------------------------- carrying saved days into the iPhone app
+  // What's carried: the vendor's ID, answers, sales details, recovery code and where they are in the setup and the
+  // tutorial; not caches (weather, summaries) or Ask AI's history. Answers go in a compact form (about 20 characters
+  // each), the rest as saved. Everything here is anonymous.
+  const KEEP = ["fm:vendorId", "fm:details", "fm:detailsSent", "fm:code", "fm:codeAsked", "fm:setup", "fm:setupDay", "fm:tutorialSeen",
+    "fm:tourCalendarsSeen", "fm:visits", "fm:checkinDay", "fm:caughtUp", "fm:outbox"];
+  const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const CHUNK = 3800, DAY = 86400;
+  const parse = (s, d = null) => { try { return JSON.parse(s); } catch { return d; } };
+
+  function pack() {
+    const keep = {};
+    for (const k of KEEP) { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; }
+    if (keep["fm:outbox"] && keep["fm:outbox"].length > 2000) delete keep["fm:outbox"]; // a long queue stays in the browser
+    const versions = [];
+    const answers = Object.values(parse(localStorage.getItem("fm:answers"), {}) || {}).filter((x) => x && /^\d{4}-\d\d-\d\d$/.test(x.date)).map((x) => {
+      let vi = versions.indexOf(x.version);
+      if (vi < 0) vi = versions.push(x.version) - 1;
+      const at = Date.parse(x.at);
+      return [x.date.replace(/-/g, ""), x.answer === "didn't work" ? "x" : String(x.answer), x.timing === "same day" ? "s" : "l", vi, Number.isFinite(at) ? Math.round(at / 1000).toString(36) : ""].join("|");
+    });
+    return JSON.stringify({ k: keep, a: answers.join(","), v: versions });
+  }
+  function unpack(text) {
+    const o = parse(text);
+    if (!o || typeof o.k !== "object") return false;
+    for (const [k, v] of Object.entries(o.k)) if (KEEP.includes(k) && typeof v === "string") localStorage.setItem(k, v);
+    const vid = parse(o.k["fm:vendorId"], o.k["fm:vendorId"] || null), answers = {};
+    for (const row of String(o.a || "").split(",")) {
+      const [d, a, t, vi, at] = row.split("|");
+      if (!/^\d{8}$/.test(d || "")) continue;
+      const date = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, day = new Date(`${date}T12:00:00`);
+      answers[date] = { vendorId: vid, date, answer: a === "x" ? "didn't work" : a, weekday: WEEKDAY[day.getDay()], month: MONTH[day.getMonth()],
+        timing: t === "s" ? "same day" : "looking back", version: (o.v || [])[Number(vi)] ?? null,
+        at: at ? new Date(parseInt(at, 36) * 1000).toISOString() : `${date}T23:00:00.000Z` };
+    }
+    if (Object.keys(answers).length) localStorage.setItem("fm:answers", JSON.stringify(answers));
+    return true;
+  }
+  const cookieOpts = (maxAge) => `; Path=${base}; Max-Age=${maxAge}; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+  // The "Get the app" page calls this when it opens and again when "Add to my home screen" is tapped (on iPhones only)
+  function writeCarry() {
+    if (!localStorage.getItem("fm:vendorId") && !localStorage.getItem("fm:tutorialSeen")) return 0; // nothing saved yet
+    const s = encodeURIComponent(pack()), n = Math.ceil(s.length / CHUNK);
+    for (let i = 0; i < n; i++) document.cookie = `fmc${i}=${s.slice(i * CHUNK, (i + 1) * CHUNK)}${cookieOpts(DAY)}`;
+    document.cookie = `fmcn=${n}${cookieOpts(DAY)}`;
+    return s.length;
+  }
+  const cookies = () => Object.fromEntries(document.cookie.split(/;\s*/).filter(Boolean).map((c) => { const i = c.indexOf("="); return [c.slice(0, i), c.slice(i + 1)]; }));
+  function clearCarry() {
+    const c = cookies(), n = Number(c.fmcn) || 0;
+    for (let i = 0; i < Math.max(n, 8); i++) if (`fmc${i}` in c) document.cookie = `fmc${i}=${cookieOpts(0)}`;
+    if ("fmcn" in c) document.cookie = `fmcn=${cookieOpts(0)}`;
+  }
+  let carried = false;
+  // The home-screen app's first launch: nothing saved here yet, and the page that sent it here left the vendor's days
+  (function carryIn() {
+    const c = cookies(), n = Number(c.fmcn) || 0;
+    if (!n || !standalone() || localStorage.getItem("fm:vendorId") || localStorage.getItem("fm:tutorialSeen")) return;
+    let text = "";
+    for (let i = 0; i < n; i++) text += c[`fmc${i}`] || "";
+    try { carried = unpack(decodeURIComponent(text)); } catch { carried = false; }
+    clearCarry();
+  })();
+  // In the app, a short note that the saved days came along
+  if (carried) addEventListener("DOMContentLoaded", () => {
+    const n = document.createElement("div");
+    n.setAttribute("role", "status");
+    n.textContent = "Welcome to the app! Your saved days came along.";
+    n.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:90;max-width:92vw;background:#064e3b;color:#fff;font:600 14px/1.35 system-ui,sans-serif;padding:10px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);text-align:center";
+    document.body.appendChild(n);
+    setTimeout(() => n.remove(), 6000);
+  });
+
+  // ---------------------------------------------------------------- "Get The App" (browser only)
+  function showLinks() {
+    const app = standalone();
+    document.documentElement.classList.toggle("in-app", app);
+    document.querySelectorAll("[data-get-app]").forEach((el) => el.classList.toggle("hidden", app));
+  }
+  if (document.readyState === "loading") addEventListener("DOMContentLoaded", showLinks); else showLinks();
+
+  // ---------------------------------------------------------------- the floating "Get the app" button
+  // (Adam, 2026-12-24, 2:46 PM: "a round button that floats around with a bit of motion in any empty space that is left
+  // within the calendar by complete weeks not taking up the whole line ... This one might be harder for the user to
+  // miss.") In the browser only, on both calendars: over the blank squares before the 1st or after the last day,
+  // whichever group is bigger (before the 1st on a tie). A month with no blank squares has only the button below the
+  // calendar. Not while a vendor is picking a day to report.
+  const FLOAT_CSS = `.ga-float { position: absolute; left: 0; top: 0; bottom: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; }
+    .ga-dot { position: relative; width: clamp(30px, 10vw, 58px); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 4px 12px rgba(6,78,59,.35), 0 0 0 2px #fff; animation: ga-float 3.4s ease-in-out infinite; }
+    .ga-dot img { display: block; width: 100%; height: 100%; border-radius: 50%; }
+    .ga-dot::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid #f59e0b; animation: ga-ring 3.4s ease-out infinite; }
+    .ga-cap { font: 700 clamp(8px, 2.6vw, 12px)/1.15 system-ui, -apple-system, sans-serif; color: #065f46; background: rgba(255,255,255,.9); padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
+    .ga-float:hover .ga-cap { text-decoration: underline; }
+    @keyframes ga-float { 0%, 100% { transform: translateY(1px) rotate(-4deg); } 50% { transform: translateY(-4px) rotate(4deg); } }
+    @keyframes ga-ring { 0% { transform: scale(1); opacity: .9; } 70%, 100% { transform: scale(1.4); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .ga-dot, .ga-dot::after { animation: none; } }`;
+  function placeFloat() {
+    const grid = document.querySelector("#calendar .cal-days");
+    if (!grid || standalone()) return;
+    const old = grid.querySelector(".ga-float"), pick = document.getElementById("pick-banner");
+    if (pick && !pick.classList.contains("hidden")) { if (old) old.remove(); return; }
+    if (old) return;
+    const kids = [...grid.children], blank = (el) => el.classList.contains("cal-pad");
+    let lead = 0, trail = 0;
+    while (lead < kids.length && blank(kids[lead])) lead++;
+    while (trail < kids.length - lead && blank(kids[kids.length - 1 - trail])) trail++;
+    if (!lead && !trail) return;
+    const n = lead >= trail ? lead : trail, host = lead >= trail ? kids[0] : kids[kids.length - trail];
+    if (!document.getElementById("ga-float-css")) {
+      const st = document.createElement("style");
+      st.id = "ga-float-css";
+      st.textContent = FLOAT_CSS;
+      document.head.appendChild(st);
+    }
+    host.style.position = "relative";
+    const a = document.createElement("a");
+    a.className = "ga-float";
+    a.href = `${base}app/`;
+    a.style.width = `${n * 100}%`; // the squares are all the same width
+    a.setAttribute("aria-label", "Get the app");
+    a.innerHTML = `<span class="ga-dot"><img src="${base}icons/icon-192.png" alt=""></span><span class="ga-cap">${n >= 2 ? "Get the app" : "Get app"}</span>`;
+    host.appendChild(a);
+  }
+  const cal = document.getElementById("calendar");
+  if (cal && !standalone()) new MutationObserver(placeFloat).observe(cal, { childList: true }); // each new month or tab
+
+  // ---------------------------------------------------------------- the offline copy
+  // (Not under automated tests, unless a test asks for it, so their stand-ins for outside services stay in charge.)
+  if ("serviceWorker" in navigator && (!navigator.webdriver || localStorage.getItem("fm:testOffline"))) {
+    addEventListener("load", () => navigator.serviceWorker.register(`${base}sw.js`).catch((e) => console.warn("Offline copy unavailable:", e)));
+  }
+
+  return { standalone, writeCarry, carried: () => carried, base, _pack: pack, _unpack: unpack };
+})();

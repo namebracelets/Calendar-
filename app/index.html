@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <title>Get the app · French Market Foot Traffic</title>
+  <meta name="description" content="Put the French Market calendar on your home screen: free, no app store, no account.">
+  <meta property="og:title" content="Get the French Market calendar app">
+  <meta property="og:description" content="Put the French Market calendar on your home screen: free, no app store, no account.">
+  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="Market Cal">
+  <meta name="theme-color" content="#064e3b">
+  <!-- The "Get The App" page (Adam, 2026-12-24): what's happening, the icon as it will look, and one button. The button
+       does what each phone allows: Android phones and computers open the browser's own install box; iPhones (where
+       Apple lets no website do it) get Apple's steps one by one, with pictures. Short address: namebracelets.github.io/app -->
+  <style>
+    :root { --green: #064e3b; --green2: #065f46; --ink: #1c1917; --soft: #57534e; --line: #e7e5e4; --gold: #f59e0b; }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: #fafaf9; }
+    header { background: var(--green); color: #fff; padding: 12px 16px calc(12px); padding-top: max(12px, env(safe-area-inset-top)); }
+    header a { color: #d1fae5; font-size: 14px; }
+    header .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; max-width: 520px; margin: 0 auto; }
+    header b { font-size: 16px; }
+    main { max-width: 520px; margin: 0 auto; padding: 18px 18px calc(28px + env(safe-area-inset-bottom)); }
+    h1 { font-size: 25px; line-height: 1.2; margin: 18px 0 8px; }
+    .lead { margin: 0 0 12px; color: var(--ink); }
+    .home { position: relative; border-radius: 26px; padding: 20px 16px 14px; background: linear-gradient(160deg, #a7f3d0 0%, #6ee7b7 35%, #34d399 70%, #0f766e 100%);
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 10px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.05); }
+    .home .app { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
+    .home .sq { width: 100%; max-width: 64px; aspect-ratio: 1; border-radius: 22%; background: rgba(255,255,255,.38); }
+    .home .lbl { height: 8px; width: 70%; border-radius: 4px; background: rgba(255,255,255,.45); }
+    .home .ours img { width: 100%; max-width: 64px; aspect-ratio: 1; border-radius: 22%; box-shadow: 0 4px 12px rgba(0,0,0,.25); display: block; }
+    .home .ours span { font-size: 12px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.45); white-space: nowrap; }
+    .home .ours { animation: pop 1.6s ease-out .3s both; }
+    @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 55% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+    @media (prefers-reduced-motion: reduce) { .home .ours { animation: none; } }
+    .checks { list-style: none; padding: 0; margin: 14px 0 18px; display: grid; gap: 7px; }
+    .checks li { display: flex; gap: 9px; align-items: flex-start; font-size: 16px; }
+    .checks li::before { content: "✓"; flex: none; width: 22px; height: 22px; border-radius: 50%; background: #d1fae5; color: var(--green); font-weight: 800; font-size: 13px; display: grid; place-items: center; margin-top: 1px; }
+    .big { display: block; width: 100%; min-height: 56px; border: 0; border-radius: 14px; background: var(--green); color: #fff; font-family: inherit; font-weight: 700; font-size: 19px; line-height: 1.2; cursor: pointer; box-shadow: 0 6px 16px rgba(6,78,59,.28); }
+    .big:active { transform: translateY(1px); }
+    .big:focus-visible, .link:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+    .link { background: none; border: 0; padding: 8px 0; color: var(--green2); font-family: inherit; font-weight: 600; font-size: 16px; line-height: 1.3; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    .small { text-align: center; margin: 14px 0 0; }
+    #steps { margin-top: 18px; }
+    #steps[hidden] { display: none; }
+    .note { border-radius: 14px; padding: 14px 15px; background: #ecfdf5; border: 1px solid #a7f3d0; }
+    .note.warn { background: #fffbeb; border-color: #fde68a; }
+    .note h2 { margin: 0 0 6px; font-size: 19px; }
+    .note p { margin: 6px 0 0; }
+    ol.how { list-style: none; counter-reset: s; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; }
+    ol.how > li { counter-increment: s; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; grid-template-columns: 34px 1fr; gap: 4px 10px; align-items: start; }
+    ol.how > li::before { content: counter(s); grid-row: span 2; width: 30px; height: 30px; border-radius: 50%; background: var(--green); color: #fff; font-weight: 800; display: grid; place-items: center; }
+    ol.how .say { font-weight: 600; }
+    ol.how .tip { font-size: 14px; color: var(--soft); grid-column: 2; }
+    ol.how svg { grid-column: 2; width: 100%; max-width: 330px; height: auto; display: block; margin-top: 4px; }
+    .then { margin: 14px 2px 0; font-size: 16px; }
+    .copy { display: flex; gap: 8px; margin-top: 10px; }
+    .copy input { flex: 1; min-width: 0; font-family: inherit; font-size: 15px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+    .copy button { flex: none; min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--green); color: #fff; font-family: inherit; font-weight: 700; font-size: 15px; }
+    details.share { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 10px; }
+    details.share summary { cursor: pointer; color: var(--green2); font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+    details.share img { display: block; width: 220px; max-width: 70%; margin: 8px auto 4px; image-rendering: pixelated; }
+    details.share p { text-align: center; font-size: 15px; color: var(--soft); margin: 4px 0 0; }
+    .arrow { position: fixed; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20; text-align: center; pointer-events: none;
+             color: #fff; background: rgba(6,78,59,.94); border-radius: 12px; padding: 8px 12px; font-size: 14px; font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,.3); animation: bob 1.4s ease-in-out infinite; }
+    .arrow::after { content: "▼"; display: block; font-size: 18px; line-height: 1; margin-top: 2px; }
+    @keyframes bob { 50% { transform: translate(-50%, 6px); } }
+    @media (prefers-reduced-motion: reduce) { .arrow { animation: none; } }
+    .arrow[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <header><div class="top"><b>⚜️ French Market Foot Traffic</b><a href="../">Calendar</a></div></header>
+  <main>
+    <div class="home" aria-hidden="true">
+      <div class="app ours"><img src="../icons/icon-192.png" alt=""><span>Market Cal</span></div>
+      <div class="app"><div class="sq"></div><div class="lbl"></div></div>
+      <div class="app"><div class="sq"></div><div class="lbl"></div></div>
+      <div class="app"><div class="sq"></div><div class="lbl"></div></div>
+    </div>
+
+    <section id="intro">
+      <h1>Get the market calendar app</h1>
+      <p class="lead">Put the French Market calendar on your home screen. It opens with one tap, full screen, like any other app.</p>
+      <ul class="checks">
+        <li>Free, and nothing to download from an app store</li>
+        <li>No account, passwords or permissions</li>
+        <li>Your saved days come along</li>
+        <li>Remove it any time, like any other app</li>
+      </ul>
+      <button id="add" class="big" type="button">Add to my home screen</button>
+    </section>
+
+    <section id="steps" hidden aria-live="polite"></section>
+
+    <p class="small" id="browser-way"><a class="link" href="../">Open the calendar in this browser instead</a></p>
+
+    <details class="share">
+      <summary>Show a QR code for another vendor</summary>
+      <img src="qr.svg" alt="QR code that opens namebracelets.github.io/app">
+      <p>Scan it with a phone's camera, or go to <b>namebracelets.github.io/app</b></p>
+    </details>
+  </main>
+  <div class="arrow" id="arrow" hidden>The ••• button is down here</div>
+  <script src="../assets/appmode.js?v=2026-12-24c"></script>
+  <script src="install.js?v=2026-12-24c"></script>
+</body>
+</html>

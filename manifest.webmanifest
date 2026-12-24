@@ -1,0 +1,16 @@
+{
+  "id": "/Calendar-/",
+  "name": "French Market Foot Traffic",
+  "short_name": "Market Cal",
+  "description": "Events expected to bring foot traffic to the New Orleans French Market, and estimated sales for each day.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#064e3b",
+  "theme_color": "#064e3b",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
