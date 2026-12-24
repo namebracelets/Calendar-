@@ -5,9 +5,12 @@
 //  - iPhones and iPads: Apple lets no website add the icon or press its buttons, so Apple's steps one at a time, with
 //    pictures, and the vendor's saved days put where the new app will find them (AppMode.writeCarry).
 //  - Inside another app's built-in browser (Facebook, Instagram, a QR scanner): how to open it in the phone's browser.
-//  - Already in the app: "You're all set".
-// ?as=iphone|iphone18|ipad|iphone-chrome|iphone-other|android|android-noprompt|desktop|inapp|installed shows a given
-// phone's version (previews and tests).
+//  - Opened inside the app (a link the phone or computer sent to the app): straight to the calendar.
+//  - Opened in a browser that already has the app (Android; Chrome and Edge on computers): it says so and opens it.
+//    iPhones can't tell a page whether the app is there, so the page says where its icon is.
+// ?as=iphone|iphone18|ipad|iphone-chrome|iphone-other|android|android-noprompt|android-has-app|desktop|desktop-has-app|
+// inapp|installed shows a given phone's version (previews and tests; "installed" shows the in-app page that real
+// visits skip).
 (() => {
   const $ = (id) => document.getElementById(id);
   const ua = navigator.userAgent, as = new URLSearchParams(location.search).get("as");
@@ -20,6 +23,11 @@
   const inApp = as ? as === "inapp" : /FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|TikTok|musical_ly|LinkedInApp|Pinterest|GSA\/|; wv\)/.test(ua) || (iOS && !/Safari\//.test(ua));
   const safari = as === "iphone18" ? 18 : as ? 26 : Number((ua.match(/Version\/(\d+)/) || [])[1]) || 26;
   const installed = as ? as === "installed" : AppMode.standalone();
+  // Opened inside the app, the page goes straight to the calendar (Adam, 2026-12-24, 3:48 PM: "if someone already had
+  // the icon installed on their homescreen/desktop, and they clicked the link or entered the address for the
+  // installation, ... the app would simply open for them"). Android phones and computers send links to the app's
+  // addresses (the manifest's scope, the whole of namebracelets.github.io) to the app itself.
+  if (installed && as !== "installed") { location.replace("../"); return; }
   const samsung = !as && /SamsungBrowser/.test(ua);
   const LINK = "https://namebracelets.github.io/app";
 
@@ -144,7 +152,30 @@
     show(android ? androidSteps() : desktopSteps());
   }
 
-  // ---------------------------------------------------------------- already in the app
+  // ---------------------------------------------------------------- already on this phone or computer, in the browser
+  // Android (Chrome 84+) and computers (Chrome and Edge 140+) tell a page whether its app is installed (the manifest's
+  // related_applications). Then the page says so and offers to open it: on computers through the browser's own box
+  // (navigator.install opens an app that's already installed, Chrome and Edge 158+), or the calendar in a new window
+  // (Chrome 139+ opens links to an installed app in the app); on Android, where no page can open the app, the icon.
+  async function hasApp() {
+    if (as) return /has-app$/.test(as);
+    try { return ((await (navigator.getInstalledRelatedApps ? navigator.getInstalledRelatedApps() : [])) || []).length > 0; } catch { return false; }
+  }
+  function appHere() {
+    const canInstallApi = typeof navigator.install === "function";
+    const btn = android && !canInstallApi ? ""
+      : canInstallApi ? `<button id="open-app" class="big" type="button">Open Mkt Calendar</button>`
+      : `<a id="open-app" class="big" href="../" target="_blank" rel="noopener" style="display:grid;place-items:center;text-decoration:none">Open Mkt Calendar</a>`;
+    $("intro").innerHTML = `<h1>You already have the app</h1>
+      <p class="lead"><b>Mkt Calendar</b> is already on this ${android ? "phone" : "computer"}.${btn ? "" : " Just tap its icon on your home screen to open it."}</p>${btn}`;
+    const b = $("open-app");
+    if (b && canInstallApi) b.addEventListener("click", async () => {
+      try { await navigator.install(); } catch (e) { if (!(e && e.name === "AbortError")) open("../", "_blank", "noopener"); }
+    });
+    $("steps").hidden = true;
+  }
+
+  // ---------------------------------------------------------------- already in the app (?as=installed only: real visits go to the calendar)
   if (installed) {
     $("intro").innerHTML = `<h1>You're all set</h1><p class="lead">You're using the app version of the calendar.</p>
       <a class="big" href="../" style="display:grid;place-items:center;text-decoration:none">Open the calendar</a>`;
@@ -152,6 +183,11 @@
   } else {
     $("add").addEventListener("click", add);
     if (iOS && !inApp && !iosOther) AppMode.writeCarry(); // in case they use Safari's menu without the button
+    // Where the page can't tell whether the app is there (iPhones, iPads, Android browsers without the check), a line
+    // under the button for anyone who already has it
+    const canCheck = as ? /^(android|desktop)/.test(as) : typeof navigator.getInstalledRelatedApps === "function";
+    if (iOS || (android && !canCheck)) $("have-it").hidden = false;
+    hasApp().then((yes) => { if (yes) appHere(); });
   }
-  window.__install = { show, add, iOS, android, inApp, installed, safari, P: Object.keys(P) }; // tests
+  window.__install = { show, add, iOS, android, inApp, installed, safari, hasApp, P: Object.keys(P) }; // tests
 })();
