@@ -1242,6 +1242,7 @@ const Redesign = (() => {
     const { row, sub, month } = ui;
     row.classList.remove("rd-noyear", "rd-small");
     sub.textContent = ui.subFull;
+    if (document.body.classList.contains("desk")) { if (window.Desk) Desk._fitMonth(); return; } // computers' side columns (assets/desk.js)
     const over = () => month.getBoundingClientRect().right > row.getBoundingClientRect().right + 0.5; // pushed past the edge
     if (over()) row.classList.add("rd-noyear");
     if (over()) row.classList.add("rd-small");
@@ -1310,7 +1311,9 @@ const Redesign = (() => {
     // YOUR DAYS: on the Categories heading's line under Event Calendar, on Ask AI's under Estimated Sales. (GET THE APP
     // stays with the Categories key, on the Event Calendar: the page everyone lands on; Ask AI's line has no room.)
     const yd = $("your-days-link");
-    if (yd) (sales ? ui.askTop : ui.linksHome).insertBefore(yd, sales ? null : $("get-app"));
+    // (On computers' side columns, assets/desk.js, it stays with the other green buttons.)
+    const toAsk = sales && !document.body.classList.contains("desk");
+    if (yd) (toAsk ? ui.askTop : ui.linksHome).insertBefore(yd, toAsk ? null : $("get-app"));
     if (sales) loadForSales();
     renderCalendar();
     const cal = $("calendar");

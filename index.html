@@ -84,6 +84,54 @@
     .pill > span { display: inline-block; background: #065f46; color: #fff; border-radius: 9999px; padding: 7px 14px; font-weight: 700; letter-spacing: .06em; font-size: 13px; line-height: 1.2; white-space: nowrap; }
     .pill:hover > span { background: #047857; }
     .pill.hidden { display: none; } /* .pill's display would otherwise beat Tailwind's .hidden: GET THE APP showed in the app */
+    /* Computers: purple columns on both sides and the whole month on one screen (Adam, 2026-12-24; assets/desk.js sets
+       body.desk). Left: the title, the description, the month name with ‹ ›, the month buttons. Right: the Categories
+       key or Ask AI, then the green buttons. Hidden parts keep Tailwind's .hidden (no display set on them here). */
+    body.desk { height: 100vh; height: 100dvh; overflow: hidden; display: flex; }
+    body.desk > #desk-left, body.desk > #desk-right { flex: none; background: #581c87; overflow-y: auto; display: flex; flex-direction: column; }
+    body.desk > #desk-left { width: clamp(220px, 17.5vw, 268px); padding: 26px 18px 20px; overflow-x: hidden; }
+    body.desk > #desk-right { width: clamp(232px, 18.5vw, 292px); padding: 16px 14px; gap: 14px; }
+    body.desk #desk-left > header { position: static; box-shadow: none; background: transparent; }
+    body.desk #desk-left > header > div { max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    body.desk #desk-left .rd-hrow { display: contents; }
+    body.desk #desk-left .rd-hrow h1 { order: 0; font-size: 25px; line-height: 1.2; white-space: normal; }
+    body.desk #desk-left #subtitle { order: 1; margin-top: 10px; font-size: 15px; line-height: 1.4; }
+    body.desk #desk-left #rd-month { order: 2; align-self: center; justify-content: center; gap: 6px; margin: 34px 0 0; }
+    body.desk #desk-left #rd-month #month-title { font-size: 21px; }
+    body.desk #desk-left #rd-month .month-step { width: 38px; height: 42px; margin: 0; }
+    body.desk #desk-left #rd-month .month-step > span { width: 30px; height: 30px; font-size: 20px; }
+    body.desk #desk-left nav { order: 3; display: flex; flex-direction: column; gap: 12px; margin-top: 30px; }
+    body.desk #desk-left nav .month-btn { min-height: 66px; font-size: 18px; border-radius: 14px; }
+    body.desk #desk-left nav .month-btn > span { font-size: 14px; margin-top: 2px; }
+    body.desk #desk-right > section { margin: 0; flex: none; }
+    body.desk #desk-right > .desk-links { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+    body.desk #desk-right .desk-links > :not(.hidden) { display: flex; width: 100%; min-height: 0; margin: 0; padding: 0; text-decoration: none; }
+    body.desk #desk-right .desk-links > * > span { display: block; width: 100%; text-align: center; padding: 10px 14px; font-size: 14px; }
+    body.desk #rd-ask .rd-ask-top { flex-direction: column; align-items: flex-start; gap: 8px; }
+    body.desk #rd-ask form { flex-direction: column; gap: 10px; margin-top: 12px; }
+    body.desk #rd-ask .rd-ask-box { min-height: 128px; align-items: flex-start; padding-top: 12px; }
+    body.desk #rd-ask .rd-ask-go { min-height: 48px; }
+    body.desk main { flex: 1 1 auto; min-width: 0; max-width: none; margin: 0; padding: 12px 14px; display: flex; flex-direction: column; overflow: hidden; }
+    body.desk #calendar { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    body.desk #calendar .cal-weekdays { flex: none; }
+    body.desk #calendar .cal-weekdays > div { padding-top: 3px; padding-bottom: 3px; font-size: 11px; }
+    body.desk #calendar .cal-days { flex: 1 1 auto; min-height: 0; grid-template-rows: repeat(var(--weeks, 6), minmax(0, 1fr)); }
+    body.desk #calendar .day-cell { min-height: 0; overflow: hidden; padding: 3px 4px; gap: 2px; }
+    body.desk #calendar .day-cell > div:first-child span { font-size: calc(var(--desk-text, 10px) + 2px); }
+    body.desk #calendar .badge { padding-top: 0; padding-bottom: 0; }
+    body.desk #calendar .badge > span:last-child { font-size: var(--desk-text, 10px); line-height: 1.3; }
+    body.desk #calendar .badge.desk-hide { display: none; }
+    body.desk #calendar .desk-more { margin-top: auto; padding: 0 4px; font-size: 10px; line-height: 12px; font-weight: 600; color: #57534e; }
+    body.desk #rd-tabs > [role="tab"] { font-size: 15px; padding: 7px 8px 6px; }
+    body.desk #rd-tabs > [aria-selected="false"] { padding-top: 5px; padding-bottom: 4px; }
+    @media (max-height: 600px) { /* short laptop windows: the left column's spacing tightens so the month buttons still show */
+      body.desk > #desk-left { padding-top: 18px; }
+      body.desk #desk-left .rd-hrow h1 { font-size: 22px; }
+      body.desk #desk-left #subtitle { font-size: 14px; margin-top: 8px; }
+      body.desk #desk-left #rd-month { margin-top: 22px; }
+      body.desk #desk-left nav { margin-top: 20px; gap: 10px; }
+      body.desk #desk-left nav .month-btn { min-height: 56px; }
+    }
     /* The smallest phones (320 px): a little less padding, so HOW IT WORKS, YOUR DAYS and SHARE THE APP fit on one line */
     @media (max-width: 359.98px) {
       body.fit main .pill > span, body.fit main #your-days-link.rd-btn > span { padding-left: 6px; padding-right: 6px; letter-spacing: .03em; }
@@ -118,7 +166,7 @@
     /* The "Methodology" link keeps a 40 px tall tap area however much the window shrinks */
     #modal details details > summary { min-height: calc(40px / var(--dd, 1)); }
   </style>
-  <link rel="stylesheet" href="assets/site.css?v=2026-12-24e"><!-- prebuilt Tailwind CSS: see README, "Security" -->
+  <link rel="stylesheet" href="assets/site.css?v=2026-12-24f"><!-- prebuilt Tailwind CSS: see README, "Security" -->
 </head>
 <body class="bg-stone-100 text-stone-900 min-h-screen antialiased">
 
@@ -227,12 +275,13 @@
     </div>
   </div>
 
-  <script src="assets/appmode.js?v=2026-12-24e"></script>
-  <script src="assets/shared.js?v=2026-12-24e"></script>
-  <script src="assets/weather.js?v=2026-12-24e"></script>
-  <script src="assets/app.js?v=2026-12-24e"></script>
-  <script src="assets/tour.js?v=2026-12-24e"></script>
-  <script src="assets/checkin.js?v=2026-12-24e"></script>
-  <script src="assets/redesign.js?v=2026-12-24e"></script>
+  <script src="assets/appmode.js?v=2026-12-24f"></script>
+  <script src="assets/shared.js?v=2026-12-24f"></script>
+  <script src="assets/weather.js?v=2026-12-24f"></script>
+  <script src="assets/app.js?v=2026-12-24f"></script>
+  <script src="assets/tour.js?v=2026-12-24f"></script>
+  <script src="assets/checkin.js?v=2026-12-24f"></script>
+  <script src="assets/redesign.js?v=2026-12-24f"></script>
+  <script src="assets/desk.js?v=2026-12-24f"></script>
 </body>
 </html>
