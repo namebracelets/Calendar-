@@ -83,6 +83,25 @@
     .pill { display: inline-flex; align-items: center; text-decoration: none; }
     .pill > span { display: inline-block; background: #065f46; color: #fff; border-radius: 9999px; padding: 7px 14px; font-weight: 700; letter-spacing: .06em; font-size: 13px; line-height: 1.2; white-space: nowrap; }
     .pill:hover > span { background: #047857; }
+    /* ‹ ›: drawn chevrons, centered in their circles (Adam, 2026-12-24, 5:54 PM) */
+    .month-step > span { padding: 0 !important; }
+    .month-step svg { display: block; width: 58%; height: 58%; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    /* Computers only (Adam, 2026-12-24, 5:54 and 5:56 PM): the green buttons in the purple columns (the month buttons, ‹ ›
+       beside the month's name, and the right column's buttons) in a lighter green, so they stand out from the purple.
+       On Estimated Sales the month buttons are golden, and ‹ › with them. Phones and tablets keep their greens. */
+    body.desk:not(.rd-sales) .month-btn[aria-pressed="false"] { background-color: #08875e; }
+    body.desk:not(.rd-sales) .month-btn[aria-pressed="false"]:hover { background-color: #0a9a6b; }
+    body.desk:not(.rd-sales) .month-btn[aria-pressed="false"] > span { color: #d1fae5; }
+    /* ‹ › beside the month's name match the month buttons everywhere (Adam, 5:57 PM: "You could make the little arrows
+       green on the phone/tablet version as well"): green (the lighter green on computers), golden on Estimated Sales */
+    #rd-month .month-step:not(:disabled) > span { background: #065f46; border-color: #065f46; color: #fff; }
+    #rd-month .month-step:not(:disabled):hover > span { background: #047857; border-color: #047857; }
+    body.desk:not(.rd-sales) #rd-month .month-step:not(:disabled) > span { background: #08875e; border-color: #08875e; }
+    body.desk:not(.rd-sales) #rd-month .month-step:not(:disabled):hover > span { background: #0a9a6b; border-color: #0a9a6b; }
+    body.rd-sales #rd-month .month-step:not(:disabled) > span { background: #ffc72c; border-color: #ffc72c; color: #581c87; }
+    body.rd-sales #rd-month .month-step:not(:disabled):hover > span { background: #ffbb00; border-color: #ffbb00; }
+    body.desk #desk-right .desk-links > * > span { background: #08875e; }
+    body.desk #desk-right .desk-links > :hover > span { background: #0a9a6b; }
     .pill.hidden { display: none; } /* .pill's display would otherwise beat Tailwind's .hidden: GET THE APP showed in the app */
     /* Computers: purple columns on both sides and the whole month on one screen (Adam, 2026-12-24; assets/desk.js sets
        body.desk). Left: the title, the description, the month name with ‹ ›, the month buttons. Right: the Categories
@@ -166,7 +185,7 @@
     /* The "Methodology" link keeps a 40 px tall tap area however much the window shrinks */
     #modal details details > summary { min-height: calc(40px / var(--dd, 1)); }
   </style>
-  <link rel="stylesheet" href="assets/site.css?v=2026-12-24f"><!-- prebuilt Tailwind CSS: see README, "Security" -->
+  <link rel="stylesheet" href="assets/site.css?v=2026-12-24g"><!-- prebuilt Tailwind CSS: see README, "Security" -->
 </head>
 <body class="bg-stone-100 text-stone-900 min-h-screen antialiased">
 
@@ -189,9 +208,9 @@
   <main class="max-w-5xl mx-auto px-2 sm:px-4 py-3">
     <div class="flex items-end justify-between mb-2 px-1">
       <div class="flex items-center gap-1 min-w-0">
-        <button id="month-prev" type="button" class="month-step" aria-label="Earlier month"><span aria-hidden="true">‹</span></button>
+        <button id="month-prev" type="button" class="month-step" aria-label="Earlier month"><span aria-hidden="true"><svg viewBox="0 0 20 20" focusable="false"><path d="M12.8 4.5 7.2 10l5.6 5.5"/></svg></span></button>
         <h2 id="month-title" class="text-xl sm:text-2xl font-bold"></h2>
-        <button id="month-next" type="button" class="month-step" aria-label="Later month"><span aria-hidden="true">›</span></button>
+        <button id="month-next" type="button" class="month-step" aria-label="Later month"><span aria-hidden="true"><svg viewBox="0 0 20 20" focusable="false"><path d="M7.2 4.5 12.8 10l-5.6 5.5"/></svg></span></button>
       </div>
       <span id="month-total" class="text-xs sm:text-sm text-stone-600"></span>
     </div>
@@ -275,13 +294,13 @@
     </div>
   </div>
 
-  <script src="assets/appmode.js?v=2026-12-24f"></script>
-  <script src="assets/shared.js?v=2026-12-24f"></script>
-  <script src="assets/weather.js?v=2026-12-24f"></script>
-  <script src="assets/app.js?v=2026-12-24f"></script>
-  <script src="assets/tour.js?v=2026-12-24f"></script>
-  <script src="assets/checkin.js?v=2026-12-24f"></script>
-  <script src="assets/redesign.js?v=2026-12-24f"></script>
-  <script src="assets/desk.js?v=2026-12-24f"></script>
+  <script src="assets/appmode.js?v=2026-12-24g"></script>
+  <script src="assets/shared.js?v=2026-12-24g"></script>
+  <script src="assets/weather.js?v=2026-12-24g"></script>
+  <script src="assets/app.js?v=2026-12-24g"></script>
+  <script src="assets/tour.js?v=2026-12-24g"></script>
+  <script src="assets/checkin.js?v=2026-12-24g"></script>
+  <script src="assets/redesign.js?v=2026-12-24g"></script>
+  <script src="assets/desk.js?v=2026-12-24g"></script>
 </body>
 </html>
