@@ -729,6 +729,27 @@ const Redesign = (() => {
 
   const GROUP_WORDS = { women: "women", men: "men", out: "out-of-town visitors", regional: "regional visitors", local: "locals",
     families: "families with children", teens: "teens", young: "young adults", adults: "adults 26–65", retirees: "retirees" };
+  const GROUP_KEYS = Object.keys(GROUP_WORDS);
+  // Rankings the reports correct (Adam, 2026-12-24): a group counts once this many reported days differed from a usual day
+  // by this many share points in it; GROUP_LAMBDA = (the reports' spread ≈ 0.18)² ÷ (how far a weight could be off ≈ 0.3)²
+  const GROUP_DAYS = 8, GROUP_DEV = 0.03, GROUP_LAMBDA = 0.36;
+  // A day's kinds of crowd and their shares of its market visitors (Miscellaneous = the everyday visitors and the like)
+  function kindShares(day) {
+    const t = (day.cats || []).reduce((s, [, v]) => s + v, 0);
+    return t ? Object.fromEntries(day.cats.filter(([, v]) => v > 0).map(([kd, v]) => [kd, v / t])) : { other: 1 };
+  }
+  // Ax = b for a small system (Gaussian elimination with partial pivoting)
+  function solve(A, b) {
+    const n = b.length, M = A.map((row, i) => [...row, b[i]]);
+    for (let c = 0; c < n; c++) {
+      let p = c;
+      for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      [M[c], M[p]] = [M[p], M[c]];
+      if (Math.abs(M[c][c]) < 1e-12) continue;
+      for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let j = c; j <= n; j++) M[r][j] -= f * M[c][j]; }
+    }
+    return M.map((row, i) => (Math.abs(row[i]) < 1e-12 ? 0 : row[n] / row[i]));
+  }
   function mixOf(day) { // the day's crowd by group, weighted by market visitors
     const s = { women: 0, men: 0, out: 0, regional: 0, local: 0, families: 0, teens: 0, young: 0, adults: 0, retirees: 0 };
     let n = 0;
@@ -769,33 +790,66 @@ const Redesign = (() => {
     const byKey = Object.fromEntries(all.map((x) => [x.key, x]));
     const crowd = (day) => { const t = typFor(day).total; return t ? Math.pow(Math.max(day.total, 1) / t, ALPHA) : 1; };
     const fitRel = (day) => { const t = typFor(day).fit; return t ? day.fit / t : 1; };
-    // The vendor's reports: how each kind of day went, compared with what its crowd and its weather suggested
+    // The vendor's reports: how each day went, compared with what its crowd and its weather suggested
     const reports = C.ratedDays().map((a) => ({ a, b: bandValue(a.answer, d.bands), day: byKey[a.date] }));
     const usable = reports.filter((r) => r.day && r.day.market && r.b);
-    const sums = {};
+    const devOf = (day) => { const mx = mixOf(day), typ = typFor(day).mix; return Object.fromEntries(GROUP_KEYS.map((g) => [g, (mx[g] || 0) - (typ[g] || 0)])); };
     for (const r of usable) {
       r.k = r.day.top || "other";
       const { wx, fc } = weatherPair(r.a.date);
       r.lr = Math.log(r.b / (crowd(r.day) * fitRel(r.day) * weatherFactor(r.day, W, wx, fc)));
       r.labels = labelsWith(r.day, wx, fc);
-      (sums[r.k] ||= { s: 0, n: 0 });
-      sums[r.k].s += r.lr;
-      sums[r.k].n += 1;
+      r.shares = kindShares(r.day);
+      r.dev = devOf(r.day);
     }
     const reportOf = Object.fromEntries(reports.map((r) => [r.a.date, r]));
-    // How a kind of day has gone (1 = as its crowds suggested); skip = a report to leave out (the day's own)
-    const adj = (day, skip) => {
-      const k = day.top || "other", s = sums[k];
-      if (!s) return 1;
-      const out = skip && skip.lr !== undefined && skip.k === k;
-      const n = s.n - (out ? 1 : 0);
-      return n > 0 ? Math.exp((s.s - (out ? skip.lr : 0)) / (n + K_PRIOR)) : 1;
+    // 1. Rankings the reports correct (Adam, 2026-12-24: "have vendor reports gently adjust rankings once they have
+    // enough days that clearly differ in one group"). A group counts once GROUP_DAYS or more reported days had a crowd
+    // that differed from a usual one by GROUP_DEV or more in it. A ridge fit of the reports on those groups' differences
+    // (GROUP_LAMBDA: the reports' spread, about ±18%, against weights that could be off by about ±0.3) gives each one a
+    // nudge to its weight; a day's effect = the nudges × how much more or less of each group it has than usual.
+    const active = GROUP_KEYS.filter((g) => usable.filter((r) => Math.abs(r.dev[g]) >= GROUP_DEV).length >= GROUP_DAYS);
+    const k = active.length, A0 = active.map(() => active.map(() => 0)), b0 = active.map(() => 0);
+    for (const r of usable) active.forEach((g, i) => { b0[i] += r.dev[g] * r.lr; active.forEach((h, j) => { A0[i][j] += r.dev[g] * r.dev[h]; }); });
+    const fitGroups = (skip) => {
+      if (!k) return {};
+      const A = A0.map((row, i) => row.map((v, j) => v + (i === j ? GROUP_LAMBDA : 0) - (skip && skip.dev ? skip.dev[active[i]] * skip.dev[active[j]] : 0)));
+      const b = b0.map((v, i) => v - (skip && skip.dev ? skip.dev[active[i]] * skip.lr : 0));
+      const x = solve(A, b);
+      return Object.fromEntries(active.map((g, i) => [g, Math.max(-0.5, Math.min(0.5, x[i]))]));
     };
-    // How each label's days have gone beyond what their kind of day already explains, shrunk toward no change the same
-    // way, so a label counts only once it has several reports (Adam, 2026-12-21)
+    const nudges = fitGroups(null), nudgeMemo = new Map();
+    // How sure each nudge is (one standard deviation, with the reports' spread ≈ 0.18): a nudge is "clear", and shown to
+    // the vendor, only when it's at least 0.05 and at least that big. It counts in the estimates either way, shrunk.
+    const nudgeSd = Object.fromEntries(active.map((g, i) => {
+      const A = A0.map((row, r) => row.map((v, c) => v + (r === c ? GROUP_LAMBDA : 0)));
+      const e = active.map((_, j) => (j === i ? 1 : 0));
+      return [g, 0.18 * Math.sqrt(Math.max(0, solve(A, e)[i]))];
+    }));
+    const clearNudges = active.filter((g) => Math.abs(nudges[g]) >= 0.05 && Math.abs(nudges[g]) >= nudgeSd[g]);
+    const nudgesFor = (skip) => { if (!skip || !k) return nudges; if (!nudgeMemo.has(skip)) nudgeMemo.set(skip, fitGroups(skip)); return nudgeMemo.get(skip); };
+    const groupLog = (day, skip) => { const nd = nudgesFor(skip); if (!k) return 0; const dv = devOf(day); return Math.max(-0.2, Math.min(0.2, active.reduce((t, g) => t + (nd[g] || 0) * dv[g], 0))); };
+    const adjGroups = (day, skip) => Math.exp(groupLog(day, skip));
+    const groupDays = Object.fromEntries(active.map((g) => [g, usable.filter((r) => Math.abs(r.dev[g]) >= GROUP_DEV).length]));
+    // 2. How each kind of crowd has gone (1 = as its crowds suggested), beyond the rankings' nudges: each report is split
+    // across all of its day's crowds by their share of the day's market visitors (Adam, 2026-12-24), and each kind is
+    // shrunk toward no change by K_PRIOR days' worth. skip = a report to leave out (the day's own).
+    for (const r of usable) r.lrg = r.lr - groupLog(r.day, null);
+    const sums = {};
+    for (const r of usable) for (const [kd, sh] of Object.entries(r.shares)) { (sums[kd] ||= { s: 0, n: 0 }); sums[kd].s += sh * r.lrg; sums[kd].n += sh; }
+    const kindLog = (kd, skip) => {
+      const s = sums[kd];
+      if (!s) return 0;
+      const sh = skip && skip.shares ? skip.shares[kd] || 0 : 0, n = s.n - sh;
+      return n > 0.05 ? (s.s - sh * (sh ? skip.lrg : 0)) / (n + K_PRIOR) : 0;
+    };
+    const kindDays = (kd, skip) => { const s = sums[kd]; return s ? s.n - (skip && skip.shares ? skip.shares[kd] || 0 : 0) : 0; };
+    const adj = (day, skip) => Math.exp(Object.entries(kindShares(day)).reduce((t, [kd, sh]) => t + sh * kindLog(kd, skip), 0));
+    // 3. How each label's days have gone beyond what their kinds of crowd already explain, shrunk toward no change the
+    // same way, so a label counts only once it has several reports (Adam, 2026-12-21)
     const lsums = {};
     for (const r of usable) {
-      r.lr2 = r.lr - Math.log(adj(r.day));
+      r.lr2 = r.lrg - Math.log(adj(r.day));
       for (const l of r.labels) { (lsums[l] ||= { s: 0, n: 0 }); lsums[l].s += r.lr2; lsums[l].n += 1; }
     }
     const adjLabel = (l, skip) => {
@@ -806,7 +860,8 @@ const Redesign = (() => {
       return n > 0 ? Math.exp((s.s - (out ? skip.lr2 : 0)) / (n + K_PRIOR)) : 1;
     };
     const adjLabels = (labels, skip) => [...labels].reduce((p, l) => p * adjLabel(l, skip), 1);
-    return { d, W, all, byKey, typFor, crowd, fitRel, adj, sums, lsums, adjLabel, adjLabels, w: reportWeight(reports.length), reports, usable, reportOf };
+    return { d, W, all, byKey, typFor, crowd, fitRel, adj, sums, kindLog, kindDays, lsums, adjLabel, adjLabels, active, nudges, nudgeSd, clearNudges, nudgesFor, adjGroups, groupDays, devOf,
+      w: reportWeight(reports.length), reports, usable, reportOf };
   }
   // A day's estimate, as sales compared with a normal day of the same weekday for this vendor (1 = normal). Weather:
   // the forecast for today and the next 13 days; for past days, what was recorded blended with the forecast the day
@@ -816,7 +871,7 @@ const Redesign = (() => {
     const { wx, fc } = weatherPair(x.key), own = m.reportOf[x.key] || null;
     const w = own ? reportWeight(m.reports.length - 1) : m.w;
     const labels = labelsWith(x, wx, fc);
-    const crowd = m.crowd(x), fit = m.fitRel(x), wf = weatherFactor(x, m.W, wx, fc), rep = w ? 1 - w + w * m.adj(x, own) * m.adjLabels(labels, own) : 1;
+    const crowd = m.crowd(x), fit = m.fitRel(x), wf = weatherFactor(x, m.W, wx, fc), rep = w ? 1 - w + w * m.adjGroups(x, own) * m.adj(x, own) * m.adjLabels(labels, own) : 1;
     const rel = crowd * fit * wf * rep;
     return { key: x.key, x, wd: x.wd, wx, fc, crowd, fit, wf, rep, rel, own, w, labels, pct: Math.round((rel - 1) * 100) };
   }
@@ -858,18 +913,31 @@ const Redesign = (() => {
     });
     return `Also on this day: ${names.join(", ")}. Your reports from such days: ${bits.join("; ")}.`;
   }
+  // The rankings the reports have adjusted (Adam, 2026-12-24), in words
+  const nudgeWords = (g, v) => `${GROUP_WORDS[g]} suit your business ${Math.abs(v) >= 0.15 ? "noticeably" : "a little"} ${v > 0 ? "better" : "less well"} than you ranked them`;
+  function rankingsLine(m, x, e) {
+    if (!m.clearNudges.length) return null;
+    const nd = m.nudgesFor(e.own), parts = m.clearNudges.filter((g) => Math.abs(nd[g] || 0) >= 0.05).map((g) => nudgeWords(g, nd[g]));
+    if (!parts.length) return null;
+    const p = Math.round((m.adjGroups(x, e.own) - 1) * 100);
+    return `Your reports also adjust your rankings: they suggest ${parts.join("; ")}. With this day's mix of people: ${p === 0 ? "no change" : `${p > 0 ? "+" : "−"}${Math.abs(p)}%`} (part of the reports' share below).`;
+  }
+  const kindWord = (kd) => (kd === "Miscellaneous" ? "everyday visitors" : kd === "other" ? "other listings" : kd);
   function reportsLine(m, x, e) {
     const own = e.own, n = m.reports.length - (own ? 1 : 0); // a reported day's own report is left out of its estimate
-    const besides = own ? " besides this day's own" : "";
     if (!n) return own ? "Your reports: none besides this day's own, which is left out of its estimate so you can compare the two."
       : "Your reports: none yet. Once you report how days went, they'll count here too.";
-    const label = !x.top || x.top === "Miscellaneous" ? "days with no big event" : `days led by ${x.top}`, s = m.sums[x.top || "other"];
-    const sn = s ? s.n - (own && own.lr !== undefined && own.k === (x.top || "other") ? 1 : 0) : 0;
+    // Each report is split across its day's crowds by size (Adam, 2026-12-24), so each kind of crowd has some days' worth
+    const bits = Object.entries(kindShares(x)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([kd, sh]) => {
+      const days = Math.round(m.kindDays(kd, own)), p = Math.round((Math.exp(m.kindLog(kd, own)) - 1) * 100);
+      const what = days < 1 ? "no reports yet" : `${p === 0 ? "about as their crowds suggested" : `about ${Math.abs(p)}% ${p > 0 ? "better" : "worse"} than their crowds suggested`} (${days} day${days === 1 ? "" : "s"}' worth)`;
+      return `${kindWord(kd)} (${Math.round(sh * 100)}% of this day's crowd): ${what}`;
+    });
     const labelled = [...(e.labels || [])].some((l) => labelN(m, l, own) > 0);
-    const share = `your ${n} report${n === 1 ? "" : "s"}${own ? " (not counting this day's)" : ""}${labelled ? ", with the days above," : ""} count for about ${Math.round(e.w * 100)}%`;
-    if (!sn) return labelled ? `Your reports: none yet from ${label}${besides}; ${share}: ${eff(e.rep)}.` : `Your reports: none yet from ${label}${besides}, so they don't change this day (${share}).`;
-    const p = Math.round((m.adj(x, own) - 1) * 100);
-    return `Your reports from ${label} (${sn} day${sn === 1 ? "" : "s"}${own ? ", not counting this one" : ""}): ${p === 0 ? "about as their crowds suggested" : `about ${Math.abs(p)}% ${p > 0 ? "better" : "worse"} than their crowds suggested`}; ${share}: ${eff(e.rep)}.`;
+    // Rankings the reports adjust but can't yet name clearly still count, and the line says so
+    const nudged = !m.active.length ? "" : rankingsLine(m, x, e) ? "your rankings' adjustments" : "small adjustments to your rankings";
+    const extra = [labelled ? "the days above" : "", nudged].filter(Boolean).join(" and ");
+    return `Your reports, split by this day's crowds: ${bits.join("; ")}. Your ${n} report${n === 1 ? "" : "s"}${own ? " (not counting this day's)" : ""}${extra ? `, with ${extra},` : ""} count for about ${Math.round(e.w * 100)}%: ${eff(e.rep)}.`;
   }
   // Everything that went into one day's estimate: the number, then each part, then the note. null = not loaded yet.
   function methodParts(m, key) {
@@ -893,6 +961,8 @@ const Redesign = (() => {
       : `${seen ? "Weather that day" : "Weather forecast"}${sourceOf(e.wx)}: ${weatherText(e.wx)}${forBusiness}.`);
     const ll = labelsLine(m, e);
     if (ll) items.push(ll);
+    const rl = rankingsLine(m, x, e);
+    if (rl) items.push(rl);
     items.push(reportsLine(m, x, e));
     // (Adam, 2026-11-30, 6:06 PM: no line restating the estimate against a Saturday, and no "Each part multiplies…")
     const head = `<p class="mt-2 text-base"><strong>${pctText(e.pct)}</strong>: estimated sales compared with your average ${name} in ${mon}.</p>`;
@@ -933,6 +1003,9 @@ const Redesign = (() => {
         : `Crowd size didn't make much difference to your days (${big.length + small.length} days compared).`);
     }
     // (The rainy and dry days line left on 2026-11-30, Adam, 6:06 PM: the estimates count each day's weather themselves.)
+    // The rankings the reports have adjusted (Adam, 2026-12-24)
+    const ranked = m.clearNudges;
+    if (ranked.length) lines.push(`Your rankings, checked against your reports: ${ranked.map((g) => `${nudgeWords(g, m.nudges[g])} (${m.groupDays[g]} days that clearly differed)`).join("; ")}. The estimates already allow for this; you can also change your rankings under Edit my sales details.`);
     return { wait: false, kindList, kindNote, lines };
   }
 
