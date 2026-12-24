@@ -83,6 +83,11 @@
     .pill { display: inline-flex; align-items: center; text-decoration: none; }
     .pill > span { display: inline-block; background: #065f46; color: #fff; border-radius: 9999px; padding: 7px 14px; font-weight: 700; letter-spacing: .06em; font-size: 13px; line-height: 1.2; white-space: nowrap; }
     .pill:hover > span { background: #047857; }
+    .pill.hidden { display: none; } /* .pill's display would otherwise beat Tailwind's .hidden: GET THE APP showed in the app */
+    /* The smallest phones (320 px): a little less padding, so HOW IT WORKS, YOUR DAYS and SHARE THE APP fit on one line */
+    @media (max-width: 359.98px) {
+      body.fit main .pill > span, body.fit main #your-days-link.rd-btn > span { padding-left: 6px; padding-right: 6px; letter-spacing: .03em; }
+    }
     /* Inside the day squares (phones, body.fit). app.js shows as many badges as fit in each square (the rest
        count toward "+N more") and picks one badge size for the month: two-line badges, or #calendar.tier-one
        (one-line, "3K Misc"), or .tier-one.tier-tiny (smaller text, "+N" beside the date).
@@ -113,7 +118,7 @@
     /* The "Methodology" link keeps a 40 px tall tap area however much the window shrinks */
     #modal details details > summary { min-height: calc(40px / var(--dd, 1)); }
   </style>
-  <link rel="stylesheet" href="assets/site.css?v=2026-12-24c"><!-- prebuilt Tailwind CSS: see README, "Security" -->
+  <link rel="stylesheet" href="assets/site.css?v=2026-12-24e"><!-- prebuilt Tailwind CSS: see README, "Security" -->
 </head>
 <body class="bg-stone-100 text-stone-900 min-h-screen antialiased">
 
@@ -172,6 +177,8 @@
         <button id="your-days-link" type="button" class="hidden min-h-10 text-sm font-semibold text-emerald-800 underline underline-offset-2">Your days</button>
         <!-- Shown only in the browser, not in the home-screen app (assets/appmode.js) -->
         <a id="get-app" href="app/" data-get-app class="pill hidden min-h-10"><span>GET THE APP</span></a>
+        <!-- In the app instead: the QR code and the address, for another vendor (Adam, 2026-12-24, 4:29 PM) -->
+        <button id="share-app" type="button" data-share-app class="pill hidden min-h-10"><span>SHARE THE APP</span></button>
       </div>
     </section>
   </main>
@@ -220,12 +227,12 @@
     </div>
   </div>
 
-  <script src="assets/appmode.js?v=2026-12-24c"></script>
-  <script src="assets/shared.js?v=2026-12-24c"></script>
-  <script src="assets/weather.js?v=2026-12-24c"></script>
-  <script src="assets/app.js?v=2026-12-24c"></script>
-  <script src="assets/tour.js?v=2026-12-24c"></script>
-  <script src="assets/checkin.js?v=2026-12-24c"></script>
-  <script src="assets/redesign.js?v=2026-12-24c"></script>
+  <script src="assets/appmode.js?v=2026-12-24e"></script>
+  <script src="assets/shared.js?v=2026-12-24e"></script>
+  <script src="assets/weather.js?v=2026-12-24e"></script>
+  <script src="assets/app.js?v=2026-12-24e"></script>
+  <script src="assets/tour.js?v=2026-12-24e"></script>
+  <script src="assets/checkin.js?v=2026-12-24e"></script>
+  <script src="assets/redesign.js?v=2026-12-24e"></script>
 </body>
 </html>

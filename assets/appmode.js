@@ -89,12 +89,61 @@ const AppMode = (() => {
     setTimeout(() => n.remove(), 6000);
   });
 
-  // ---------------------------------------------------------------- "Get The App" (browser only)
+  // ---------------------------------------------------------------- "Get The App" (browser) and "Share The App" (app)
+  // In the app, SHARE THE APP takes GET THE APP's place and opens a window with the QR code and the address, for another
+  // vendor (Adam, 2026-12-24, 4:29 PM: "a pop-up window ... (with an X and a "Close" button) that displays the QR code
+  // and the web address to download the app for another vendor")
   function showLinks() {
     const app = standalone();
     document.documentElement.classList.toggle("in-app", app);
     document.querySelectorAll("[data-get-app]").forEach((el) => el.classList.toggle("hidden", app));
+    document.querySelectorAll("[data-share-app]").forEach((el) => el.classList.toggle("hidden", !app));
+    if (app) setTimeout(() => fetch(base + "app/qr.svg").catch(() => {}), 3000); // saved for use with no signal (sw.js)
   }
+  const SHARE_CSS = `#share-app-win { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 12px; }
+    #share-app-win[hidden] { display: none; }
+    #share-app-win .saw-back { position: absolute; inset: 0; background: rgba(0,0,0,.5); }
+    #share-app-win .saw-box { position: relative; width: 100%; max-width: 380px; max-height: calc(100% - 8px); overflow-y: auto; background: #fff; border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,.35); padding: 16px 18px; text-align: center; }
+    #share-app-win h2 { margin: 4px 44px 12px; font-size: 20px; line-height: 1.25; font-weight: 700; color: #1c1917; }
+    #share-app-win img { display: block; width: min(240px, 66vw); height: auto; margin: 0 auto; }
+    #share-app-win p { margin: 12px 0 0; font-size: 15px; line-height: 1.4; color: #57534e; }
+    #share-app-win p b { color: #1c1917; white-space: nowrap; }
+    #share-app-win .saw-x { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9999px; background: #f5f5f4; color: #292524; font-size: 24px; font-weight: 700; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    #share-app-win .saw-x:hover { background: #e7e5e4; }
+    #share-app-win .saw-close { margin-top: 16px; width: 100%; min-height: 46px; border: 0; border-radius: 12px; background: #065f46; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+    #share-app-win .saw-close:hover { background: #047857; }`;
+  function shareWindow() {
+    let w = document.getElementById("share-app-win");
+    if (!w) {
+      const st = document.createElement("style");
+      st.textContent = SHARE_CSS;
+      document.head.appendChild(st);
+      w = document.createElement("div");
+      w.id = "share-app-win";
+      w.hidden = true;
+      w.setAttribute("role", "dialog");
+      w.setAttribute("aria-modal", "true");
+      w.setAttribute("aria-labelledby", "saw-title");
+      w.innerHTML = `<div class="saw-back" data-saw-close></div><div class="saw-box">
+        <button type="button" class="saw-x" data-saw-close aria-label="Close">×</button>
+        <h2 id="saw-title">Share the app</h2>
+        <img src="${base}app/qr.svg" alt="QR code that opens namebracelets.github.io/app" width="240" height="240">
+        <p>Scan it with a phone's camera, or go to <b>namebracelets.github.io/app</b></p>
+        <button type="button" class="saw-close" data-saw-close>Close</button></div>`;
+      document.body.appendChild(w);
+      w.addEventListener("click", (e) => { if (e.target.closest("[data-saw-close]")) closeShare(); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !w.hidden) closeShare(); });
+    }
+    w.hidden = false;
+    document.body.style.overflow = "hidden";
+    w.querySelector(".saw-close").focus({ preventScroll: true });
+  }
+  function closeShare() {
+    const w = document.getElementById("share-app-win");
+    if (w) w.hidden = true;
+    document.body.style.overflow = "";
+  }
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-share-app]")) { e.preventDefault(); shareWindow(); } });
   if (document.readyState === "loading") addEventListener("DOMContentLoaded", showLinks); else showLinks();
 
   // ---------------------------------------------------------------- the floating "Get the app" button
