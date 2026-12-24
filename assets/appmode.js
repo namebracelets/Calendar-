@@ -110,8 +110,22 @@ const AppMode = (() => {
     #share-app-win p b { color: #1c1917; white-space: nowrap; }
     #share-app-win .saw-x { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9999px; background: #f5f5f4; color: #292524; font-size: 24px; font-weight: 700; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; }
     #share-app-win .saw-x:hover { background: #e7e5e4; }
-    #share-app-win .saw-close { margin-top: 16px; width: 100%; min-height: 46px; border: 0; border-radius: 12px; background: #065f46; color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
-    #share-app-win .saw-close:hover { background: #047857; }`;
+    #share-app-win .saw-send, #share-app-win .saw-close { display: block; width: 100%; min-height: 46px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; }
+    #share-app-win .saw-send { margin-top: 16px; background: #065f46; color: #fff; }
+    #share-app-win .saw-send:hover { background: #047857; }
+    #share-app-win .saw-close { margin-top: 8px; background: #f5f5f4; color: #1c1917; }
+    #share-app-win .saw-close:hover { background: #e7e5e4; }`;
+  // "Send the link" (Adam, 2026-12-24, 4:38 PM): the phone's own share menu (text, email, …); where a browser has none,
+  // it copies the link instead
+  const SHARE_URL = "https://namebracelets.github.io/app";
+  async function sendLink(btn) {
+    if (navigator.share) {
+      try { await navigator.share({ title: "Mkt Calendar", text: "Here's the free French Market calendar app:", url: SHARE_URL }); } catch { /* closed without sending */ }
+      return;
+    }
+    try { await navigator.clipboard.writeText(SHARE_URL); btn.textContent = "Link copied"; } catch { btn.textContent = "namebracelets.github.io/app"; }
+    setTimeout(() => { btn.textContent = "Copy the link"; }, 2500);
+  }
   function shareWindow() {
     let w = document.getElementById("share-app-win");
     if (!w) {
@@ -129,9 +143,14 @@ const AppMode = (() => {
         <h2 id="saw-title">Share the app</h2>
         <img src="${base}app/qr.svg" alt="QR code that opens namebracelets.github.io/app" width="240" height="240">
         <p>Scan it with a phone's camera, or go to <b>namebracelets.github.io/app</b></p>
+        <button type="button" class="saw-send">${navigator.share ? "Send the link" : "Copy the link"}</button>
         <button type="button" class="saw-close" data-saw-close>Close</button></div>`;
       document.body.appendChild(w);
-      w.addEventListener("click", (e) => { if (e.target.closest("[data-saw-close]")) closeShare(); });
+      w.addEventListener("click", (e) => {
+        if (e.target.closest("[data-saw-close]")) return closeShare();
+        const send = e.target.closest(".saw-send");
+        if (send) sendLink(send);
+      });
       document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !w.hidden) closeShare(); });
     }
     w.hidden = false;
