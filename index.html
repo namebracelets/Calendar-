@@ -12,9 +12,13 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Mkt Calendar">
-  <meta name="theme-color" content="#064e3b">
+  <meta name="theme-color" content="#581c87">
   <style>
     body { -webkit-tap-highlight-color: transparent; }
+    /* The banner at the top: Mardi Gras purple (Adam, 2026-12-24). The month buttons keep their green and white on the
+       Event Calendar; on Estimated Sales they turn golden yellow and white, with purple text (assets/redesign.js). */
+    .site-banner { background-color: #581c87; }
+    .site-banner .banner-soft { color: #e9d5ff; }
     .day-cell:focus-visible { outline: 2px solid #1e3a8a; outline-offset: -2px; }
     @keyframes tour-ripple { from { transform: scale(.3); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }
     .tour-ripple { animation: tour-ripple 550ms ease-out forwards; }
@@ -72,7 +76,7 @@
     }
     /* Narrower phones: the three buttons get their own line, just above the Categories heading (they'd cover it) */
     @media (max-width: 399.98px) {
-      body.fit main > section[aria-label="Legend"] { display: flex; flex-direction: column; }
+      body.fit main > section[aria-label="Legend"]:not(.hidden) { display: flex; flex-direction: column; }
       body.fit main > section[aria-label="Legend"] > div:last-child { position: static; order: -1; justify-content: space-between; margin: 0 0 3px; }
     }
     /* HOW IT WORKS and GET THE APP: the same green pill as YOUR DAYS (Adam, 2026-12-24, 2:43 PM) */
@@ -113,13 +117,13 @@
 </head>
 <body class="bg-stone-100 text-stone-900 min-h-screen antialiased">
 
-  <header class="bg-emerald-900 text-white sticky top-0 z-40 shadow">
+  <header class="site-banner text-white sticky top-0 z-40 shadow">
     <div class="max-w-5xl mx-auto px-3 sm:px-4 pt-3 pb-2">
       <div class="flex items-baseline justify-between gap-2">
         <h1 class="text-base sm:text-xl font-bold leading-tight">⚜️ French Market Foot Traffic</h1>
-        <span id="updated" class="shrink-0 text-[10px] sm:text-xs text-emerald-200 text-right"></span>
+        <span id="updated" class="shrink-0 text-[10px] sm:text-xs banner-soft text-right"></span>
       </div>
-      <p id="subtitle" class="text-[11px] sm:text-xs text-emerald-200">Event-driven crowds near the French Market &amp; 1200 Block N. Peters St.</p>
+      <p id="subtitle" class="text-[11px] sm:text-xs banner-soft">Event-driven crowds near the French Market &amp; 1200 Block N. Peters St.</p>
 
       <nav class="mt-2 grid grid-cols-3 gap-1.5 sm:gap-2" aria-label="Month">
         <button data-offset="-1" class="month-btn rounded-lg py-2 px-1 text-xs sm:text-sm font-semibold">◄ Last Month</button>

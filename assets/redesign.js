@@ -1338,10 +1338,10 @@ const Redesign = (() => {
     body.fit .rd-small h1 { font-size: 13px; }
     body.fit .rd-small #rd-month #month-title { font-size: 11.5px; }
 
-    /* The two tabs, each in its own calendar's colors: Event Calendar orange, Estimated Sales green (Adam, 2026-11-30,
-       6:06 PM). The open tab runs into its calendar. The other calendar sits behind it, a little raised: its tab, and its
+    /* The two tabs, each in its own calendar's colors: Event Calendar golden yellow with purple text (Adam, 2026-12-24,
+       Mardi Gras colors; orange from 2026-11-30), Estimated Sales green (Adam, 2026-11-30, 6:06 PM). The open tab runs into its calendar. The other calendar sits behind it, a little raised: its tab, and its
        top edge showing in the space between the two tabs. Each tab is 43% of the calendar's width. */
-    body.rd-on { --ev-frame: #fff7ed; --ev-back: #ffedd5; --ev-line: #fdba74; --ev-ink: #9a3412; --ev-accent: #f97316; --ev-wk-ink: #9a3412; --ev-wk-line: #fed7aa;
+    body.rd-on { --ev-frame: #ffc72c; --ev-back: #ffe08a; --ev-line: #e5a800; --ev-ink: #581c87; --ev-accent: #e5a800; --ev-wk-ink: #581c87; --ev-wk-line: #e5a800;
       --sa-frame: #ecfdf5; --sa-back: #d1fae5; --sa-line: #6ee7b7; --sa-ink: #065f46; --sa-accent: #059669; --sa-wk-ink: #047857; --sa-wk-line: #a7f3d0;
       --rd-frame: var(--ev-frame); --rd-line: var(--ev-line); --rd-ink: var(--ev-ink); --rd-accent: var(--ev-accent); --rd-wk-ink: var(--ev-wk-ink); --rd-wk-line: var(--ev-wk-line);
       --rd-back: var(--sa-back); --rd-back-line: var(--sa-line); --rd-back-ink: var(--sa-ink); }
@@ -1365,6 +1365,14 @@ const Redesign = (() => {
     body.fit #rd-tabs > .rd-peek { height: 7px; }
     body.rd-on #calendar { border: 1px solid var(--rd-line); border-top-left-radius: 0; border-top-right-radius: 0; box-shadow: 0 1px 2px rgba(0,0,0,.05); transition: border-color .2s; }
     body.rd-on #calendar .cal-weekdays { background: var(--rd-frame); color: var(--rd-wk-ink); border-bottom-color: var(--rd-wk-line); transition: background-color .2s; }
+
+    /* The month buttons under Estimated Sales (Adam, 2026-12-24): golden yellow with purple text, the month on view white
+       with purple text. Under the Event Calendar they stay green and white (app.js, renderNav). */
+    body.rd-on.rd-sales .month-btn[aria-pressed="false"] { background-color: #ffc72c; color: #581c87; }
+    body.rd-on.rd-sales .month-btn[aria-pressed="false"]:hover { background-color: #ffbb00; }
+    body.rd-on.rd-sales .month-btn[aria-pressed="false"] > span { color: #6b21a8; }
+    body.rd-on.rd-sales .month-btn[aria-pressed="true"] { background-color: #fff; color: #581c87; }
+    body.rd-on.rd-sales .month-btn[aria-pressed="true"] > span { color: #7e22ce; }
 
     /* Estimated Sales squares */
     body.rd-on #calendar .rs-cell, body.rd-on #calendar .rs-pad { border-color: #d1fae5; }
