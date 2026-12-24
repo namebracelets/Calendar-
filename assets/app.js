@@ -107,6 +107,27 @@ function indexByDayMarket(events, y, m) {
   return days;
 }
 
+// Market visitors with the weather (Adam, 2026-12-24): for today, the next 13 days and past days, each listing's market
+// visitors move with the weather (Redesign.visitorWeather: by who they are, against the month's usual weather, a
+// forecast counting less the further ahead it is). Later days, and days whose weather isn't in yet, stay as published.
+// The published figures stay on the day (usual) and on each listing (it.usual); the month files never change.
+function withWeather(key, day) {
+  if (!day || !state.market || typeof Redesign === "undefined" || !Redesign.visitorWeather) return day;
+  let vw = null;
+  try { vw = Redesign.visitorWeather(key, day.items); } catch (e) { console.warn("Weather for market visitors:", e); }
+  if (!vw) return day;
+  const cats = {};
+  let total = 0;
+  const items = day.items.map((it, i) => {
+    if (!(it.mv > 0)) return it;
+    const f = Math.abs(vw.factors[i] - 1) < 0.005 ? 1 : vw.factors[i], mv = Math.max(1, Math.round(it.mv * f));
+    total += mv;
+    cats[it.ev._cat.name] = (cats[it.ev._cat.name] || 0) + mv;
+    return { ...it, mv, usual: it.mv };
+  });
+  return { ...day, items, cats, total, usual: day.total, vw };
+}
+
 // Build { "YYYY-MM-DD": { total, cats: { name: sum }, items: [{ev, att}] } } for the given month.
 function indexByDay(events, y, m) {
   const prefix = monthKey(y, m) + "-";
@@ -239,7 +260,7 @@ function renderCalendar() {
   const upd = parseDate(json.lastUpdated);
   if (upd) $("updated").textContent = `Updated ${MONTHS_SHORT[upd.getMonth()]} ${upd.getDate()}`;
 
-  const days = state.days;
+  const days = Object.fromEntries(Object.entries(state.days).map(([k, d]) => [k, withWeather(k, d)]));
   const entries = Object.entries(days);
   if (entries.length) {
     const [bKey, bDay] = entries.reduce((a, b) => (b[1].total > a[1].total ? b : a));
@@ -536,10 +557,12 @@ async function showMonth(offset) {
 async function refreshWeather(month, offset) {
   if (typeof Weather === "undefined") return;
   try {
+    // Past days' market visitors also count the forecast as it stood the day before (2026-12-24)
+    const past = state.market && `${month}-01` < toKey(today) && typeof Redesign !== "undefined" && Redesign.visitorWeather && Weather.loadPast ? Weather.loadPast() : null;
     await Weather.load();
     if (state.offset === offset && state.data) renderCalendar();
     const more = Weather.ensureMonth(month);
-    if (more) { await more; if (state.offset === offset && state.data) renderCalendar(); }
+    if (more || past) { await Promise.allSettled([more, past]); if (state.offset === offset && state.data) renderCalendar(); }
   } catch (e) { console.warn("Weather unavailable:", e); }
 }
 
@@ -587,7 +610,7 @@ function whosComingHtml(text) {
 }
 
 // The rest of one event's information (inside "Details")
-function eventDetailsHtml(ev, att) {
+function eventDetailsHtml(ev, att, it = null) {
   const sources = Array.isArray(ev.sources) ? ev.sources.filter(Boolean) : [];
   // Everyday-visitor listings (free-range tourists, holiday visitors, locals) count visitors, not attendees, and have no event totals.
   const visitors = ev.listingType === "visitors";
@@ -597,14 +620,16 @@ function eventDetailsHtml(ev, att) {
   const who = visitors || /tour/i.test(ev.category || "") ? "visitors" : /cruise/i.test(ev.category || "") ? "passengers" : "attendees";
   const total = eventTotal(ev);
   const row = (label, value) => `<dt class="text-stone-500">${label}</dt><dd>${value}</dd>`;
-  const rows = state.market
+  const pct = it && it.usual ? Math.round((it.mv / it.usual - 1) * 100) : 0;
+  const weatherRow = pct ? row("Weather", `${pct > 0 ? "+" : "−"}${Math.abs(pct)}% (~${it.usual.toLocaleString()} market visitors in usual weather)`) : "";
+  const rows = (state.market
     ? (visitors ? row("This day", `Total daily ${who}: ~${att.toLocaleString()}`)
       : oneDay ? row(oneDayLabel, `Total ${who}: ~${att.toLocaleString()}`)
       : row("This day", `Total daily ${who}: ~${att.toLocaleString()}`)
         + row("Event totals", `${escapeHtml(formatSpan(ev.startDate, ev.endDate))} | Total ${who}: ${total.toLocaleString()}`))
     : (visitors ? row("This day", `Total ${who}: ${total.toLocaleString()}`)
       : oneDay ? row(oneDayLabel, `Total: ${total.toLocaleString()}`)
-      : row("Event totals", `${escapeHtml(formatSpan(ev.startDate, ev.endDate))} | Total: ${total.toLocaleString()}`));
+      : row("Event totals", `${escapeHtml(formatSpan(ev.startDate, ev.endDate))} | Total: ${total.toLocaleString()}`))) + weatherRow;
   // The notes (how the estimate was made) and the sources stay folded under a "Methodology" link.
   const method = ev.notes || sources.length ? `<details class="group/method mt-1">
         <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none inline-flex items-center min-h-10 text-xs font-semibold text-emerald-800 underline">${state.market ? "Methodology" : "Notes and sources"}&nbsp;<span class="group-open/method:hidden">▾</span><span class="hidden group-open/method:inline">▴</span></summary>
@@ -629,11 +654,11 @@ function estimateHtml(list) {
 }
 // A folded event card. With several events (same category) the details list each one under its own heading.
 function eventCardHtml(title, c, list) {
-  const details = list.length === 1 ? eventDetailsHtml(list[0].ev, list[0].att)
+  const details = list.length === 1 ? eventDetailsHtml(list[0].ev, list[0].att, list[0])
     : list.map((it) => `<section class="border-t border-stone-200 pt-2 mt-2 first:mt-0 first:border-t-0 first:pt-0">
         <h4 class="font-bold leading-snug">${escapeHtml(it.ev.title)}</h4>
         <p class="mb-1 text-sm">${estimateHtml([it])}</p>
-        ${eventDetailsHtml(it.ev, it.att)}
+        ${eventDetailsHtml(it.ev, it.att, it)}
       </section>`).join("");
   return `<details class="group rounded-xl border border-stone-200">
       <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none px-3 py-2.5 min-h-11">
@@ -653,13 +678,14 @@ function eventCardHtml(title, c, list) {
 function openModal(key) {
   const occ = occupancyFor(key);
   const issues = issuesFor(key);
-  const day = state.days[key] || (occ !== null || issues.length || weatherFor(key) ? { total: 0, downtown: 0, items: [] } : null);
+  const day = withWeather(key, state.days[key]) || (occ !== null || issues.length || weatherFor(key) ? { total: 0, downtown: 0, items: [] } : null);
   if (!day) return;
   const d = parseDate(key);
   $("modal-title").textContent = d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
   $("modal-total").innerHTML = !day.items.length ? ""
     : state.market
       ? `Estimated Market Visitors: <strong class="text-stone-900">~${day.total.toLocaleString()}</strong> <span class="text-stone-400">(${formatAttendance(day.total)})</span>`
+        + (day.vw && day.usual ? `<span data-weather-note class="block text-xs text-stone-500 leading-snug">${escapeHtml(Redesign.visitorWeatherNote(key, day.usual, day.total, day.vw))}</span>` : "")
       : `Estimated foot-traffic drivers: <strong class="text-stone-900">~${day.total.toLocaleString()}</strong> <span class="text-stone-400">(${formatAttendance(day.total)})</span>`;
   $("modal-total").classList.toggle("hidden", !day.items.length);
   const showDowntown = state.market && day.items.length > 0;

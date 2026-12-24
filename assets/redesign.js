@@ -542,6 +542,19 @@ const Redesign = (() => {
     cold: { out: 0.95, regional: 0.85, local: 0.8, ticketed: 1 }, // high under 50°F
     veryCold: { out: 0.85, regional: 0.7, local: 0.6, ticketed: 0.95 }, // high under 40°F, or cold with steady rain or strong wind
   };
+  // Pleasant days (Adam, 2026-12-24: "if a day in January is expected to be clear and in the 70's, such unseasonably
+  // pleasant conditions could lure more locals out with the family"). Dry market hours bring more people out the closer
+  // the most it feels like comes to 68–80°F: fully in that range, partly from 50°F up and up to 95°F. Locals and
+  // day-trippers respond most, regional visitors staying a night less, visitors already in town least, people with
+  // tickets not at all. Judgment calls, to be tested against vendors' reports and foot-traffic data, anchored on:
+  // Chester Zoo's daily visits rise with temperature up to about 21°C (70°F) and fall on hot days (Aylen, Albertson and
+  // Cavan, Climatic Change, 2014); at the Toronto Zoo, unusually warm winter days were the one kind of unusual weather
+  // that raised attendance (Hewer, Atmosphere, 2020); days warmer than usual bring more recreation in cold months and
+  // less in warm ones (Hewer and Gough, Atmosphere, 2016). Like the rest, it counts against the month's usual weather, so
+  // a pleasant day means most where it's unusual (January) and little where most days are like it (April, November).
+  const LIFT = { out: 0.03, regional: 0.08, local: 0.15, ticketed: 0 };
+  const comfort = (f) => (f == null ? 0 : f <= 50 ? 0 : f < 68 ? (f - 50) / 18 : f <= 80 ? 1 : f < 95 ? (95 - f) / 15 : 0);
+  const pleasantOf = (score, feels) => comfort(feels) * Math.max(0, 1 - score / 0.15); // a brief shower takes some of it away
   const HOUR_SHARE = [0.1, 0.14, 0.17, 0.17, 0.16, 0.14, 0.12]; // shoppers by market hour, 10 AM … 4 PM: busiest around lunch
   const STEADY_SCORE = 0.45;
   // How hard it rains in an hour: heavy (0.3 in. or more), moderate (0.1), light (0.04), drizzle (0.01)
@@ -556,7 +569,7 @@ const Redesign = (() => {
   }
   const TICKETED = new Set(["Concerts", "Sports", "Youth Events"]);
   const factorFor = (group, conds) => conds.reduce((f, c) => Math.min(f, WEATHER[c][group]), 1);
-  const groupFactor = (g, wx) => Math.min(1 - rainLoss(wx.score, g), factorFor(g, wx.conds));
+  const groupFactor = (g, wx) => Math.min(1 - rainLoss(wx.score, g), factorFor(g, wx.conds)) * (1 + (LIFT[g] || 0) * (wx.pleasant || 0));
   // A day's weather in market hours: the forecast for coming days, what happened for past ones
   const weatherOf = (key) => (typeof Weather === "undefined" ? null : scoreWeather(Weather.get(key)));
   // …and for a past day, the forecast as it stood the day before (null if it isn't known)
@@ -583,7 +596,7 @@ const Redesign = (() => {
       score += HOUR_SHARE[i] * p * hard;
       if (p * hard >= 0.12) { wetHours.push(10 + i); worst = Math.max(worst, hard); }
     });
-    return { w, score, total, chance, wetHours, worst, conds: condsOf(score, feelsOf(w)), feels: feelsOf(w) };
+    return { w, score, total, chance, wetHours, worst, conds: condsOf(score, feelsOf(w)), feels: feelsOf(w), pleasant: pleasantOf(score, feelsOf(w)) };
   }
   // How hot or cold it felt in market hours: the National Weather Service's heat index or wind chill (Adam, 2026-12-21:
   // "feels like" for the cold too, so wind off the river counts). Older records without it fall back to the day's high.
@@ -611,7 +624,7 @@ const Redesign = (() => {
     let sum = 0;
     for (const s of list) {
       const [c, f] = s.split(":"), score = [...c].reduce((t, k, i) => t + HOUR_SHARE[i] * CLASS_HARD[Number(k)], 0);
-      sum += groupFactor(g, { score, conds: condsOf(score, Number(f)) });
+      sum += groupFactor(g, { score, conds: condsOf(score, Number(f)), pleasant: pleasantOf(score, Number(f)) });
     }
     const u = sum / list.length;
     usualMemo.set(memoKey, u);
@@ -626,30 +639,76 @@ const Redesign = (() => {
   // half the day before and half on the day; visitors already in town mostly go by what they see; people with
   // tickets come anyway.
   const DAY_BEFORE = { regional: 0.6, local: 0.5, out: 0.3, ticketed: 0.1 };
-  const groupBlend = (g, wx, fc, mm) => {
-    const u = usualFactor(g, mm);
-    if (!fc) return groupFactor(g, wx) / u;
-    const w = DAY_BEFORE[g] ?? 0.5;
-    return (w * groupFactor(g, fc) + (1 - w) * groupFactor(g, wx)) / u;
+  // k: how much a forecast counts (fadeFor); past days and today count fully
+  const groupBlend = (g, wx, fc, mm, k = 1) => {
+    const u = usualFactor(g, mm), w = DAY_BEFORE[g] ?? 0.5;
+    const f = (fc ? w * groupFactor(g, fc) + (1 - w) * groupFactor(g, wx) : groupFactor(g, wx)) / u;
+    return 1 + k * (f - 1);
   };
+  // How much a forecast counts, by days ahead (Adam, 2026-12-24): people decide on the forecast the day before or on the
+  // day (61% in The Harris Poll's survey), and forecasts a week or more out are rough, so the forecast counts fully
+  // through 3 days ahead, half at 7 days and a quarter at 13.
+  function fadeFor(key) {
+    const d = daysAhead(key);
+    return d <= 3 ? 1 : d <= 7 ? 1 - (0.5 * (d - 3)) / 4 : Math.max(0.25, 0.5 - (0.25 * (d - 7)) / 6);
+  }
+  const fadeOf = (key, wx) => (wx && wx.w.kind === "forecast" ? fadeFor(key) : 1);
+  // The locals listing is people who don't stay a night: locals and regional day-trippers. For the weather they count as
+  // one group (the research's "locals and day-trippers"), since a day trip can be called off entirely (Adam,
+  // 2026-12-24); its regional share still counts for who they are (the vendor's rankings).
+  const dayTrip = (ev) => ev.listingType === "visitors" && /^locals/i.test(String(ev.title || ""));
+  const weatherGroup = (ev, g) => (g === "regional" && dayTrip(ev) ? "local" : g);
   // How the weather changes this vendor's crowd, against the month's usual weather: each listing's visitors by group,
   // weighed by the vendor's customers. fc: for a past day, the forecast as it stood the day before (blended with wx,
   // what happened). No weather known = the month's usual weather (no change).
-  function weatherFactor(day, W, wx, fc = null) {
+  function weatherFactor(day, W, wx, fc = null, k = 1) {
     if (!wx) return 1;
     const mm = day.key.slice(5, 7);
     let num = 0, den = 0;
     for (const it of day.items) {
       const p = profileFor(it.ev), f = fitOf(p, W);
-      let wf = groupBlend("ticketed", wx, fc, mm);
+      let wf = groupBlend("ticketed", wx, fc, mm, k);
       if (!TICKETED.has(it.ev.category)) {
         let n = 0, d = 0;
-        for (const [g, s] of Object.entries(p.reach)) { const wt = s * (W.reach[g] ?? 1); n += wt * groupBlend(g, wx, fc, mm); d += wt; }
+        for (const [g, s] of Object.entries(p.reach)) { const wt = s * (W.reach[g] ?? 1); n += wt * groupBlend(weatherGroup(it.ev, g), wx, fc, mm, k); d += wt; }
         wf = d ? n / d : 1;
       }
       num += it.v * f * wf; den += it.v * f;
     }
     return den ? num / den : 1;
+  }
+  // The Event Calendar's market visitors with the weather (Adam, 2026-12-24: "update the estimated numbers of visitors
+  // through the market on a daily basis based on the forecasted weather and the customer behavior we have identified").
+  // Each listing's visitors move by who they are (its crowd mix, or its kind's usual one), with the same factors as
+  // Estimated Sales but without any vendor's rankings: today and the next 13 days by the forecast (counting less the
+  // further ahead), past days by what happened blended with the forecast the day before. Later days, and days whose
+  // weather isn't in, stay as published (the month's usual weather). items: [{ ev }]. Returns each one's factor, or null.
+  function visitorWeather(key, items) {
+    const { wx, fc } = weatherPair(key);
+    if (!wx) return null;
+    const mm = key.slice(5, 7), k = fadeOf(key, wx);
+    const factors = items.map(({ ev }) => {
+      if (TICKETED.has(ev.category)) return groupBlend("ticketed", wx, fc, mm, k);
+      let n = 0, d = 0;
+      for (const [g, s] of Object.entries(profileFor(ev).reach)) { n += s * groupBlend(weatherGroup(ev, g), wx, fc, mm, k); d += s; }
+      return d ? n / d : 1;
+    });
+    return { factors, wx, fc, k, mm };
+  }
+  // The day's market visitors with the weather, from the model's day (items with v), or null
+  function weatherTotal(x) {
+    const vw = visitorWeather(x.key, x.items);
+    return vw ? Math.round(x.items.reduce((t, it, i) => t + it.v * vw.factors[i], 0)) : null;
+  }
+  // One line for the Event Calendar's day window, under its market visitors
+  function visitorWeatherNote(key, usual, total, vw) {
+    const mon = MONTHS_LONG[Number(vw.mm) - 1], pct = usual ? Math.round((total / usual - 1) * 100) : 0, wx = vw.wx;
+    const why = wx.wetHours.length >= 4 ? "rain" : wx.wetHours.length ? "some rain" : wx.conds.includes("hot") ? "heat"
+      : wx.conds.length ? "cold" : wx.pleasant >= 0.5 ? "pleasant and dry" : wx.score < 0.05 ? "dry" : "";
+    const when = wx.w.kind === "observed" ? (vw.fc ? "With the weather that day and the forecast the day before" : "With the weather that day")
+      : `With the weather forecast${vw.k < 1 ? " (less certain this far ahead, so it counts for less)" : ""}`;
+    const what = pct === 0 ? "about the same as" : `about ${Math.abs(pct)}% ${pct > 0 ? "more" : "fewer"} than`;
+    return `${when}${why ? `, ${why}` : ""}: ${what} in usual ${mon} weather (~${usual.toLocaleString("en-US")}).`;
   }
   const hourText = (h) => (h === 12 ? "noon" : h > 12 ? `${h - 12} PM` : `${h} AM`);
   function weatherText(wx) {
@@ -662,7 +721,7 @@ const Redesign = (() => {
     if (wx.conds.includes("hot")) parts.push(`very hot (feels like ${Math.round(wx.feels)}°F)`);
     if (wx.conds.includes("veryCold")) parts.push(`very cold (feels like ${Math.round(wx.feels)}°F at most)`);
     else if (wx.conds.includes("cold")) parts.push(`cold (feels like ${Math.round(wx.feels)}°F at most)`);
-    return parts.length ? parts.join("; ") : `no weather problems${w.kind === "observed" ? "" : " expected"} (${String(w.text || "").toLowerCase()}, high ${Math.round(w.hi)}°F)`;
+    return parts.length ? parts.join("; ") : `${wx.pleasant >= 0.5 ? "pleasant, dry weather" : "no weather problems"}${w.kind === "observed" ? "" : " expected"} (${String(w.text || "").toLowerCase()}, high ${Math.round(w.hi)}°F)`;
   }
   const sourceOf = (wx) => (wx && wx.w.source === "station" ? " (NOAA weather station)" : wx && wx.w.source === "nws" ? " (National Weather Service)" : "");
 
@@ -871,7 +930,7 @@ const Redesign = (() => {
     const { wx, fc } = weatherPair(x.key), own = m.reportOf[x.key] || null;
     const w = own ? reportWeight(m.reports.length - 1) : m.w;
     const labels = labelsWith(x, wx, fc);
-    const crowd = m.crowd(x), fit = m.fitRel(x), wf = weatherFactor(x, m.W, wx, fc), rep = w ? 1 - w + w * m.adjGroups(x, own) * m.adj(x, own) * m.adjLabels(labels, own) : 1;
+    const crowd = m.crowd(x), fit = m.fitRel(x), wf = weatherFactor(x, m.W, wx, fc, fadeOf(x.key, wx)), rep = w ? 1 - w + w * m.adjGroups(x, own) * m.adj(x, own) * m.adjLabels(labels, own) : 1;
     const rel = crowd * fit * wf * rep;
     return { key: x.key, x, wd: x.wd, wx, fc, crowd, fit, wf, rep, rel, own, w, labels, pct: Math.round((rel - 1) * 100) };
   }
@@ -950,7 +1009,7 @@ const Redesign = (() => {
     items.push(lead.length ? `Biggest crowds: ${lead.map(([c, v]) => `${c} (${near(v)} market visitors)`).join(", ")}.` : "No big events: everyday visitors only.");
     if (t) {
       const r = x.total / t, diff = Math.round(Math.abs(r - 1) * 100);
-      items.push(`${diff < 3 ? "About the usual crowd" : r > 1 ? "A bigger crowd than usual" : "A smaller crowd than usual"}: ${near(x.total)} market visitors, against ${near(t)} on a usual ${name} in ${mon}${diff >= 3 ? ` (${r > 1 ? "+" : "−"}${diff}%)` : ""}. Sales grow more slowly than the crowd: ${eff(e.crowd)}.`);
+      items.push(`${diff < 3 ? "About the usual crowd" : r > 1 ? "A bigger crowd than usual" : "A smaller crowd than usual"}: ${near(x.total)} market visitors, against ${near(t)} on a usual ${name} in ${mon}${diff >= 3 ? ` (${r > 1 ? "+" : "−"}${diff}%)` : ""}${e.wx ? ", before the weather" : ""}. Sales grow more slowly than the crowd: ${eff(e.crowd)}.`);
     }
     items.push(fitLine(m, x, e));
     const seen = e.wx && e.wx.w.kind === "observed";
@@ -1604,13 +1663,14 @@ const Redesign = (() => {
     // compared for gross sales: the weekday's share of their week × the day's estimate (2026-11-30, 8:06 PM)
     const index = (e) => Math.round((d.week[e.wd] || 0) * e.rel);
     L.push("Sales index: estimated sales for a day on one scale for every weekday, where their average Saturday = 100 (their week's figure for that weekday × the day's estimate). Use it to compare days of different weekdays.");
-    L.push("Their next 14 days (est. = estimated sales compared with their average for that weekday in that month; market visitors against a usual day of that weekday in that month; the biggest kinds of crowds; weather in market hours):");
+    L.push("Their next 14 days (est. = estimated sales compared with their average for that weekday in that month; market visitors against a usual day of that weekday in that month, and with the weather where the forecast moves them, as the Event Calendar shows them; the biggest kinds of crowds; weather in market hours):");
     const ans = answersHere(), next14 = twoWeeks(m);
     for (const e of next14) {
       const dd = parseDate(e.key), head = `${DAY3[e.wd]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()} (${e.key === C.todayKey() ? "today, " : ""}${weekOf(e.key)})`;
       if (e.missing) { L.push(`- ${head}: no calendar for this day yet.`); continue; }
       const x = e.x, t = m.typFor(x).total;
-      const parts = [`est. ${pctText(e.pct)}`, `sales index ${index(e)}`, `${near(x.total)} market visitors${t ? ` (a usual ${C.WEEKDAY[x.wd]} in ${MONTHS_LONG[dd.getMonth()]}: ${near(t)})` : ""}`];
+      const wt = weatherTotal(x), moved = wt !== null && Math.abs(wt / x.total - 1) >= 0.02;
+      const parts = [`est. ${pctText(e.pct)}`, `sales index ${index(e)}`, `${near(x.total)} market visitors in usual weather${t ? ` (a usual ${C.WEEKDAY[x.wd]} in ${MONTHS_LONG[dd.getMonth()]}: ${near(t)})` : ""}${moved ? `, ${near(wt)} with the weather forecast` : ""}`];
       const crowds = x.cats.filter(([, v]) => v >= 100).slice(0, 3); // the three biggest kinds, 100 market visitors or more
       if (crowds.length) parts.push(`crowds: ${crowds.map(([c, v]) => `${c} ${count(v)}`).join(", ")}`);
       parts.push(e.wx ? `weather: ${weatherText(e.wx)}` : "weather: no forecast");
@@ -1859,6 +1919,6 @@ const Redesign = (() => {
     tourSteps();
   }
 
-  return { on, start, _model: model, _usualFactor: usualFactor, _giftSeason: giftSeason, _askContext: () => askContext(), _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
+  return { on, start, visitorWeather, visitorWeatherNote, _fadeFor: fadeFor, _comfort: comfort, _model: model, _usualFactor: usualFactor, _giftSeason: giftSeason, _askContext: () => askContext(), _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
     _showTab: showTab, _sales: () => sales, _estimate: (key) => { const m = model(); return m.byKey[key] ? estimate(m, m.byKey[key]) : null; } };
 })();
