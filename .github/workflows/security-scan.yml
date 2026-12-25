@@ -1,0 +1,52 @@
+# A free safety check of the whole site, every Monday and whenever main changes (Adam, 2026-12-24, 9:41 PM: "periodically
+# check for any new known threats", balancing the threat with the data it costs: this uses none of his Claude plan).
+#   1. scripts/security_scan.py: nothing from another site, no hidden code, no loosened security policy, no new GitHub jobs.
+#   2. ClamAV, a free virus scanner, with that day's list of known viruses and malware, over every file of both repositories.
+# It can only read this public repository, and it keeps nothing. Claude reads its result every Monday evening (scheduled
+# task "Security check", log in the Project: claude/security-checks.md).
+name: Security scan
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "38 13 * * 1"   # Mondays 7:38 AM Central in winter, after the page snapshot
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The short address's pages
+        run: git clone -q --depth 1 https://github.com/namebracelets/namebracelets.github.io.git "$RUNNER_TEMP/short-address"
+      - name: Nothing the site has never needed
+        run: python3 -I scripts/security_scan.py . "$RUNNER_TEMP/short-address"
+      - name: Known viruses and malware (ClamAV)
+        if: success() || failure()
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq clamav > /dev/null
+          sudo systemctl stop clamav-freshclam 2>/dev/null || true
+          for try in 1 2 3; do sudo freshclam --quiet && break; echo "The list of known viruses didn't download (try $try)"; sleep 90; done
+          if ! ls /var/lib/clamav/daily.c?d /var/lib/clamav/main.c?d > /dev/null 2>&1; then
+            echo "::error title=Security scan::couldn't download the list of known viruses, so nothing was scanned (not a finding; run it again)"; exit 1
+          fi
+          # The scanner must catch the standard harmless test file (EICAR), or its "nothing found" means nothing
+          mkdir -p "$RUNNER_TEMP/control"
+          printf '%s%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD' '-ANTIVIRUS-TEST-FILE!$H+H*' > "$RUNNER_TEMP/control/test.txt"
+          if clamscan --no-summary "$RUNNER_TEMP/control" > /dev/null; then echo "::error title=Security scan::the virus scanner missed its test file"; exit 1; fi
+          CODE=0; clamscan -r --infected --exclude-dir='/\.git$' . "$RUNNER_TEMP/short-address" > "$RUNNER_TEMP/clam.txt" || CODE=$?
+          cat "$RUNNER_TEMP/clam.txt"
+          grep ' FOUND$' "$RUNNER_TEMP/clam.txt" | sed 's/^/::error title=Security scan::/' || true
+          echo "::notice title=Security scan::$(clamscan --version); $(grep -E '^Scanned files|^Infected files' "$RUNNER_TEMP/clam.txt" | tr '\n' ';')"
+          exit $CODE
