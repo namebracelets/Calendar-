@@ -8,7 +8,7 @@ name: Security scan
 
 on:
   push:
-    branches: [main]
+    branches: [main, security-scan-test]
   schedule:
     - cron: "38 13 * * 1"   # Mondays 7:38 AM Central in winter, after the page snapshot
   workflow_dispatch:
