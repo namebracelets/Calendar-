@@ -266,7 +266,7 @@ const Checkin = (() => {
         ${hooks.thanksNote ? `<div data-your-days class="mt-3 rounded-xl bg-stone-50 p-3 text-sm">${hooks.thanksNote()}</div>`
           : rated >= NOTE_AFTER ? `<div data-your-days class="mt-3 rounded-xl bg-stone-50 p-3 text-sm">${historyIn() ? yourDaysHtml(true) : LOOKING_BACK}</div>` : ""}
         <p class="mt-4 text-base font-semibold">Would you like to share your experience from any other day?</p>
-        <div class="mt-3 grid grid-cols-2 gap-2">${btn('data-go="pick"', "Yes", true)}${btn('data-go="close"', "No")}</div>
+        <div class="mt-3 grid grid-cols-2 gap-2">${btn('data-go="pick"', "Yes", true)}${btn('data-go="close" data-thanks-no', "No")}</div>
         ${hooks.thanksTip ? hooks.thanksTip() : ""}
       </div>`);
     setTimeout(() => { const el = box().querySelector("[data-later]"); if (el) el.classList.remove("opacity-0"); }, 900);
@@ -476,6 +476,8 @@ const Checkin = (() => {
         return showThanks();
       }
       const go = e.target.closest("[data-go]");
+      // No after a report: the app tip may take the window once more (assets/appmode.js, hooks.afterThanksNo)
+      if (go && go.hasAttribute("data-thanks-no") && hooks.afterThanksNo && hooks.afterThanksNo()) return;
       if (go) return go.dataset.go === "pick" ? startPicking() : closeWindow();
     });
     document.addEventListener("keydown", (e) => {
