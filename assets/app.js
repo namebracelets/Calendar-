@@ -634,8 +634,8 @@ function eventDetailsHtml(ev, att, it = null) {
   const method = ev.notes || sources.length ? `<details class="group/method mt-1">
         <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none inline-flex items-center min-h-10 text-xs font-semibold text-emerald-800 underline">${state.market ? "Methodology" : "Notes and sources"}&nbsp;<span class="group-open/method:hidden">▾</span><span class="hidden group-open/method:inline">▴</span></summary>
         ${ev.notes ? `<p class="text-xs text-stone-600">${escapeHtml(ev.notes)}</p>` : ""}
-        ${sources.length ? `<p class="mt-1 text-[11px] text-stone-400">Source: ${sources.map((s) => /^https?:\/\//.test(s)
-          ? `<a class="underline" href="${escapeHtml(s)}" target="_blank" rel="noopener">${escapeHtml(new URL(s).hostname)}</a>`
+        ${sources.length ? `<p class="mt-1 text-[11px] text-stone-400">Source: ${sources.map((s) => sourceHost(s)
+          ? `<a class="underline" href="${escapeHtml(s)}" target="_blank" rel="noopener noreferrer">${escapeHtml(sourceHost(s))}</a>`
           : escapeHtml(s)).join(", ")}</p>` : ""}
       </details>` : "";
   return `${whosComingHtml(ev.whosComing)}<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
@@ -673,6 +673,11 @@ function eventCardHtml(title, c, list) {
       </summary>
       <div class="px-3 pb-3">${details}</div>
     </details>`;
+}
+
+// A source's site name, for a web address that can be read; anything else shows as plain text, never as a link
+function sourceHost(s) {
+  try { const u = new URL(s); return /^https?:$/.test(u.protocol) ? u.hostname : ""; } catch { return ""; }
 }
 
 function openModal(key) {

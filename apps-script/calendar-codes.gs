@@ -17,13 +17,15 @@
  * It reads "Form Responses 1" to bring a vendor's answers back when they enter their code on a new phone.
  *
  * Requests ({"action": ...}):
- *   check   {code, vendorId}    → {ok, taken, mine}      is the code free (or already this vendor's)?
  *   claim   {code, vendorId}    → {ok} or {ok:false, taken:true}
  *   restore {code}              → {ok, found, vendorId, answers, details}
  *   details {vendorId, details} → {ok}
  *   ask     {vendorId, question, context} → {ok, day, answer}, or {ok:false, limit:true, question, answer} (already
  *           asked today), {ok:false, busy:true} (the day's total is used up), {ok:false, off:true} (no API key yet)
  *   ping                        → {ok}
+ *
+ * Security (2026-12-24): a vendor ID must look like the calendar's own (letters, digits, - and _), so nothing sent here can
+ * start a formula in the Sheet, and sales details keep only the numbers and choices the calendar itself saves.
  *
  * Ask AI (Adam, 2026-11-30): one question per vendor per day (Central time), answered by Claude through Anthropic's
  * API with Adam's key. Script properties (Project Settings → Script properties):
@@ -72,7 +74,6 @@ function route_(p) {
   try {
     lock.waitLock(15000);
     switch (String(p.action || '')) {
-      case 'check': return check_(p);
       case 'claim': return claim_(p);
       case 'restore': return restore_(p);
       case 'details': return details_(p);
@@ -115,15 +116,11 @@ function findCode_(fp) {
   return null;
 }
 
-function check_(p) {
-  if (!norm_(p.code)) return { ok: false, error: 'empty code' };
-  const hit = findCode_(fingerprint_(p.code));
-  const mine = !!hit && hit.vendorId === String(p.vendorId || '');
-  return { ok: true, taken: !!hit && !mine, mine: mine };
-}
+// The calendar's own anonymous IDs: letters, digits, - and _ only (a cell starting with = would be read as a formula)
+function vendor_(p) { const v = String(p.vendorId || ''); return /^[\w-]{6,80}$/.test(v) && !/^[-+=@]/.test(v) ? v : ''; }
 
 function claim_(p) {
-  const vid = String(p.vendorId || '');
+  const vid = vendor_(p);
   if (!norm_(p.code) || !vid) return { ok: false, error: 'missing code or vendor' };
   const fp = fingerprint_(p.code);
   const hit = findCode_(fp);
@@ -176,13 +173,34 @@ function dateText_(v) {
 function versionText_(v) { return typeof v === 'number' ? v.toFixed(2) : String(v == null ? '' : v); }
 
 function details_(p) {
-  const vid = String(p.vendorId || '');
+  const vid = vendor_(p);
   if (!vid || p.details == null) return { ok: false, error: 'missing details' };
-  const json = typeof p.details === 'string' ? p.details : JSON.stringify(p.details);
-  if (json.length > 4000) return { ok: false, error: 'too long' };
-  JSON.parse(json); // must be valid JSON
-  tab_(DETAILS, ['Saved', 'Vendor ID', 'Details']).appendRow([new Date(), vid, json]);
+  const raw = typeof p.details === 'string' ? p.details : JSON.stringify(p.details);
+  if (raw.length > 4000) return { ok: false, error: 'too long' };
+  const clean = cleanDetails_(JSON.parse(raw)); // only what the calendar itself saves (the app checks again when it restores)
+  if (!clean) return { ok: false, error: 'not sales details' };
+  tab_(DETAILS, ['Saved', 'Vendor ID', 'Details']).appendRow([new Date(), vid, JSON.stringify(clean)]);
   return { ok: true };
+}
+
+// The same rules as the calendar's setup: numbers within its limits, the groups it knows, yes/no boxes
+const BUYERS = { gender: ['women', 'men'], reach: ['out', 'regional', 'local'], age: ['adults', 'retirees', 'young', 'families', 'teens'] };
+function numIn_(v, lo, hi) { const n = Number(v); return (typeof v === 'number' || (typeof v === 'string' && /^\d{1,3}(\.\d+)?$/.test(v))) && n >= lo && n <= hi ? n : null; }
+function cleanDetails_(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+  const out = { given: {} }, b = d.bands || {};
+  const normal = numIn_(b.normal, 1, 50), busy = numIn_(b.busy, 2, 300), slow = numIn_(b.slow, 2, 99);
+  if (normal !== null && busy !== null && slow !== null && busy > normal && slow > normal) out.bands = { normal: normal, busy: busy, slow: slow };
+  if (Array.isArray(d.week) && d.week.length === 7 && d.week.every(function (v) { return numIn_(v, 0, 500) !== null; })) out.week = d.week.map(Number);
+  if (Array.isArray(d.off) && d.off.length === 7) out.off = d.off.map(function (v) { return v === true; });
+  Object.keys(BUYERS).forEach(function (g) {
+    const v = d.buyers && d.buyers[g], known = BUYERS[g];
+    const fits = v === 'equal' || (Array.isArray(v) && v.length === known.length && known.every(function (k) { return v.indexOf(k) >= 0; }));
+    if (fits) { out.buyers = out.buyers || {}; out.buyers[g] = v; }
+  });
+  ['bands', 'week', 'buyers'].forEach(function (k) { if (d.given && d.given[k] === true) out.given[k] = true; });
+  if (typeof d.saved === 'string' && !isNaN(Date.parse(d.saved))) out.saved = new Date(d.saved).toISOString();
+  return out;
 }
 
 function detailsFor_(vid) {
@@ -191,7 +209,7 @@ function detailsFor_(vid) {
   const rows = rows_(sh);
   for (let i = rows.length - 1; i >= 0; i--) {
     if (String(rows[i][1]) !== vid) continue;
-    try { return JSON.parse(rows[i][2]); } catch (err) { return null; }
+    try { return cleanDetails_(JSON.parse(rows[i][2])); } catch (err) { return null; }
   }
   return null;
 }

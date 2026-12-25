@@ -74,15 +74,38 @@ const Redesign = (() => {
     reach: { q: "Where are your customers from?", items: { out: "Out-of-town visitors (from farther than about 250 miles)", regional: "Regional customers (within about 250 miles)", local: "Locals (the New Orleans area)" } },
     age: { q: "Which ages buy from you, or are bought for, the most?", items: { adults: "Adults 26–65", retirees: "Retirees over 65", young: "Young adults 18–25", families: "Families with children 0–12", teens: "Teens 13–17" } },
   };
+  // A vendor's details also come back with a recovery code, and a code can be short, so someone else could have saved
+  // anything under it. Only what the app itself could have saved is kept: numbers within the setup's own limits, the
+  // groups it knows, yes/no boxes (security check, Adam, 2026-12-24, 8:55 PM).
+  const numIn = (v, lo, hi) => { const n = typeof v === "number" ? v : typeof v === "string" && /^\d{1,3}(\.\d+)?$/.test(v) ? Number(v) : NaN; return n >= lo && n <= hi ? n : null; };
+  function cleanBands(b) {
+    const normal = numIn(b && b.normal, 1, 50), busy = numIn(b && b.busy, 2, 300), slow = numIn(b && b.slow, 2, 99);
+    return normal !== null && busy !== null && slow !== null && busy > normal && slow > normal ? { normal, busy, slow } : null;
+  }
+  function cleanDetails(d) {
+    if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+    const out = {}, given = {}, bands = cleanBands(d.bands);
+    if (bands) out.bands = bands;
+    if (Array.isArray(d.week) && d.week.length === 7 && d.week.every((v) => numIn(v, 0, 500) !== null)) out.week = d.week.map(Number);
+    if (Array.isArray(d.off) && d.off.length === 7) out.off = d.off.map((v) => v === true);
+    for (const g of Object.keys(GROUPS)) {
+      const v = d.buyers && d.buyers[g], known = Object.keys(GROUPS[g].items);
+      if (v === "equal" || (Array.isArray(v) && v.length === known.length && known.every((k) => v.includes(k)))) (out.buyers ||= {})[g] = v === "equal" ? v : v.slice();
+    }
+    for (const k of ["bands", "week", "buyers"]) if (d.given && d.given[k] === true) given[k] = true;
+    out.given = given;
+    if (typeof d.saved === "string" && !Number.isNaN(Date.parse(d.saved))) out.saved = new Date(d.saved).toISOString();
+    return out;
+  }
   function details() {
-    const d = ls.get(KEY.details) || {};
+    const d = cleanDetails(ls.get(KEY.details)) || {};
     const buyers = { ...DEFAULTS.buyers };
     for (const g of Object.keys(GROUPS)) {
       const v = d.buyers && d.buyers[g];
       if (v === "equal" || (Array.isArray(v) && v.length === DEFAULTS.buyers[g].length)) buyers[g] = v;
     }
     return {
-      bands: { ...DEFAULTS.bands, ...(d.bands || {}) },
+      bands: d.bands || { ...DEFAULTS.bands },
       week: Array.isArray(d.week) && d.week.length === 7 ? d.week.map(Number) : DEFAULTS.week.slice(),
       off: Array.isArray(d.off) && d.off.length === 7 ? d.off.map(Boolean) : [false, false, false, false, false, false, false], // Sunday … Saturday
       buyers,
@@ -90,7 +113,7 @@ const Redesign = (() => {
     };
   }
   function saveDetails(part, value, extra = {}) {
-    const d = ls.get(KEY.details) || {};
+    const d = cleanDetails(ls.get(KEY.details)) || {};
     d[part] = value;
     Object.assign(d, extra);
     d.given = { ...(d.given || {}), [part]: true };
@@ -244,7 +267,7 @@ const Redesign = (() => {
   const laterLinks = (part) => (flow && flow.edit ? "" : `<div class="mt-2">${link(`data-rd="later" data-part="${part}"`, "I'll fill this in later, after checking my sales records")}${link(`data-rd="never" data-part="${part}"`, "Please don't ask me about this again")}</div>`);
   const LATER_NOTE = "OK. Typical numbers will be used until then. You can change them any time under YOUR DAYS.";
   const NEVER_NOTE = "OK, we won't ask again. Typical numbers will be used; you can still change them under YOUR DAYS.";
-  const numInput = (name, value, given, extra = "") => `<input data-rd-num="${name}" type="number" inputmode="numeric" value="${value}" ${extra}
+  const numInput = (name, value, given, extra = "") => `<input data-rd-num="${name}" type="number" inputmode="numeric" value="${escapeHtml(value)}" ${extra}
     class="rounded-lg border border-stone-300 px-2 py-1 text-center" style="width:4.5em;flex:none;font-size:16px;color:${given ? "#1c1917" : "#a8a29e"}" aria-label="${name}">`;
 
   // Step 1: three numbers (how wide normal is, where very busy and very slow start); the other two lines follow
@@ -420,6 +443,14 @@ const Redesign = (() => {
       </form>
       <div class="mt-3">${link('data-rd="ret-no"', "I don't have a code")}</div>`);
   }
+  // What a code brings back: only days with an answer the app knows, each field short plain text
+  const VENDOR_ID = /^[\w-]{6,80}$/;
+  function cleanAnswers(list) {
+    const short = (v) => String(v ?? "").replace(/[<>"'`&]/g, "").slice(0, 40);
+    return (Array.isArray(list) ? list : []).filter((a) => a && /^\d{4}-\d\d-\d\d$/.test(a.date) && parseDate(a.date) && (/^[1-5]$/.test(a.answer) || a.answer === "didn't work"))
+      .map((a) => ({ vendorId: short(a.vendorId), date: a.date, answer: a.answer, weekday: short(a.weekday), month: short(a.month), timing: short(a.timing), version: short(a.version),
+        at: Number.isNaN(Date.parse(a.at)) ? "" : new Date(a.at).toISOString() }));
+  }
   async function findDays() {
     const code = String((C.box().querySelector("#rd-code") || {}).value || "").trim();
     if (!code) return say("Please type your code.");
@@ -431,7 +462,9 @@ const Redesign = (() => {
     if (!r.found) return say("We couldn't find that code. Check it and try again.");
     if (!flow) startFlow({ kind: "returning" });
     flow.found = { r, code };
-    const answers = r.answers || [], rated = answers.filter((a) => /^[1-5]$/.test(a.answer)).length;
+    if (!VENDOR_ID.test(String(r.vendorId || ""))) return say("Something went wrong. Please try again.");
+    r.answers = cleanAnswers(r.answers); r.details = cleanDetails(r.details);
+    const answers = r.answers, rated = answers.filter((a) => /^[1-5]$/.test(a.answer)).length;
     const last = answers.map((a) => a.date).sort().pop();
     C.showWindow(`<h2 class="text-lg font-bold leading-snug pr-10">Is this you?</h2>
       <p class="mt-2 text-base">${answers.length ? `This code holds <strong>${rated} rated day${rated === 1 ? "" : "s"}</strong>${answers.length > rated ? ` (${answers.length} answers in all)` : ""}, the last on ${escapeHtml(C.fmtLong(last))}.` : "This code doesn't hold any days yet."}${r.details ? " It also has your sales details." : ""}</p>
@@ -461,7 +494,7 @@ const Redesign = (() => {
   // Sales details go to the Sheet's Details tab (anonymous ID only) once the code service is set up
   async function sendDetails() {
     if (!codesOn() || ls.get(KEY.sent) !== false) return; // false = saved here but not yet sent
-    const d = ls.get(KEY.details);
+    const d = cleanDetails(ls.get(KEY.details));
     if (!d) return;
     try { const r = await codes({ action: "details", vendorId: C.vendorId(), details: d }); if (r && r.ok) ls.set(KEY.sent, true); } catch { /* next visit */ }
   }
@@ -1143,7 +1176,7 @@ const Redesign = (() => {
     if (code === "4") return { l: `−${b.normal}% to −${b.slow}%`, s: `−${b.normal}–${b.slow}%`, ink: "#b91c1c" };
     return { l: `>${b.slow}% below`, s: `<−${b.slow}%`, ink: "#991b1b" };
   }
-  const twoWays = (cls, l, s, extra = "") => `<span class="${cls}"${extra}><span class="rs-l">${l}</span><span class="rs-s">${s}</span></span>`;
+  const twoWays = (cls, l, s, extra = "") => `<span class="${cls}"${extra}><span class="rs-l">${escapeHtml(l)}</span><span class="rs-s">${escapeHtml(s)}</span></span>`;
   // More than two weeks ahead there's no forecast: a weather icon crossed out, the same on every such day
   const NO_FORECAST = `<span class="rs-nowx text-[10px] sm:text-sm leading-none" title="No forecast yet: more than two weeks ahead" aria-hidden="true"><span class="rs-nowx-i">⛅</span><span class="rs-nowx-x">🚫</span></span>`;
 
@@ -1789,7 +1822,7 @@ const Redesign = (() => {
     let r = null;
     try { r = await codes({ action: "ask", vendorId: C.vendorId(), question: q, context: await askContext() }, 60000); } catch { /* below */ }
     asking = false;
-    const day = (r && r.day) || C.todayKey();
+    const day = r && /^\d{4}-\d\d-\d\d$/.test(r.day) ? r.day : C.todayKey();
     if (r && r.ok) saveAsk(day, q, r.answer);
     if (r && r.limit && r.answer) saveAsk(day, r.question || q, r.answer);
     if (C.box().classList.contains("hidden") || !C.box().querySelector("[data-rd-askwin]")) return; // closed meanwhile: kept for next time
