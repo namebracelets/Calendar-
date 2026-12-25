@@ -210,6 +210,77 @@ const AppMode = (() => {
   const cal = document.getElementById("calendar");
   if (cal && !standalone()) new MutationObserver(placeFloat).observe(cal, { childList: true }); // each new month or tab
 
+  // ---------------------------------------------------------------- a tip after a vendor's first report (browser only)
+  // Adam, 2026-12-24, 7:23 PM: the prompt to install comes "after their first report, regardless of which visit they
+  // are on", in the "Thanks!" window. iPhones, iPads and Safari on Macs: Safari can erase a site's saved data after
+  // about a week of using Safari without opening it (the home-screen app keeps its own), so the tip says so, with
+  // Show me how (the steps) and I already have it (Safari can't tell the page). Android phones and other computers:
+  // Add it (the browser's own install box, or the steps where there's none). Never in the app, nor where the browser
+  // reports the app installed. Shown once, and once more 30 days later if it was skipped; I already have it, No
+  // thanks or installing ends it (fm:appTip).
+  const TIP = "fm:appTip";
+  const ua = navigator.userAgent;
+  const iOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const iPad = iOS && !/iPhone|iPod/.test(ua);
+  const macSafari = !iOS && /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS/.test(ua);
+  const android = /Android/.test(ua);
+  const desktopFirefox = !android && !iOS && /Firefox\//.test(ua); // can't install web apps
+  let savedPrompt = null, installed = false;
+  addEventListener("beforeinstallprompt", (e) => { savedPrompt = e; }); // Chrome's own little install bar stays as it was
+  addEventListener("appinstalled", () => { installed = true; tipSet({ stop: true }); });
+  try { if (navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then((r) => { if (r && r.length) installed = true; }).catch(() => {}); } catch { /* not offered */ }
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const tipGet = () => parse(localStorage.getItem(TIP), {}) || {};
+  const tipSet = (patch) => { try { localStorage.setItem(TIP, JSON.stringify({ ...tipGet(), ...patch })); } catch { /* storage blocked */ } };
+  function tipDue() {
+    if (standalone() || installed || desktopFirefox) return false;
+    const s = tipGet();
+    if (s.stop || (s.n || 0) >= 2) return false;
+    return !s.n || !s.at || (new Date(today()) - new Date(s.at)) / 864e5 >= 30;
+  }
+  const TIP_BTN = "w-full min-h-11 rounded-xl px-4 py-2.5 text-center text-base font-semibold bg-emerald-800 text-white hover:bg-emerald-700";
+  const TIP_LINK = "min-h-10 inline-flex items-center text-sm font-semibold text-emerald-800 underline";
+  function thanksTip() {
+    if (!tipDue()) return "";
+    tipSet({ n: (tipGet().n || 0) + 1, at: today() });
+    const apple = iOS || macSafari;
+    const text = iOS ? `${iPad ? "iPads" : "iPhones"} can erase what this calendar saves, including your reports, if you go about a week without opening it. Put it on your home screen and your reports stay saved.`
+      : macSafari ? "Safari can erase what this calendar saves on this computer, including your reports, if you go about a week without opening it. Add it to your Dock and your reports stay saved."
+      : `Add the calendar as an app. It opens with one ${android ? "tap" : "click"}, even with no signal.`;
+    const main = apple ? `<a href="${base}app/?show=steps" class="${TIP_BTN} block no-underline" data-app-tip="how">Show me how</a>`
+      : `<button type="button" class="${TIP_BTN}" data-app-tip="add">Add it</button>`;
+    const links = apple ? `<button type="button" class="${TIP_LINK}" data-app-tip="have">I already have it</button><span aria-hidden="true">·</span><button type="button" class="${TIP_LINK}" data-app-tip="no">No thanks</button>`
+      : `<button type="button" class="${TIP_LINK}" data-app-tip="no">No thanks</button>`;
+    return `<div data-app-tip-box class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+      <p><strong>Tip:</strong> ${text}</p><div class="mt-3">${main}</div><div class="mt-1 flex items-center justify-center gap-x-3">${links}</div></div>`;
+  }
+  const tipDone = (box, msg) => { if (box) box.innerHTML = `<p>${msg}</p>`; };
+  async function addApp(box) {
+    if (savedPrompt) {
+      const p = savedPrompt;
+      savedPrompt = null;
+      try {
+        await p.prompt();
+        const { outcome } = await p.userChoice;
+        if (outcome === "accepted") { tipSet({ stop: true }); tipDone(box, "All set! Look for <strong>Mkt Calendar</strong> with your apps (it can take a few seconds to appear)."); }
+        return;
+      } catch { /* the steps instead */ }
+    }
+    if (!android && typeof navigator.install === "function") { // Chrome and Edge 158+ on computers
+      try { await navigator.install(); tipSet({ stop: true }); tipDone(box, "All set! Open <strong>Mkt Calendar</strong> like any other app."); return; } catch (e) { if (e && e.name === "AbortError") return; }
+    }
+    location.href = `${base}app/?show=steps`;
+  }
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-app-tip]");
+    if (!t) return;
+    const box = t.closest("[data-app-tip-box]"), what = t.dataset.appTip;
+    if (what === "add") { e.preventDefault(); addApp(box); }
+    if (what === "have" || what === "no") { tipSet({ stop: true }); tipDone(box, what === "have" ? "Great, then you're all set." : "No problem. GET THE APP under the calendar has it any time."); }
+  });
+  // checkin.js's "Thanks!" window asks for it (hooks.thanksTip); every script has run by DOMContentLoaded
+  addEventListener("DOMContentLoaded", () => { if (typeof Checkin !== "undefined" && Checkin._api && Checkin._api.hooks) Checkin._api.hooks.thanksTip = thanksTip; });
+
   // ---------------------------------------------------------------- the offline copy
   // (Not under automated tests, unless a test asks for it, so their stand-ins for outside services stay in charge.)
   if ("serviceWorker" in navigator && (!navigator.webdriver || localStorage.getItem("fm:testOffline"))) {

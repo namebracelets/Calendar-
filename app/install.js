@@ -183,6 +183,8 @@
   } else {
     $("add").addEventListener("click", add);
     if (iOS && !inApp && !iosOther) AppMode.writeCarry(); // in case they use Safari's menu without the button
+    // ?show=steps (the tip after a first report, assets/appmode.js): the steps right away
+    if (new URLSearchParams(location.search).get("show") === "steps") add();
     // Where the page can't tell whether the app is there (iPhones, iPads, Android browsers without the check), a line
     // under the button for anyone who already has it
     const canCheck = as ? /^(android|desktop)/.test(as) : typeof navigator.getInstalledRelatedApps === "function";

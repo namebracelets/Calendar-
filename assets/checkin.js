@@ -267,6 +267,7 @@ const Checkin = (() => {
           : rated >= NOTE_AFTER ? `<div data-your-days class="mt-3 rounded-xl bg-stone-50 p-3 text-sm">${historyIn() ? yourDaysHtml(true) : LOOKING_BACK}</div>` : ""}
         <p class="mt-4 text-base font-semibold">Would you like to share your experience from any other day?</p>
         <div class="mt-3 grid grid-cols-2 gap-2">${btn('data-go="pick"', "Yes", true)}${btn('data-go="close"', "No")}</div>
+        ${hooks.thanksTip ? hooks.thanksTip() : ""}
       </div>`);
     setTimeout(() => { const el = box().querySelector("[data-later]"); if (el) el.classList.remove("opacity-0"); }, 900);
     updateYourDaysLink();
