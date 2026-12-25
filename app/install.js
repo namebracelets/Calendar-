@@ -49,7 +49,7 @@
     addWebApp: svg(150, `<rect x="10" y="4" width="310" height="142" rx="14" fill="#fff" stroke="#d6d3d1"/>
       ${T(26, 32, 15, "Cancel", 'fill="#a8a29e"')}${T(165, 32, 15, "Add to Home Screen", 'text-anchor="middle" font-weight="700" fill="#1c1917"')}
       <rect x="262" y="12" width="50" height="30" rx="15" ${HL}/>${T(287, 33, 16, "Add", 'text-anchor="middle" font-weight="800" fill="#1c1917"')}
-      <image href="../icons/icon-192.png" x="24" y="54" width="40" height="40"/>${T(76, 80, 16, "Mkt Calendar", 'fill="#1c1917"')}
+      <image href="../icons/icon-192.png" x="24" y="54" width="40" height="40"/>${T(76, 80, 16, "FM Events", 'fill="#1c1917"')}
       ${T(26, 128, 15, "Open as Web App", 'fill="#1c1917"')}<rect x="252" y="110" width="52" height="30" rx="15" fill="#22c55e"/><circle cx="289" cy="125" r="12" fill="#fff"/>`),
     addOld: svg(70, `<rect x="10" y="10" width="310" height="50" rx="12" fill="#fff" stroke="#d6d3d1"/>${T(26, 41, 15, "Cancel", 'fill="#a8a29e"')}
       ${T(165, 41, 15, "Add to Home Screen", 'text-anchor="middle" font-weight="700" fill="#1c1917"')}<rect x="262" y="18" width="50" height="32" rx="16" ${HL}/>${T(287, 40, 16, "Add", 'text-anchor="middle" font-weight="800" fill="#1c1917"')}`),
@@ -62,14 +62,14 @@
     androidAdd: svg(124, `<rect x="55" y="4" width="220" height="116" rx="10" fill="#fff" stroke="#d6d3d1"/>${T(74, 34, 15, "New tab", 'fill="#a8a29e"')}${T(74, 66, 15, "Bookmarks", 'fill="#a8a29e"')}
       <rect x="61" y="80" width="208" height="34" rx="8" ${HL}/>${T(74, 103, 15, "Add to Home screen", 'font-weight="700" fill="#1c1917"')}`),
     androidInstall: svg(110, `<rect x="25" y="4" width="280" height="102" rx="16" fill="#fff" stroke="#d6d3d1"/>${T(45, 36, 17, "Install app?", 'font-weight="700" fill="#1c1917"')}
-      ${T(45, 60, 14, "Mkt Calendar", 'fill="#57534e"')}${T(170, 92, 15, "Cancel", 'fill="#a8a29e"')}<rect x="222" y="72" width="72" height="30" rx="15" ${HL}/>${T(258, 92, 15, "Install", 'text-anchor="middle" font-weight="800" fill="#1c1917"')}`),
+      ${T(45, 60, 14, "FM Events", 'fill="#57534e"')}${T(170, 92, 15, "Cancel", 'fill="#a8a29e"')}<rect x="222" y="72" width="72" height="30" rx="15" ${HL}/>${T(258, 92, 15, "Install", 'text-anchor="middle" font-weight="800" fill="#1c1917"')}`),
     desktopInstall: svg(70, `<rect x="8" y="12" width="314" height="46" rx="10" fill="#f5f5f4" stroke="#d6d3d1"/>${T(26, 41, 15, "namebracelets.github.io/Calendar-", 'fill="#57534e"')}
       <circle cx="296" cy="35" r="18" ${HL}/><g transform="translate(296 35)" fill="none" stroke="#1c1917" stroke-width="2"><rect x="-9" y="-8" width="18" height="12" rx="2"/><path d="M0 -4 v9 M-4 1 l4 4 l4 -4"/></g>`),
   };
 
   // ---------------------------------------------------------------- what each phone shows
   const step = (say, pic = "", tip = "") => `<li><span class="say">${say}</span>${tip ? `<span class="tip">${tip}</span>` : ""}${pic}</li>`;
-  const then = `<p class="then">Then tap the new <b>Mkt Calendar</b> icon on your home screen.${iOS ? " Your saved days come along." : ""}</p>`;
+  const then = `<p class="then">Then tap the new <b>FM Events</b> icon on your home screen.${iOS ? " Your saved days come along." : ""}</p>`;
   const copyBox = () => `<div class="copy"><input id="copy-link" readonly value="${LINK}" aria-label="Link to this page"><button type="button" id="copy-btn">Copy</button></div>`;
   function iosSteps() {
     const where = ipad ? "at the top of the screen" : "at the bottom of the screen (or at the top, if that's where your address bar is)";
@@ -103,7 +103,7 @@
   const desktopSteps = () => `<div class="note"><h2>On a computer</h2><ol class="how">
       ${step("In Chrome or Edge, click the install button at the right end of the address bar.", P.desktopInstall, "It looks like a screen with a small arrow. Then click <b>Install</b>.")}
       ${step("In Safari on a Mac, choose <b>File</b>, then <b>Add to Dock</b>.")}</ol></div>`;
-  const doneNote = () => `<div class="note"><h2>All set!</h2><p>Look for the <b>Mkt Calendar</b> icon on your home screen${android ? " (it can take a few seconds to appear)" : ""}, and tap it to open the calendar.</p></div>`;
+  const doneNote = () => `<div class="note"><h2>All set!</h2><p>Look for the <b>FM Events</b> icon on your home screen${android ? " (it can take a few seconds to appear)" : ""}, and tap it to open the calendar.</p></div>`;
   const notNow = () => `<div class="note warn"><h2>No problem</h2><p>Tap the button again whenever you like.</p></div>`;
 
   function show(html) {
@@ -164,10 +164,10 @@
   function appHere() {
     const canInstallApi = typeof navigator.install === "function";
     const btn = android && !canInstallApi ? ""
-      : canInstallApi ? `<button id="open-app" class="big" type="button">Open Mkt Calendar</button>`
-      : `<a id="open-app" class="big" href="../" target="_blank" rel="noopener" style="display:grid;place-items:center;text-decoration:none">Open Mkt Calendar</a>`;
+      : canInstallApi ? `<button id="open-app" class="big" type="button">Open FM Events</button>`
+      : `<a id="open-app" class="big" href="../" target="_blank" rel="noopener" style="display:grid;place-items:center;text-decoration:none">Open FM Events</a>`;
     $("intro").innerHTML = `<h1>You already have the app</h1>
-      <p class="lead"><b>Mkt Calendar</b> is already on this ${android ? "phone" : "computer"}.${btn ? "" : " Just tap its icon on your home screen to open it."}</p>${btn}`;
+      <p class="lead"><b>FM Events</b> is already on this ${android ? "phone" : "computer"}.${btn ? "" : " Just tap its icon on your home screen to open it."}</p>${btn}`;
     const b = $("open-app");
     if (b && canInstallApi) b.addEventListener("click", async () => {
       try { await navigator.install(); } catch (e) { if (!(e && e.name === "AbortError")) open("../", "_blank", "noopener"); }

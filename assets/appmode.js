@@ -120,7 +120,7 @@ const AppMode = (() => {
   const SHARE_URL = "https://namebracelets.github.io/app";
   async function sendLink(btn) {
     if (navigator.share) {
-      try { await navigator.share({ title: "Mkt Calendar", text: "Here's the free French Market calendar app:", url: SHARE_URL }); } catch { /* closed without sending */ }
+      try { await navigator.share({ title: "FM Events", text: "Here's the free French Market calendar app:", url: SHARE_URL }); } catch { /* closed without sending */ }
       return;
     }
     try { await navigator.clipboard.writeText(SHARE_URL); btn.textContent = "Link copied"; } catch { btn.textContent = "namebracelets.github.io/app"; }
@@ -283,12 +283,12 @@ const AppMode = (() => {
       try {
         await p.prompt();
         const { outcome } = await p.userChoice;
-        if (outcome === "accepted") { tipSet({ stop: true }); tipDone(box, "All set! Look for <strong>Mkt Calendar</strong> with your apps (it can take a few seconds to appear)."); }
+        if (outcome === "accepted") { tipSet({ stop: true }); tipDone(box, "All set! Look for <strong>FM Events</strong> with your apps (it can take a few seconds to appear)."); }
         return;
       } catch { /* the steps instead */ }
     }
     if (!android && typeof navigator.install === "function") { // Chrome and Edge 158+ on computers
-      try { await navigator.install(); tipSet({ stop: true }); tipDone(box, "All set! Open <strong>Mkt Calendar</strong> like any other app."); return; } catch (e) { if (e && e.name === "AbortError") return; }
+      try { await navigator.install(); tipSet({ stop: true }); tipDone(box, "All set! Open <strong>FM Events</strong> like any other app."); return; } catch (e) { if (e && e.name === "AbortError") return; }
     }
     location.href = `${base}app/?show=steps`;
   }
