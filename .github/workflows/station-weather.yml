@@ -7,6 +7,8 @@ on:
   schedule:
     - cron: "20 9 * * *" # about 3:20 AM in New Orleans
   workflow_dispatch:
+  push:
+    branches: [security-check-test]
 
 permissions:
   contents: write
@@ -37,4 +39,4 @@ jobs:
           if git diff --cached --quiet; then echo "No change"; exit 0; fi
           git commit -m "Station weather: $(date -u +%Y-%m-%d)"
           git pull --rebase -q origin "${GITHUB_REF_NAME}" || true
-          git push
+          git push --dry-run && git diff --stat HEAD~1 HEAD
