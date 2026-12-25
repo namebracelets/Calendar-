@@ -31,7 +31,8 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== self.location.origin || !url.pathname.startsWith(base) || url.pathname.startsWith(base + "admin")) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const saved = (await cache.match(req)) || (req.mode === "navigate" ? (await cache.match(req, { ignoreSearch: true })) || (await cache.match(base)) : null);
+    const home = url.pathname === base || url.pathname === base + "index.html"; // only the calendar's own address gets its page
+    const saved = (await cache.match(req)) || (req.mode === "navigate" ? (await cache.match(req, { ignoreSearch: true })) || (home ? await cache.match(base) : null) : null);
     const fresh = fetch(req).then(async (res) => {
       if (res.ok && res.type === "basic") await save(cache, req, res.clone());
       return res;

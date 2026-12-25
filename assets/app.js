@@ -66,20 +66,29 @@ async function loadMonth(y, m) {
   const key = monthKey(y, m);
   if (cache.has(key)) return cache.get(key);
   const url = `${DATA_PATH}events-${key}.json`;
-  let result;
+  let result, unpublished = false;
   try {
     const res = await fetch(url, { cache: "no-cache" });
+    unpublished = res.status === 404;
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = normalizeMonthFile(await res.json());
     if (!json) throw new Error("No events list found in file");
     result = { ok: true, json };
   } catch (err) {
     console.warn(`Could not load ${url}:`, err);
-    result = { ok: false };
+    result = { ok: false, unreachable: !unpublished };
   }
-  cache.set(key, result);
+  // A month that couldn't be reached (no signal) isn't remembered as missing, so the next tap tries again
+  if (result.ok || unpublished) cache.set(key, result);
   return result;
 }
+
+// The files behind each month the calendar can show, which assets/appmode.js saves for opening with no signal (Adam,
+// 2026-12-24, 11:30 PM). They're only saved there, not loaded: the estimates look at every month in `cache`.
+const monthFiles = (offset) => {
+  const { y, m } = monthFor(offset), key = monthKey(y, m);
+  return [`${DATA_PATH}events-${key}.json`, ...(offset <= 0 ? [`${DATA_PATH}weather/station-${key}.json`] : [])];
+};
 
 // Market-visitor view: { "YYYY-MM-DD": { total: market visitors, downtown: attendees,
 //   cats: { name: market visitors }, items: [{ ev, att, mv }] } }. mv is null when the event has no
@@ -172,7 +181,7 @@ function renderNav() {
   step($("month-next"), state.offset + 1, state.offset < maxOffset(), "No later months yet");
   if (state.offset >= 1 && state.offset < MAX_AHEAD) {
     const at = state.offset, { y, m } = monthFor(at + 1);
-    if (!cache.has(monthKey(y, m))) loadMonth(y, m).then(() => { if (state.offset === at) renderNav(); });
+    if (!cache.has(monthKey(y, m))) loadMonth(y, m).then((r) => { if (r.ok && state.offset === at) renderNav(); });
   }
 }
 
@@ -227,6 +236,16 @@ function badgeHtml(catName, att, idx) {
     </span>`;
 }
 
+// In place of a month: not published yet, or out of reach right now (no signal, and not saved on this device)
+function noMonthHtml(y, m) {
+  const [what, then] = state.unreachable
+    ? [`${MONTHS_LONG[m]} ${y} couldn't be loaded, and it isn't saved on this device yet.`, "Once you have a signal, tap the month again."]
+    : [`Data for ${MONTHS_LONG[m]} ${y} is currently being audited and will be available shortly.`, "Check back soon, or view another month using the buttons above."];
+  return `<div class="px-6 py-16 text-center"><div class="text-4xl mb-3">🗓️</div>
+      <p class="text-base sm:text-lg font-semibold text-stone-800">${what}</p>
+      <p class="text-sm text-stone-500 mt-2">${then}</p></div>`;
+}
+
 function renderCalendar() {
   const { y, m } = monthFor(state.offset);
   const cal = $("calendar");
@@ -239,12 +258,7 @@ function renderCalendar() {
   $("legend-note").textContent = state.market ? LEGEND_NOTE_MARKET : LEGEND_NOTE_ATTENDANCE;
 
   if (!state.data && !state.pick) {
-    cal.innerHTML = `
-      <div class="px-6 py-16 text-center">
-        <div class="text-4xl mb-3">🗓️</div>
-        <p class="text-base sm:text-lg font-semibold text-stone-800">Data for ${MONTHS_LONG[m]} ${y} is currently being audited and will be available shortly.</p>
-        <p class="text-sm text-stone-500 mt-2">Check back soon, or view another month using the buttons above.</p>
-      </div>`;
+    cal.innerHTML = noMonthHtml(y, m);
     fitToScreen();
     return;
   }
@@ -544,6 +558,7 @@ async function showMonth(offset) {
   const res = await loadMonth(y, m);
   if (state.offset !== offset) return; // user clicked another month meanwhile
   state.data = res.ok ? res.json : null;
+  state.unreachable = !res.ok && !!res.unreachable;
   state.market = res.ok && res.json.events.some(hasMarketFigures);
   state.days = !res.ok ? {} : state.market ? indexByDayMarket(res.json.events, y, m) : indexByDay(res.json.events, y, m);
   renderCalendar();
@@ -843,7 +858,14 @@ Promise.all([showMonth(0), scriptsReady]).then(() => {
 // Phones keep pages open for days. A page shown again on a new day reloads, so "today", the month files and the
 // daily check-in are current.
 const openedOn = today.toDateString();
-const reloadIfNewDay = () => { if (document.visibilityState === "visible" && new Date().toDateString() !== openedOn) location.reload(); };
+// So does one opened with no signal, the next time it's shown with one (never under an open window, where something may
+// be half typed).
+const openedOffline = navigator.onLine === false;
+const windowOpen = () => ["modal", "weather-modal", "checkin-modal"].some((id) => !$(id).classList.contains("hidden"));
+const reloadIfNewDay = () => {
+  if (document.visibilityState !== "visible") return;
+  if (new Date().toDateString() !== openedOn || (openedOffline && navigator.onLine !== false && !windowOpen())) location.reload();
+};
 document.addEventListener("visibilitychange", reloadIfNewDay);
 window.addEventListener("pageshow", (e) => { if (e.persisted) reloadIfNewDay(); });
 $("how-it-works").addEventListener("click", () => { if (typeof Tour !== "undefined") Tour.playTutorial({ replay: true }); });

@@ -172,7 +172,7 @@ const Checkin = (() => {
       }
       summary = data;
       ls.set(K.summary, { t: Date.now(), data });
-    } catch (e) { console.warn("Vendor summary unavailable:", e.message); }
+    } catch (e) { console.warn("Vendor summary unavailable:", e.message); if (cached) summary = cached.data; } // no signal: the last one
   }
 
   // "8 vendors answered: 3 very busy, 2 somewhat busy, 3 average." (only with at least 3 vendors who worked)

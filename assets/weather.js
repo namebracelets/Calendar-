@@ -10,13 +10,14 @@
 //     built once by scripts/build-weather-normals.mjs (the site makes no lookups for them)
 //   • weather-usual.json: each month's usual weather in market hours, 2016–2025, from the same stations, so the
 //     estimates can compare a day's weather with its month's usual weather
-// Results are kept on the device for about an hour. If a service fails, the calendar works
+// Results are kept on the device for about an hour. With no signal (or a service down), the last forecast saved is used
+// for up to a week, and its window says when it was saved (Adam, 2026-12-24). Without even that, the calendar works
 // without weather.
 
 const Weather = (() => {
   const LAT = 29.961, LON = -90.057, TZ = "America/Chicago";
   const CACHE_KEY = "fm:weather:v2";
-  const TTL = 60 * 60 * 1000;
+  const TTL = 60 * 60 * 1000, KEEP_FORECAST = 7 * 24 * 60 * 60 * 1000;
   const FORECAST_DAYS = 16, PAST_DAYS = 92;
   const MORNING = [8, 12], AFTERNOON = [12, 17]; // hours: 8 AM–noon, noon–5 PM
   const MARKET = [10, 17];                        // market hours: 10 AM–5 PM
@@ -32,6 +33,7 @@ const Weather = (() => {
   let usual = null;   // "MM" → each day of 2016–2025 in that month, for the estimates' usual weather
   let alerts = [];    // NWS alerts
   let loaded = null;
+  let savedDays = null, savedNws = null; // when the forecasts in use were saved, if newer ones couldn't be reached
 
   // "Feels like", as the National Weather Service gives it: the heat index from 80°F up (Rothfusz, with its adjustments),
   // the wind chill at 50°F and below with wind over 3 mph, otherwise the temperature (same as scripts/build-station-weather.mjs)
@@ -89,7 +91,9 @@ const Weather = (() => {
   const worst = (codes) => codes.filter((c) => c !== null && c !== undefined).reduce((a, c) => (a === null || SEVERITY(c) > SEVERITY(a) ? c : a), null);
 
   const store = {
-    get() { try { const v = JSON.parse(localStorage.getItem(CACHE_KEY)); return v && Date.now() - v.t < TTL ? v : null; } catch { return null; } },
+    read(age) { try { const v = JSON.parse(localStorage.getItem(CACHE_KEY)); return v && Date.now() - v.t < age ? v : null; } catch { return null; } },
+    get() { return this.read(TTL); },
+    last() { const v = this.read(KEEP_FORECAST); return v && v.forecast ? v : null; },
     set(v) { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ...v, t: Date.now() })); } catch { /* storage full or blocked */ } },
   };
 
@@ -268,19 +272,33 @@ const Weather = (() => {
         alerts = cached.alerts || [];
         nws = cached.nws || {};
       } else {
-        let forecast = null, al = [], fc = {};
+        let forecast = null, al = null, fc = null;
         const live = [
           loadForecast().then((f) => { forecast = f; }).catch((e) => console.warn("Weather forecast unavailable:", e.message)),
           loadAlerts().then((a) => { al = a; }).catch((e) => console.warn("Weather alerts unavailable:", e.message)),
           loadNws().then((n) => { fc = n; }).catch((e) => console.warn("National Weather Service forecast unavailable:", e.message)),
         ];
         await Promise.all(live);
-        nws = fc;
-        if (forecast) { days = toDays(forecast, "forecast"); alerts = al; store.set({ forecast, alerts: al, nws: fc }); }
+        const last = forecast ? null : store.last();
+        nws = fc || (last && last.nws) || {};
+        alerts = al || (last && last.alerts) || [];
+        if (last && !fc) savedNws = last.t;
+        if (forecast) { days = toDays(forecast, "forecast"); store.set({ forecast, alerts, nws }); }
+        else if (last) { days = toDays(last.forecast, "forecast"); savedDays = last.t; }
       }
       await Promise.all(jobs);
     })();
     return loaded;
+  }
+
+  // An older month's records don't change, so once they've arrived whole they stay on the device with the offline copy
+  // (sw.js's store): the month reads the same with no signal, and it isn't looked up again.
+  const monthOver = (y, m) => Date.now() - new Date(y, m, 0).getTime() > 10 * 864e5; // m: 1–12
+  async function monthJson(url, whole) {
+    if (whole) try { const kept = await caches.match(url); if (kept) return await kept.json(); } catch { /* no store in this browser */ }
+    const json = await getJson(url);
+    if (whole && whole(json)) try { await (await caches.open("fm-offline-v1")).put(url, new Response(JSON.stringify(json), { headers: { "Content-Type": "application/json" } })); } catch { /* no room, or no store */ }
+    return json;
   }
 
   // Older past days the forecast API doesn't cover come from the archive, one month at a time.
@@ -293,7 +311,8 @@ const Weather = (() => {
       `&start_date=${month}-01&end_date=${month}-${String(last).padStart(2, "0")}` +
       `&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max` +
       `&hourly=weather_code,temperature_2m,precipitation,relative_humidity_2m,wind_speed_10m${UNITS}`;
-    const p = getJson(url).then((json) => {
+    const whole = monthOver(y, m) && ((json) => Object.values(toDays(json, "observed")).filter((rec) => rec.hi !== null).length === last);
+    const p = monthJson(url, whole).then((json) => {
       for (const [date, rec] of Object.entries(toDays(json, "observed"))) if (!days[date] && rec.hi !== null) days[date] = rec;
     }).catch((e) => console.warn("Weather archive unavailable:", e.message));
     archiveMonths.set(month, p);
@@ -345,7 +364,10 @@ const Weather = (() => {
         const json = await getJson(pastUrl(`&past_days=${PAST_DAYS}&forecast_days=1`));
         Object.assign(pastFc, toPastDays(json));
         try { localStorage.setItem(PAST_KEY, JSON.stringify({ json, t: Date.now() })); } catch { /* storage full or blocked */ }
-      } catch (e) { console.warn("Past forecasts unavailable:", e.message); }
+      } catch (e) {
+        console.warn("Past forecasts unavailable:", e.message);
+        if (kept && kept.json) Object.assign(pastFc, toPastDays(kept.json)); // no signal: the last ones (past days don't change)
+      }
     })();
     return pastLoaded;
   }
@@ -354,7 +376,8 @@ const Weather = (() => {
     if (pastMonths.has(month)) return pastMonths.get(month);
     const [y, m] = month.split("-").map(Number);
     const last = String(new Date(y, m, 0).getDate()).padStart(2, "0");
-    const p = getJson(pastUrl(`&start_date=${month}-01&end_date=${month}-${last}`)).then((json) => {
+    const whole = monthOver(y, m) && ((json) => Object.keys(toPastDays(json)).length >= Number(last) - 2);
+    const p = monthJson(pastUrl(`&start_date=${month}-01&end_date=${month}-${last}`), whole).then((json) => {
       for (const [date, rec] of Object.entries(toPastDays(json))) if (!pastFc[date]) pastFc[date] = rec;
     }).catch((e) => console.warn("Past forecasts unavailable:", e.message));
     pastMonths.set(month, p);
@@ -386,6 +409,9 @@ const Weather = (() => {
     return jobs.length > 1 ? Promise.all(jobs) : jobs[0] || null;
   }
 
+  // Every past month's records, so they're on the device for a day with no signal (assets/appmode.js)
+  async function keepMonths(months) { await load(); await loadPast(); for (const month of months) await ensureMonth(month); }
+
   const daysFromToday = (key) => {
     const t = new Date(); t.setHours(0, 0, 0, 0);
     return Math.round((parseDate(key) - t) / 86400000);
@@ -399,12 +425,15 @@ const Weather = (() => {
       const rec = (ahead < 0 && station[key]) || (ahead >= 0 && ahead <= 6 && nws[key]) || days[key];
       if (!rec || rec.hi === null) return null;
       const kind = ahead < 0 ? "observed" : "forecast";
+      const saved = rec.source === "station" ? null : rec.source === "nws" ? savedNws : savedDays;
+      if (saved && kind === "observed" && key >= toKey(new Date(saved))) return null; // a day since then: only a forecast is known
+      const age = saved ? Math.floor((Date.now() - saved) / 864e5) : 0;
       // Icon and rain chance describe market hours (10 AM–5 PM), not the night
       const mh = rec.hours.slice(MARKET[0], MARKET[1]).filter(Boolean);
       const marketCode = worst(mh.map((h) => h.code));
       const pops = mh.map((h) => h.pop).filter((v) => v !== null && v !== undefined);
       const d = describe(marketCode ?? rec.code);
-      return d && { ...rec, kind, ahead, extended: ahead >= 7, icon: d.icon, text: d.text,
+      return d && { ...rec, kind, ahead, extended: ahead + age >= 7, saved, icon: d.icon, text: d.text,
         marketRainChance: pops.length ? Math.max(...pops) : rec.rainChance };
     }
     const n = normals && normals[key.slice(5)];
@@ -473,6 +502,7 @@ const Weather = (() => {
       </dl>`);
     }
     const notes = [];
+    if (w.kind === "forecast" && w.saved) notes.push(`This forecast was saved ${new Date(w.saved).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. A newer one couldn't be loaded.`);
     if (w.kind === "forecast" && w.extended) notes.push("Extended forecast, less certain.");
     const feels = w.kind === "typical" ? null : w.feelsMax;
     if (feels !== null && feels !== undefined && feels >= 95 && feels - (w.hi || 0) >= 3) notes.push(`Heat index: feels like up to ${Math.round(feels)}°F.`);
@@ -487,7 +517,7 @@ const Weather = (() => {
     return parts.join("");
   }
 
-  return { load, get, ensureMonth, detailsHtml, LINK_LABEL, describe, loadPast, pastForecast, feelsLike, usual: () => usual,
+  return { load, get, ensureMonth, keepMonths, detailsHtml, LINK_LABEL, describe, loadPast, pastForecast, feelsLike, usual: () => usual,
     _parseNws: parseNws,
     _set: (o) => { if (o.days) days = o.days; if (o.normals) normals = o.normals; if (o.alerts) alerts = o.alerts; if (o.pastFc) pastFc = o.pastFc;
       if (o.station) station = o.station; if (o.nws) nws = o.nws; if (o.usual !== undefined) usual = o.usual; } };

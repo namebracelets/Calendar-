@@ -1218,9 +1218,7 @@ const Redesign = (() => {
     cal.classList.remove("tier-one", "tier-tiny");
     monthLabel(y, m);
     if (!state.data && !state.pick) {
-      cal.innerHTML = `<div class="px-6 py-16 text-center"><div class="text-4xl mb-3">🗓️</div>
-        <p class="text-base sm:text-lg font-semibold text-stone-800">Data for ${MONTHS_LONG[m]} ${y} is currently being audited and will be available shortly.</p>
-        <p class="text-sm text-stone-500 mt-2">Check back soon, or view another month using the buttons above.</p></div>`;
+      cal.innerHTML = noMonthHtml(y, m); // app.js
       fitToScreen();
       return;
     }

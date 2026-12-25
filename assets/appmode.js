@@ -307,9 +307,51 @@ const AppMode = (() => {
   });
 
   // ---------------------------------------------------------------- the offline copy
+  // Every month opens with no signal, on every kind of device (Adam, 2026-12-24, 11:30 PM: "it would be better if every
+  // month loaded while it has a signal, so that it can remember everything if opened later without a signal ... make
+  // sure that will work with Androids, PC's, and all other devices, too"). sw.js saves each of the calendar's files on
+  // its way through, so with a signal the page asks for all of them:
+  //  - on the very first open, its own files again: sw.js only starts once they've loaded. They come from the browser's
+  //    own cache, so nothing is downloaded twice. (Before, a new iPhone app needed a second open with a signal.)
+  //  - every month's events and weather (app.js, monthFiles; weather.js, keepMonths): any that aren't saved yet, and all
+  //    of them again when the last full round is more than 6 hours old. Unchanged files take next to no data.
   // (Not under automated tests, unless a test asks for it, so their stand-ins for outside services stay in charge.)
+  const ROUND = 6 * 3600e3, ROUND_KEY = "fm:monthsSaved";
   if ("serviceWorker" in navigator && (!navigator.webdriver || localStorage.getItem("fm:testOffline"))) {
-    addEventListener("load", () => navigator.serviceWorker.register(`${base}sw.js`).catch((e) => console.warn("Offline copy unavailable:", e)));
+    const sw = navigator.serviceWorker, firstOpen = !sw.controller;
+    const ask = (url, opts) => fetch(url, opts).then((r) => ({ ok: r.ok, settled: r.ok || r.status === 404 }), () => ({ ok: false, settled: false }));
+    const savePage = () => {
+      const files = new Set([location.origin + location.pathname, ...performance.getEntriesByType("resource").map((e) => e.name.split("#")[0])]);
+      return Promise.all([...files].filter((f) => f.startsWith(location.origin + base)).map((f) => ask(f)));
+    };
+    let round = null;
+    async function saveMonths() {
+      if (typeof monthFiles !== "function" || !sw.controller || navigator.onLine === false) return; // monthFiles: the calendar's page only
+      const at = Number(localStorage.getItem(ROUND_KEY)) || 0, due = !(at <= Date.now() && Date.now() - at < ROUND);
+      const save = async (files) => {
+        const todo = [];
+        for (const f of files) if (due || !(await caches.match(f))) todo.push(f);
+        return (await Promise.all(todo.map((f) => ask(f, { cache: "no-cache" })))).every((r) => r.settled);
+      };
+      const months = [1];
+      for (let k = 0; k >= minOffset(); k--) months.push(k);
+      // What every month needs first: on a slow first open these can finish after savePage has looked
+      let all = await save([`${DATA_PATH}weather-normals.json`, `${DATA_PATH}weather-usual.json`, `${base}app/qr.svg`]);
+      for (const k of months.sort((a, b) => Math.abs(a) - Math.abs(b) || b - a)) all = (await save(monthFiles(k))) && all; // nearest first
+      if (due) {
+        for (let k = 2; k <= MAX_AHEAD; k++) if (!(await ask(monthFiles(k)[0], { cache: "no-cache" })).ok) break; // any published further ahead
+        const past = months.filter((k) => k <= 0).map((k) => { const { y, m } = monthFor(k); return monthKey(y, m); });
+        if (typeof Weather !== "undefined") await Weather.keepMonths(past);
+      }
+      if (due && all) localStorage.setItem(ROUND_KEY, String(Date.now()));
+    }
+    const go = () => { round = round || saveMonths().catch((e) => console.warn("Offline copy incomplete:", e)).finally(() => { round = null; }); return round; };
+    if (firstOpen) sw.addEventListener("controllerchange", () => savePage().then(go), { once: true });
+    addEventListener("load", () => {
+      sw.register(`${base}sw.js`).catch((e) => console.warn("Offline copy unavailable:", e));
+      if (!firstOpen) setTimeout(go, 1500); // after the month on screen
+    });
+    addEventListener("online", () => setTimeout(go, 1500));
   }
 
   return { standalone, writeCarry, carried: () => carried, base, _pack: pack, _unpack: unpack };
