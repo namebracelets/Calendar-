@@ -246,6 +246,10 @@ function noMonthHtml(y, m) {
       <p class="text-sm text-stone-500 mt-2">${then}</p></div>`;
 }
 
+// The empty squares after a month's last day. A February that fills four weeks exactly (the 1st on a Sunday, not a leap
+// year: 2026, 2037, 2043) gets one week of them, so the drifting windows have somewhere to be (Adam, 2026-12-26)
+const blanksAfter = (first, count) => (7 - ((first + count) % 7)) % 7 || (first === 0 ? 7 : 0);
+
 function renderCalendar() {
   const { y, m } = monthFor(state.offset);
   const cal = $("calendar");
@@ -288,7 +292,7 @@ function renderCalendar() {
   const count = new Date(y, m + 1, 0).getDate();
   const todayKey = toKey(today);
 
-  const weeks = Math.ceil((first + count) / 7);
+  const trailing = blanksAfter(first, count), weeks = (first + count + trailing) / 7;
   let html = `<div class="cal-weekdays grid grid-cols-7 bg-stone-50 border-b border-stone-200 text-center text-[10px] sm:text-xs font-semibold text-stone-500 uppercase">
     ${WEEKDAYS.map((w) => `<div class="py-1.5">${w}</div>`).join("")}</div>
     <div class="cal-days grid grid-cols-7" style="--weeks:${weeks}">`;
@@ -323,7 +327,6 @@ function renderCalendar() {
     </button>`;
   }
 
-  const trailing = (7 - ((first + count) % 7)) % 7;
   for (let i = 0; i < trailing; i++) html += `<div class="cal-pad border-b border-r border-stone-100 bg-stone-50/60 min-h-20 sm:min-h-28"></div>`;
   html += `</div>`;
   cal.innerHTML = html;

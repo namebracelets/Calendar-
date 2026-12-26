@@ -1222,12 +1222,12 @@ const Redesign = (() => {
       fitToScreen();
       return;
     }
-    const md = model(), first = new Date(y, m, 1).getDay(), count = new Date(y, m + 1, 0).getDate(), weeks = Math.ceil((first + count) / 7);
+    const md = model(), first = new Date(y, m, 1).getDay(), count = new Date(y, m + 1, 0).getDate(), after = blanksAfter(first, count), weeks = (first + count + after) / 7;
     const pad = `<div class="cal-pad rs-pad border-b border-r min-h-20 sm:min-h-28"></div>`;
     let html = `<div class="cal-weekdays grid grid-cols-7 border-b text-center text-[10px] sm:text-xs font-semibold uppercase">${WEEKDAYS.map((w) => `<div class="py-1.5">${w}</div>`).join("")}</div>
       <div class="cal-days grid grid-cols-7" style="--weeks:${weeks}">${pad.repeat(first)}`;
     for (let d = 1; d <= count; d++) html += salesCell(md, dateKey(y, m, d), d);
-    html += `${pad.repeat((7 - ((first + count) % 7)) % 7)}</div>
+    html += `${pad.repeat(after)}</div>
       <p class="rs-note">Estimated: anticipated sales compared to your average for the same day of the week that month. Actual: what you reported. Tap any day for details.</p>`;
     cal.innerHTML = html;
     fitToScreen();

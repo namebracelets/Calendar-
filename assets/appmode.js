@@ -165,51 +165,6 @@ const AppMode = (() => {
   document.addEventListener("click", (e) => { if (e.target.closest("[data-share-app]")) { e.preventDefault(); shareWindow(); } });
   if (document.readyState === "loading") addEventListener("DOMContentLoaded", showLinks); else showLinks();
 
-  // ---------------------------------------------------------------- the floating "Get the app" button
-  // (Adam, 2026-12-24, 2:46 PM: "a round button that floats around with a bit of motion in any empty space that is left
-  // within the calendar by complete weeks not taking up the whole line ... This one might be harder for the user to
-  // miss.") In the browser only, on both calendars: over the blank squares before the 1st or after the last day,
-  // whichever group is bigger (before the 1st on a tie). A month with no blank squares has only the button below the
-  // calendar. Not while a vendor is picking a day to report.
-  const FLOAT_CSS = `.ga-float { position: absolute; left: 0; top: 0; bottom: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; }
-    .ga-dot { position: relative; width: clamp(30px, 10vw, 58px); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 4px 12px rgba(6,78,59,.35), 0 0 0 2px #fff; animation: ga-float 3.4s ease-in-out infinite; }
-    .ga-dot img { display: block; width: 100%; height: 100%; border-radius: 50%; }
-    .ga-dot::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid #f59e0b; animation: ga-ring 3.4s ease-out infinite; }
-    .ga-cap { font: 700 clamp(8px, 2.6vw, 12px)/1.15 system-ui, -apple-system, sans-serif; color: #065f46; background: rgba(255,255,255,.9); padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
-    .ga-float:hover .ga-cap { text-decoration: underline; }
-    @keyframes ga-float { 0%, 100% { transform: translateY(1px) rotate(-4deg); } 50% { transform: translateY(-4px) rotate(4deg); } }
-    @keyframes ga-ring { 0% { transform: scale(1); opacity: .9; } 70%, 100% { transform: scale(1.4); opacity: 0; } }
-    @media (prefers-reduced-motion: reduce) { .ga-dot, .ga-dot::after { animation: none; } }`;
-  function placeFloat() {
-    const grid = document.querySelector("#calendar .cal-days");
-    if (!grid || standalone()) return;
-    const old = grid.querySelector(".ga-float"), pick = document.getElementById("pick-banner");
-    if (pick && !pick.classList.contains("hidden")) { if (old) old.remove(); return; }
-    if (old) return;
-    const kids = [...grid.children], blank = (el) => el.classList.contains("cal-pad");
-    let lead = 0, trail = 0;
-    while (lead < kids.length && blank(kids[lead])) lead++;
-    while (trail < kids.length - lead && blank(kids[kids.length - 1 - trail])) trail++;
-    if (!lead && !trail) return;
-    const n = lead >= trail ? lead : trail, host = lead >= trail ? kids[0] : kids[kids.length - trail];
-    if (!document.getElementById("ga-float-css")) {
-      const st = document.createElement("style");
-      st.id = "ga-float-css";
-      st.textContent = FLOAT_CSS;
-      document.head.appendChild(st);
-    }
-    host.style.position = "relative";
-    const a = document.createElement("a");
-    a.className = "ga-float";
-    a.href = `${base}app/`;
-    a.style.width = `${n * 100}%`; // the squares are all the same width
-    a.setAttribute("aria-label", "Get the app");
-    a.innerHTML = `<span class="ga-dot"><img src="${base}icons/icon-192.png" alt=""></span><span class="ga-cap">${n >= 2 ? "Get the app" : "Get app"}</span>`;
-    host.appendChild(a);
-  }
-  const cal = document.getElementById("calendar");
-  if (cal && !standalone()) new MutationObserver(placeFloat).observe(cal, { childList: true }); // each new month or tab
-
   // ---------------------------------------------------------------- a tip after a vendor's first report (browser only)
   // Adam, 2026-12-24, 7:23 PM: the prompt to install comes "after their first report, regardless of which visit they
   // are on", in the "Thanks!" window. iPhones, iPads and Safari on Macs: Safari can erase a site's saved data after
@@ -354,5 +309,5 @@ const AppMode = (() => {
     addEventListener("online", () => setTimeout(go, 1500));
   }
 
-  return { standalone, writeCarry, carried: () => carried, base, _pack: pack, _unpack: unpack };
+  return { standalone, hasApp: () => standalone() || installed, writeCarry, carried: () => carried, base, _pack: pack, _unpack: unpack };
 })();

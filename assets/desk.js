@@ -30,7 +30,7 @@
   const MQ = window.matchMedia ? matchMedia("(min-width: 1100px) and (min-height: 480px) and (min-aspect-ratio: 5/4) and (hover: hover) and (pointer: fine)") : null;
 
   const SIZES = [12, 11, 10]; // the badges' text size (px), largest first; 10 is the smallest (shows the most)
-  let active = false, left = null, right = null;
+  let active = false, left = null, right = null, talk = null;
   const parts = () => {
     const legend = document.querySelector('section[aria-label="Legend"]'), how = $("how-it-works");
     return { header: document.querySelector("body > header, #desk-left > header"), main: document.querySelector("main"), legend, ask: $("rd-ask"), links: how && how.parentElement, cal: $("calendar") };
@@ -53,9 +53,12 @@
     document.body.insertBefore(left, main);
     main.after(right);
     left.appendChild(header);
-    right.append(legend);
+    // Claudia at the top of the right column, the Categories key or Ask AI at its bottom, and the green buttons under
+    // the month buttons on the left (Adam, 2026-12-26, 6:45 PM)
+    left.append(links);
+    if (!talk) { talk = document.createElement("div"); talk.id = "claudia-desk"; talk.innerHTML = `<div class="cl-win"><img src="claudia-test/still.webp" alt="Claudia"></div><p class="cl-box">Click Claudia to …</p>`; }
+    right.append(talk, legend);
     if (ask) right.append(ask);
-    right.append(links);
     links.classList.add("desk-links");
     document.body.classList.add("desk");
     document.documentElement.classList.add("desk-root");
@@ -69,6 +72,7 @@
     if (cal && legend) cal.after(legend);
     if (legend && ask) legend.after(ask);
     if (legend && links) { legend.appendChild(links); links.classList.remove("desk-links"); }
+    if (talk) talk.remove();
     if (left) left.remove();
     if (right) right.remove();
     clearFit();
