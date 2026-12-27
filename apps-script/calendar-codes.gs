@@ -47,8 +47,9 @@ const ASK = {
   dailyCap: 100,
   apiVersion: '2026-10-21',
   briefingUrl: 'https://namebracelets.github.io/Calendar-/ask/briefing.md', // what Claude is told about the app and market
+  testBriefingUrl: 'https://namebracelets.github.io/Calendar-/test-files/briefing.md', // the same for the test copy (/Calendar-/test), whose questions come under IDs starting with "test-" (2026-12-26)
   maxQuestion: 300, // characters
-  maxContext: 28000, // characters of the vendor's calendar sent with the question (about 7,000 tokens): their next two weeks, estimates to the end of next month, and the events (2026-11-30)
+  maxContext: 60000, // characters of the vendor's calendar sent with the question: their next two weeks, estimates to the end of next month, the events, and the past the question is about (28,000 until 2026-12-26, before the past came along)
 };
 
 function doPost(e) {
@@ -276,7 +277,7 @@ function ask_(p) {
   }
   const model = prop_('ASK_MODEL', ASK.model);
   let r;
-  try { r = callClaude_(key, model, briefing_(), userText_(q, context)); }
+  try { r = callClaude_(key, model, briefing_(/^test-/.test(vid)), userText_(q, context)); }
   catch (err) { r = { error: 'fetch: ' + String((err && err.message) || err) }; }
   if (!r.text) {
     sh.getRange(row, 6, 1, 4).setValues([[model, '', '', cellText_('failed: ' + String(r.error).slice(0, 300))]]);
@@ -313,21 +314,21 @@ function callClaude_(key, model, system, user) {
 }
 
 // What Claude is told about the app and the market: ask/briefing.md on the calendar's site, read at most every six
-// hours, so it can be improved without touching this script
+// hours, so it can be improved without touching this script. The test copy has its own (at most every five minutes).
 const FALLBACK_BRIEFING = 'You answer questions from vendors at the French Market in New Orleans who use a free calendar app of ' +
   'expected market visitors and estimated sales. Answer briefly and plainly, for a phone screen. If you are not sure, say so.';
-function briefing_() {
-  const cache = CacheService.getScriptCache();
-  const hit = cache.get('briefing');
+function briefing_(test) {
+  const cache = CacheService.getScriptCache(), name = test ? 'briefing-test' : 'briefing';
+  const hit = cache.get(name);
   if (hit) return hit;
   let text = '';
   try {
-    const res = UrlFetchApp.fetch(prop_('ASK_BRIEFING_URL', ASK.briefingUrl), { muteHttpExceptions: true });
+    const res = UrlFetchApp.fetch(test ? ASK.testBriefingUrl : prop_('ASK_BRIEFING_URL', ASK.briefingUrl), { muteHttpExceptions: true });
     if (res.getResponseCode() === 200) text = res.getContentText();
   } catch (err) { /* the short one below */ }
-  if (text.length < 200) return FALLBACK_BRIEFING;
+  if (text.length < 200) return test ? briefing_() : FALLBACK_BRIEFING; // no test copy just now: the usual one
   text = text.slice(0, 90000);
-  cache.put('briefing', text, 6 * 3600);
+  cache.put(name, text, test ? 300 : 6 * 3600); // the test copy's changes show within five minutes
   return text;
 }
 
