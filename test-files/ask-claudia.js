@@ -34,6 +34,7 @@ const AskClaudia = (() => {
     /* With the answer: across the window on phones, beside it where there's room */
     .rd-ask-read .ac { margin-top: 10px; }
     .rd-ask-read .ac-win { height: clamp(170px, 34vh, 300px); }
+    @media (max-height: 520px) and (max-width: 719.98px) { .rd-ask-intro .ac-win { width: 60px; height: 75px; } #rd-askq { height: 58px; } } /* the smallest phones: the question stays above the keyboard */
     @media (min-width: 720px) {
       #checkin-modal:has([data-rd-askwin="answer"]) > .relative > .relative { max-width: 760px; }
       .rd-ask-read { display: grid; grid-template-columns: 264px minmax(0, 1fr); column-gap: 20px; align-items: start; }
@@ -51,7 +52,9 @@ const AskClaudia = (() => {
   const picture = (answer) => (answer && !wide() ? "test-files/claudia-stage.webp" : "test-files/claudia.webp");
 
   let el = null, her = null, code = null, words = "", turn = 0, open = false;
-  let status = "idle", done = 0, kept = false; // status: idle, loading, speaking, said, failed or silent; kept: her voice is on this device
+  // kept: her voice is on this device. status: idle, loading, speaking, said; failed (her code didn't load), lost (her voice
+  // didn't: only reopening the page tries again) or silent (no sound in this browser)
+  let status = "idle", done = 0, kept = false;
 
   const load = () => (code ??= new Promise((ok, no) => {
     if (typeof Claudia !== "undefined") return ok();
@@ -92,8 +95,9 @@ const AskClaudia = (() => {
     if (go.dataset.shows !== text) { go.dataset.shows = text; go.innerHTML = `${ICON[icon]}<span>${text}</span>`; }
     go.disabled = busy;
     go.style.setProperty("--done", busy && !kept ? `${done}%` : "0%");
-    go.hidden = !can();
+    go.hidden = !can() || status === "lost" || status === "silent";
     const says = status === "failed" ? "Claudia's voice couldn't load just now. Please check your connection and try again."
+      : status === "lost" ? "Claudia's voice didn't finish loading. Please check your connection, then close the calendar and open it again."
       : status === "silent" ? "This browser can't play her voice."
       : busy && !kept ? "This is only for the first time."
       : first && can() ? `First time only: a ${SIZE} download.${wide() ? "" : " Wi-Fi is best."}` : "";
@@ -135,7 +139,11 @@ const AskClaudia = (() => {
       F.load = (...a) => { const p = face(...a); p.then(() => el.classList.add("live")); return p; };
       her = Claudia.show(el.querySelector(".ac-her"), { zoom: 1.01, sleep: 20, onstate: (s, p) => {
         if (s === "loading") { if (status === "loading") { done = Math.min(99, p || 0); draw(); } return; }
-        if (s === "breathing" || s === "speaking") { el.classList.add("live"); if (status === "loading" && s === "speaking") { status = "speaking"; kept = true; draw(); } }
+        if (s === "breathing" || s === "speaking") el.classList.add("live");
+        if (s !== "speaking" || status !== "loading") return;
+        const job = Claudia.parts.Voice.job; // without her voice, her own code goes on moving her lips: stop instead, and say so
+        if (job && job.mode === "silent") { turn++; status = kept ? "silent" : "lost"; setTimeout(() => { her.stop(); draw(); }, 0); return; }
+        status = "speaking"; kept = true; draw();
       } });
     }
     her.unhide();
@@ -163,8 +171,7 @@ const AskClaudia = (() => {
       how = await her.say(spoken(words));
     } catch (e) { console.warn("Claudia:", e && e.message); }
     if (me !== turn) return;
-    status = how === "spoken" ? "said" : how === "captions" ? "silent" : how === "failed" ? "failed" : "idle";
-    if (status === "silent" && her) her.stop();
+    status = how === "spoken" ? "said" : how === "captions" ? (kept ? "silent" : "lost") : how === "failed" ? "failed" : "idle";
     draw();
   }
   function stop() {
