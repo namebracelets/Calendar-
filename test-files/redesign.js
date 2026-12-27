@@ -1746,7 +1746,13 @@ const Redesign = (() => {
       if (!monthDays(mk)) { L.push(`- ${monthName(mk)}: its calendar isn't published yet, so its events aren't known to the app.`); continue; }
       L.push(...eventLines(mk, C.todayKey(), lastKey));
     }
-    // What was on in the past, for the days the question is about
+    // What was on in the past: on each month's two busiest days, and on the days the question is about
+    if (topic.tops) {
+      const covered = (k) => topic.events.some(([from, to]) => k >= from && k <= to), today = C.todayKey();
+      const best = calendarMonths().flatMap((mk) => Object.keys(monthDays(mk) || {}).filter((k) => k < today).map((k) => shownDay(monthDays(mk)[k])).sort((a, b) => b.total - a.total).slice(0, 2)).map((d) => d.x.key).filter((k) => !covered(k)).sort();
+      const lines = best.flatMap((k) => eventLines(k.slice(0, 7), k, k));
+      if (lines.length) L.push(`Past events, on each month's two busiest days (${EVENTS_NOTE}):`, ...lines);
+    }
     for (const [from, to, what] of topic.events) {
       const lines = calendarMonths().filter((mk) => mk >= from.slice(0, 7) && mk <= to.slice(0, 7)).flatMap((mk) => eventLines(mk, from, to));
       if (lines.length) L.push(`Past events, ${what} (${EVENTS_NOTE}):`, ...lines);
@@ -1802,7 +1808,8 @@ const Redesign = (() => {
     const lately = justNow || /\bearlier\b|\bpast\b|\bprevious\b|\b(was|were|did|went|happened)\b/.test(t);
     const months = every ? past : [...named].sort(), events = [...named].sort().slice(-2).map((mk) => [`${mk}-01`, mk === now ? C.keyOffset(-1) : `${mk}-31`, `${monthLong(mk)}${mk === now ? " so far" : ""}`]);
     if ((justNow || (lately && !every && !named.size)) && !events.some(([, to]) => to >= C.keyOffset(-1))) events.push([C.keyOffset(-14), C.keyOffset(-1), "the last two weeks"]);
-    return { months, back: lately ? 35 : 14, events: events.filter(([from, to]) => from <= to) };
+    const tops = every || /\b(busiest|biggest|best|top|record|peak|highest|most|slowest|quietest)\b/.test(t); // what was on, on each month's busiest days
+    return { months, tops: tops && (every || lately || named.size > 0), back: lately ? 35 : 14, events: events.filter(([from, to]) => from <= to) };
   }
   // Each month in one line. September and October 2026 were put together before locals and day-trippers had a listing of
   // their own, so their totals can't be compared with later months' (the estimates allow for that: model, typFor)
