@@ -1507,6 +1507,7 @@ const Redesign = (() => {
     const open = () => (askOn() ? askWindow() : toast("Ask AI is coming soon. Until then, tap any day for how its estimate was worked out."));
     ask.addEventListener("click", (e) => { if (e.target.closest("[data-rd-ask]")) { e.preventDefault(); open(); } });
     ask.addEventListener("submit", (e) => { e.preventDefault(); open(); });
+    document.addEventListener("click", (e) => { if (e.target.closest("[data-ask-claudia]")) { e.preventDefault(); open(); } }); // Claudia: assets/float.js, desk.js
     const yd = $("your-days-link");
     ui = { row, sub, month, subFull: sub.textContent.replace(/\s+/g, " ").trim(), subShort: "Event-driven crowds near the French Market",
       tabs, tabEvents: tabs.firstElementChild, tabSales: tabs.lastElementChild, legend, ask, askTop: ask.firstElementChild, linksHome: yd ? yd.parentElement : null };
@@ -1775,9 +1776,14 @@ const Redesign = (() => {
     return out;
   }
 
-  // The window: at the top of the screen (so the keyboard doesn't cover the box), today's answer once it's asked
+  // The window: at the top of the screen (so the keyboard doesn't cover the box), today's answer once it's asked. Claudia
+  // stands in it: beside the title while the vendor types, then with the answer, which she can read aloud
+  // (assets/ask-claudia.js; Adam, 2026-12-26, 7:37 PM)
   const askHead = `<h2 class="pr-10"><span class="rd-serif rd-ask-title">Ask AI</span></h2>`;
+  const her = () => (typeof AskClaudia !== "undefined" ? AskClaudia : { stand() {}, thinking() {} }); // its file loads after this one
   const askNote = `<p class="mt-3 text-xs text-stone-500">Answers are written by Claude, an AI made by Anthropic, using what this calendar knows about your days and the events ahead (sent anonymously with your question). It can't search the internet, and answers can be wrong. Please don't include names or contact details.</p>`;
+  // Her credits stay with her: the README of namebracelets/claudia
+  const askCredits = `<details class="mt-1"><summary class="min-h-10 inline-flex items-center text-sm font-semibold text-emerald-800 underline cursor-pointer">About Claudia</summary><p class="text-xs text-stone-500">Claudia is an open character by anabology (claudia.gallery). This is fan work, not affiliated with Anthropic. She reads Claude's answers with a voice made on your own device, so nothing you hear is sent anywhere. Voice: Kyutai Pocket TTS (CC BY 4.0), with a sample from an open Piper voice trained on LibriTTS-R (CC BY 4.0). Face: LivePortrait (MIT) and EdTalk (Apache 2.0); mouth measurements from CREMA-D (ODbL). Pronunciation: eSpeak NG (GPL 3.0) and the CMU Pronouncing Dictionary.</p></details>`;
   const plain = (s) => escapeHtml(String(s || "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, ""));
   function qaHtml(x) {
     return `<div class="mt-3 rounded-xl bg-stone-50 border border-stone-200 p-3">
@@ -1786,24 +1792,26 @@ const Redesign = (() => {
       <p class="mt-3 text-xs font-semibold uppercase tracking-wide text-emerald-800">Answer</p>
       <p class="mt-1 text-sm rd-ask-answer">${plain(x.a)}</p></div>`;
   }
-  function askWindow(keep = "") {
+  function askWindow(keep = "", fresh = false) { // fresh: the answer has only just arrived
     endFlow();
     const today = askedToday();
     const earlier = asksHere().filter((x) => x.day !== C.todayKey()).slice(-5).reverse();
-    const more = earlier.length ? `<details class="mt-3"><summary class="min-h-10 inline-flex items-center text-sm font-semibold text-emerald-800 underline cursor-pointer">Your earlier questions (${earlier.length})</summary>${earlier.map(qaHtml).join("")}</details>` : "";
+    const more = (earlier.length ? `<details class="mt-3"><summary class="min-h-10 inline-flex items-center text-sm font-semibold text-emerald-800 underline cursor-pointer">Your earlier questions (${earlier.length})</summary>${earlier.map(qaHtml).join("")}</details>` : "") + askCredits;
     if (today) {
-      return C.showWindow(`<div data-rd-askwin>${askHead}${qaHtml(today)}
-        <p class="mt-3 text-sm font-semibold text-stone-700">Your next question unlocks tomorrow.</p>${askNote}${more}
+      C.showWindow(`<div data-rd-askwin="answer">${askHead}<div class="rd-ask-read"><div data-claudia></div><div>${qaHtml(today)}
+        <p class="mt-3 text-sm font-semibold text-stone-700">Your next question unlocks tomorrow.</p></div></div>${askNote}${more}
         <div class="mt-4">${C.btn('data-rd="done"', "Back to the calendar")}</div></div>`);
+      return her().stand(C.box(), today.a, fresh);
     }
-    C.showWindow(`<div data-rd-askwin>${askHead}
-      <p class="mt-1 text-sm text-stone-700">One question a day about the market, tourism, sales, or how this app works.</p>
+    C.showWindow(`<div data-rd-askwin="ask"><div class="rd-ask-intro"><div data-claudia></div><div>${askHead}
+      <p class="mt-1 text-sm text-stone-700">One question a day about the market, tourism, sales, or how this app works.</p></div></div>
       <form data-rd-form="ask" class="mt-3" autocomplete="off">
         <textarea id="rd-askq" data-rd-askq maxlength="${ASK_MAX}" rows="3" placeholder="Type your question…" aria-label="Your question"
           class="w-full rounded-xl border border-stone-300 px-3 py-2" style="font-size:16px;resize:none">${escapeHtml(keep)}</textarea>
         <div class="mt-1 flex items-start justify-between gap-2"><p data-rd-msg class="text-sm" aria-live="polite"></p><span data-rd-count class="shrink-0 text-xs text-stone-500">${keep.length}/${ASK_MAX}</span></div>
         <div class="mt-2">${C.btn('data-rd="ask-send"', "Ask", true)}</div>
       </form>${askNote}${more}</div>`);
+    her().stand(C.box());
     const box = C.box().querySelector("#rd-askq");
     if (box) { try { box.focus({ preventScroll: true }); } catch { box.focus(); } }
   }
@@ -1817,6 +1825,7 @@ const Redesign = (() => {
     const btn = C.box().querySelector('[data-rd="ask-send"]');
     if (btn) { btn.disabled = true; btn.textContent = "Thinking…"; }
     say("Asking… this usually takes a few seconds.", true);
+    her().thinking();
     let r = null;
     try { r = await codes({ action: "ask", vendorId: C.vendorId(), question: q, context: await askContext() }, 60000); } catch { /* below */ }
     asking = false;
@@ -1824,7 +1833,7 @@ const Redesign = (() => {
     if (r && r.ok) saveAsk(day, q, r.answer);
     if (r && r.limit && r.answer) saveAsk(day, r.question || q, r.answer);
     if (C.box().classList.contains("hidden") || !C.box().querySelector("[data-rd-askwin]")) return; // closed meanwhile: kept for next time
-    if (r && (r.ok || (r.limit && r.answer))) return askWindow();
+    if (r && (r.ok || (r.limit && r.answer))) return askWindow("", true);
     askWindow(q);
     say(!r ? "We couldn't reach Ask AI just now. Please check your connection and try again."
       : r.limit ? "You've already asked today's question. Your next question unlocks tomorrow."

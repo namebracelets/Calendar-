@@ -2,9 +2,12 @@
 // around slowly, "like an old-school screen saver", in the empty squares before the 1st (the top) or after the last day
 // (the bottom), and bounce gently off the sides and each other.
 //  - Get the app (in the browser, until it's installed): at the top for a vendor's first five visits, then at the
-//    bottom. A visit is a day the calendar was opened, as everywhere in the app (fm:visits).
+//    bottom. A visit is a day the calendar was opened, as everywhere in the app (fm:visits). On computers, where nothing
+//    else floats, it stays at the top (Adam, 7:37 PM: "if we have not introduced another floating item, the "Get The App"
+//    icon can keep floating around in the top-left section if there is room, even after five days").
 //  - Claudia (phones, tablets and small windows; computers have her in the right column, assets/desk.js): at the bottom
 //    while Get the app is at the top, otherwise at the top. As big as the squares allow, with a sliver above and below.
+//    A tap opens the Ask AI window, where she reads the answer (assets/ask-claudia.js).
 //  - Either place needs two empty squares; when only one has them, both windows share it.
 // The movement runs as plain linear animations from one bounce to the next, so the page does almost nothing in between.
 // It stops while the page is hidden or a finger is on a window, and never starts for people who ask for less motion.
@@ -20,16 +23,17 @@ const Floaters = (() => {
     .fl-claudia { display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; background: #581c87; }
     .fl-claudia img { flex: 1 1 0; min-height: 0; object-position: 50% 30%; }
     .fl-claudia::after { content: ""; position: absolute; inset: 0; border-radius: 10px; box-shadow: inset 0 0 0 2px #ffc72c; pointer-events: none; }
+    body.ac-open .fl-claudia { visibility: hidden; } /* she's in the Ask AI window */
     .fl-claudia .fl-band { flex: none; padding: 1px 0 3px; background: #581c87; color: #fff; font-weight: 700; line-height: 1.12; text-align: center; white-space: nowrap; }`;
   const MIN = 2, FIRST_VISITS = 5;
   const still = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   const visits = () => { try { return (JSON.parse(localStorage.getItem("fm:visits")) || {}).n || 1; } catch { return 1; } };
   let rooms = []; // what's running now
 
-  // Where each window goes. top and bottom: how many empty squares there are; app and claudia: whether each is shown
+  // Where each window goes. top and bottom: how many empty squares there are; app and claudia: whether each floats here
   function plan({ top, bottom, app, claudia, visit }) {
     const fits = { top: top >= MIN, bottom: bottom >= MIN }, first = (a, b) => (fits[a] ? a : fits[b] ? b : null);
-    const appAt = !app ? null : visit <= FIRST_VISITS ? first("top", "bottom") : first("bottom", "top");
+    const appAt = !app ? null : !claudia || visit <= FIRST_VISITS ? first("top", "bottom") : first("bottom", "top");
     const claudiaAt = !claudia ? null : appAt === "top" ? first("bottom", "top") : first("top", "bottom");
     return { app: appAt, claudia: claudiaAt };
   }
@@ -48,9 +52,10 @@ const Floaters = (() => {
     b.type = "button";
     b.className = "fl fl-claudia";
     b.style.cssText = `width:${w}px;height:${h}px`;
+    b.dataset.askClaudia = "";
     b.setAttribute("aria-label", "Claudia: tap for AI");
     const px = Math.max(8, Math.min(15, (w - 6) / 5.3)), pic = w / (h - px * 1.12 - 4) > 1.02 ? "wide" : "tall"; // her whole face shows above the banner
-    b.innerHTML = `<img src="claudia-test/${pic}.webp" alt="" draggable="false"><span class="fl-band" style="font-size:${px.toFixed(1)}px">Tap for AI</span>`;
+    b.innerHTML = `<img src="icons/claudia-${pic}.webp" alt="" draggable="false"><span class="fl-band" style="font-size:${px.toFixed(1)}px">Tap for AI</span>`;
     return b;
   }
 
