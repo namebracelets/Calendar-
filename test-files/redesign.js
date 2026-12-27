@@ -813,7 +813,7 @@ const Redesign = (() => {
     for (const [key, day] of Object.entries(idx)) {
       const items = day.items.map((it) => ({ ev: it.ev, v: market ? it.mv || 0 : it.att || 0 })).filter((it) => it.v > 0);
       const cats = Object.entries(day.cats).sort((a, b) => b[1] - a[1]); // [kind, visitors], biggest first
-      days[key] = { key, total: day.total, items, cats, top: (cats.find(([c]) => c !== "Miscellaneous") || cats[0] || [null])[0], market }; // market: false = a calendar of event attendance only (August 2026's was, before it was removed)
+      days[key] = { key, total: day.total, downtown: day.downtown || 0, items, cats, top: (cats.find(([c]) => c !== "Miscellaneous") || cats[0] || [null])[0], market }; // market: false = a calendar of event attendance only (August 2026's was, before it was removed)
     }
     indexMemo.set(month, { res, days });
     return days;
@@ -1679,8 +1679,8 @@ const Redesign = (() => {
   const DAY3 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const groupList = (order, group) => (Array.isArray(order) ? order : Object.keys(GROUPS[group].items)).map((g) => GROUP_WORDS[g] || g).join(", ") + (Array.isArray(order) ? "" : " (about equally)");
   const count = (v) => near(v).replace(/^about /, "");
-  async function askContext() {
-    await Promise.race([loadForSales(), new Promise((r) => setTimeout(r, 8000))]);
+  async function askContext(q = "") {
+    await Promise.race([Promise.allSettled([loadForSales(), loadEveryMonth()]), new Promise((r) => setTimeout(r, 9000))]);
     const m = model(), d = m.d, b = d.bands, now = new Date();
     // Weeks as on the calendar, Sunday to Saturday, so "next week" can't be misread (2026-11-30: Ask AI's first answer
     // took this week's Thursday for next week's)
@@ -1703,11 +1703,13 @@ const Redesign = (() => {
       L.push("What their reports show (compared with their average for that weekday):");
       [...rep.kindList, ...(rep.kindNote ? [rep.kindNote] : []), ...rep.lines].forEach((x) => L.push(`- ${x}`));
     }
+    const topic = askTopic(q);
+    L.push(...monthTotals(m));
     // A sales index puts every weekday on one scale (their average Saturday = 100), so days of different weekdays can be
     // compared for gross sales: the weekday's share of their week × the day's estimate (2026-11-30, 8:06 PM)
     const index = (e) => Math.round((d.week[e.wd] || 0) * e.rel);
     L.push("Sales index: estimated sales for a day on one scale for every weekday, where their average Saturday = 100 (their week's figure for that weekday × the day's estimate). Use it to compare days of different weekdays.");
-    L.push("Their next 14 days (est. = estimated sales compared with their average for that weekday in that month; market visitors against a usual day of that weekday in that month, and with the weather where the forecast moves them, as the Event Calendar shows them; the biggest kinds of crowds; weather in market hours):");
+    L.push("Their next 14 days (est. = estimated sales compared with their average for that weekday in that month; market visitors against a usual day of that weekday in that month, and with the weather where the forecast moves them, as the Event Calendar shows them; the biggest kinds of crowds; hotels = about how full downtown hotels are; downtown = about how many visitors are downtown that day, events included; weather in market hours):");
     const ans = answersHere(), next14 = twoWeeks(m);
     for (const e of next14) {
       const dd = parseDate(e.key), head = `${DAY3[e.wd]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()} (${e.key === C.todayKey() ? "today, " : ""}${weekOf(e.key)})`;
@@ -1717,6 +1719,7 @@ const Redesign = (() => {
       const parts = [`est. ${pctText(e.pct)}`, `sales index ${index(e)}`, `${near(x.total)} market visitors in usual weather${t ? ` (a usual ${C.WEEKDAY[x.wd]} in ${MONTHS_LONG[dd.getMonth()]}: ${near(t)})` : ""}${moved ? `, ${near(wt)} with the weather forecast` : ""}`];
       const crowds = x.cats.filter(([, v]) => v >= 100).slice(0, 3); // the three biggest kinds, 100 market visitors or more
       if (crowds.length) parts.push(`crowds: ${crowds.map(([c, v]) => `${c} ${count(v)}`).join(", ")}`);
+      parts.push(townText(x));
       parts.push(e.wx ? `weather: ${weatherText(e.wx)}` : "weather: no forecast");
       if (e.labels && e.labels.size) parts.push(`also: ${[...e.labels].map(labelName).join(", ")}`);
       const a = ans[e.key];
@@ -1733,37 +1736,131 @@ const Redesign = (() => {
       const x = m.byKey[key];
       if (!x || !x.market) continue;
       const e = estimate(m, x), dd = parseDate(key);
-      later.push(`- ${DAY3[e.wd]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()}: est. ${pctText(e.pct)}, sales index ${index(e)}, ${near(x.total)} market visitors.`);
+      later.push(`- ${DAY3[e.wd]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()}: est. ${pctText(e.pct)}, sales index ${index(e)}, ${near(x.total)} market visitors, ${townText(x)}.`);
     }
     if (later.length) { L.push(`Further ahead, to the end of ${monthName(nextMonth)} (no forecast yet, so weather isn't counted):`); L.push(...later); }
+    L.push(...pastDays(m, topic, index));
     // The events from today to the end of next month, with each act's venue and size, from the listings' own notes
-    L.push(`Events from today to the end of ${monthName(nextMonth)} (each kind of crowd with its market visitors that day, then its largest parts: what, @ where, about how many attending; everyday visitors left out):`);
+    L.push(`Events from today to the end of ${monthName(nextMonth)} (${EVENTS_NOTE}):`);
     for (const mk of [thisMonth, nextMonth]) {
-      const days = monthDays(mk);
-      if (!days) { L.push(`- ${monthName(mk)}: its calendar isn't published yet, so its events aren't known to the app.`); continue; }
-      for (const key of Object.keys(days).sort()) {
-        if (key < C.todayKey() || key > lastKey) continue;
-        const kinds = {};
-        for (const it of days[key].items) {
-          const ev = it.ev;
-          if (ev.listingType === "visitors" || ev.category === "Miscellaneous") continue;
-          const k = (kinds[ev.category || "Other"] ||= { v: 0, acts: [], titles: [] });
-          k.v += it.v;
-          const acts = actsOf(ev).filter((a) => a.n >= 1000);
-          if (acts.length) k.acts.push(...acts);
-          else if (it.v >= 100 || (ev.totalAttendance || 0) >= 1000) k.titles.push(String(ev.title || "").replace(/^[^:]{0,30}:\s*/, "").slice(0, 70));
-        }
-        const list = Object.entries(kinds).filter(([, k]) => k.acts.length || k.titles.length).sort((a, b) => b[1].v - a[1].v).map(([c, k]) => {
-          const what = [...k.acts.sort((a, b) => b.n - a.n).slice(0, 4).map((a) => `${a.name.slice(0, 60)}${a.venue ? ` @ ${a.venue.slice(0, 40)}` : ""} ~${(a.n >= 1000 ? Math.round(a.n / 100) * 100 : a.n).toLocaleString("en-US")}`), ...k.titles.slice(0, 2)];
-          return `${c} (${count(k.v)} market visitors): ${what.join("; ")}`;
-        });
-        if (list.length) { const dd = parseDate(key); L.push(`- ${DAY3[dd.getDay()]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()}: ${list.join(" | ")}`); }
-      }
+      if (!monthDays(mk)) { L.push(`- ${monthName(mk)}: its calendar isn't published yet, so its events aren't known to the app.`); continue; }
+      L.push(...eventLines(mk, C.todayKey(), lastKey));
     }
-    const out = L.join("\n"); // the script takes up to 28,000 characters; cut at a line if it's ever longer
+    // What was on in the past, for the days the question is about
+    for (const [from, to, what] of topic.events) {
+      const lines = calendarMonths().filter((mk) => mk >= from.slice(0, 7) && mk <= to.slice(0, 7)).flatMap((mk) => eventLines(mk, from, to));
+      if (lines.length) L.push(`Past events, ${what} (${EVENTS_NOTE}):`, ...lines);
+    }
+    const out = L.join("\n"); // the script takes up to 60,000 characters; cut at a line if it's ever longer
     return out.length <= ASK_CONTEXT ? out : out.slice(0, out.lastIndexOf("\n", ASK_CONTEXT));
   }
-  const ASK_CONTEXT = 27900;
+  const ASK_CONTEXT = 59000;
+
+  // ---- the calendar's past, for Ask AI (Adam, 2026-12-26, 9:19 PM: "can we fix it so that the AI has access to past
+  // metrics?"). Every month's totals, added up here: left to add days itself, the AI gave 170,000 for a month of 191,000.
+  // Then a line for each past day: the last two weeks always, five when the question looks back, and every past month it's
+  // about. And what was on, for up to two of those months, or for the last two weeks when it's about "yesterday" or "last
+  // weekend". (The question decides, so most questions cost about what they did.)
+  const EVENTS_NOTE = "each kind of crowd with its market visitors that day, then its largest parts: what, @ where, about how many attending; everyday visitors left out";
+  const calendarMonths = () => { const out = []; for (let k = minOffset(); k <= maxOffset(); k++) { const { y, m } = monthFor(k); out.push(monthKey(y, m)); } return out; };
+  const monthLong = (mk) => `${MONTHS_LONG[Number(mk.slice(5)) - 1]} ${mk.slice(0, 4)}`;
+  let everyMonth = null;
+  function loadEveryMonth() { // also started when the question window opens, so the answer doesn't wait for it
+    everyMonth ||= (async () => {
+      const list = calendarMonths();
+      const got = await Promise.allSettled(list.map((mk) => { const [y, m] = mk.split("-").map(Number); return loadMonth(y, m - 1); }));
+      if (typeof Weather !== "undefined" && Weather.keepMonths) await Weather.keepMonths(list.filter((mk) => mk <= C.todayKey().slice(0, 7)));
+      if (got.some((r) => r.status !== "fulfilled" || !r.value.ok)) everyMonth = null; // no signal: try again with the next question
+    })().catch(() => { everyMonth = null; });
+    return everyMonth;
+  }
+  // A day as the Event Calendar shows it: market visitors with the weather, in all and by kind (app.js, withWeather)
+  function shownDay(x) {
+    const vw = visitorWeather(x.key, x.items), cats = {};
+    let total = 0;
+    x.items.forEach((it, i) => {
+      const f = vw && Math.abs(vw.factors[i] - 1) >= 0.005 ? vw.factors[i] : 1, v = f === 1 ? it.v : Math.max(1, Math.round(it.v * f)), k = it.ev._cat ? it.ev._cat.name : it.ev.category;
+      total += v;
+      cats[k] = (cats[k] || 0) + v;
+    });
+    return { x, total, cats: Object.entries(cats).sort((a, b) => b[1] - a[1]) };
+  }
+  const hotelsOn = (key) => { const r = cache.get(key.slice(0, 7)), v = r && r.ok && r.json.hotelOccupancy ? r.json.hotelOccupancy[key] : null; return typeof v === "number" ? v : null; };
+  const round1 = (v) => (Math.round(v / 100) * 100).toLocaleString("en-US");
+  const townText = (x) => { const h = hotelsOn(x.key); return `${h === null ? "" : `hotels ${h}%, `}${round1(x.downtown)} downtown`; };
+  // Which past months and days a question is about
+  const HOLIDAY_MONTHS = { 1: /new year'?s day|sugar bowl|king'?s day|twelfth night|\bmlk\b/, 2: /valentine|mardi gras|carnival|super bowl/, 3: /st\.? ?patrick|st\.? ?joseph/, 4: /easter|french quarter fest/, 5: /jazz ?fest|mother'?s day|memorial day/, 6: /father'?s day|juneteenth/, 7: /essence|fourth of july|july 4|independence day/, 9: /labor day|decadence/, 10: /halloween/, 11: /thanksgiving|black friday|bayou classic|veterans day/, 12: /christmas|hanukkah|new year'?s eve/ };
+  function askTopic(q) {
+    const t = String(q || "").toLowerCase(), now = C.todayKey().slice(0, 7), past = calendarMonths().filter((mk) => mk <= now), named = new Set();
+    MONTHS_LONG.forEach((name, i) => {
+      const short = MONTHS_SHORT[i].toLowerCase(), mk = past.filter((k) => Number(k.slice(5)) === i + 1).pop();
+      if (mk && (new RegExp(`\\b(${name.toLowerCase()}|${short}t?)\\b`).test(t) || (HOLIDAY_MONTHS[i + 1] && HOLIDAY_MONTHS[i + 1].test(t)))) named.add(mk);
+    });
+    if (/\b(last|previous|past|prior) month\b/.test(t) && past.length > 1) named.add(past[past.length - 2]);
+    const every = /\b(each|every|all|per)\b[^.?!]{0,24}\bmonths?\b|\bmonthly\b|\bmonths\b|\bmonth (by|over|to) month\b|\bhistor|\bso far\b|\bsince\b|\btrends?\b|\bever\b|\ball[- ]time\b|\bseasons?\b|\bthis year\b|\bthe year\b|\b(fall|autumn)\b/.test(t);
+    const justNow = /\byesterday\b|\blast (week|weekend|night|(sun|mon|tues?|wed|wednes|thu|thurs|fri|sat|satur)(day)?)\b|\bago\b|\brecent|\bearlier this (week|month)\b/.test(t);
+    const lately = justNow || /\bearlier\b|\bpast\b|\bprevious\b|\b(was|were|did|went|happened)\b/.test(t);
+    const months = every ? past : [...named].sort(), events = [...named].sort().slice(-2).map((mk) => [`${mk}-01`, mk === now ? C.keyOffset(-1) : `${mk}-31`, `${monthLong(mk)}${mk === now ? " so far" : ""}`]);
+    if ((justNow || (lately && !every && !named.size)) && !events.some(([, to]) => to >= C.keyOffset(-1))) events.push([C.keyOffset(-14), C.keyOffset(-1), "the last two weeks"]);
+    return { months, back: lately ? 35 : 14, events: events.filter(([from, to]) => from <= to) };
+  }
+  // Each month in one line. September and October 2026 were put together before locals and day-trippers had a listing of
+  // their own, so their totals can't be compared with later months' (the estimates allow for that: model, typFor)
+  function monthTotals(m) {
+    const today = C.todayKey(), now = today.slice(0, 7), ans = answersHere(), L = [];
+    L.push("Every month on the calendar, already added up by the app from each day's market visitors as the Event Calendar shows them (past days and the next two weeks with the weather counted). For a month's total, average or busiest days, use these figures as they are; never add days up yourself:");
+    for (const mk of calendarMonths()) {
+      const days = monthDays(mk);
+      if (!days) { L.push(`- ${monthLong(mk)}: ${mk > now ? "its calendar isn't published yet" : "its days couldn't be loaded just now"}.`); continue; }
+      const list = Object.keys(days).sort().map((k) => shownDay(days[k])), sum = (a) => a.reduce((t, d) => t + d.total, 0), total = sum(list), kinds = {};
+      for (const d of list) for (const [k, v] of d.cats) kinds[k] = (kinds[k] || 0) + v;
+      const say = (d) => { const dd = parseDate(d.x.key); return `${DAY3[dd.getDay()]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()} (${round1(d.total)})`; };
+      const top = [...list].sort((a, b) => b.total - a.total), byDay = DAY3.map((n, i) => { const ds = list.filter((d) => parseDate(d.x.key).getDay() === i); return ds.length ? `${n} ${round1(sum(ds) / ds.length)}` : null; }).filter(Boolean);
+      const gone = list.filter((d) => d.x.key < today), hotels = list.map((d) => hotelsOn(d.x.key)).filter((v) => v !== null);
+      const rep = Object.entries(ans).filter(([k]) => k.startsWith(mk)).map(([, a]) => REPORTED[a.answer] || a.answer), counts = [...new Set(rep)].map((w) => `${w} ${rep.filter((r) => r === w).length}`);
+      L.push(`- ${monthLong(mk)}${mk > now ? " (a coming month)" : ""}: about ${round1(total)} market visitors in all, about ${round1(total / list.length)} a day${mk === now && gone.length && gone.length < list.length ? ` (before today: about ${round1(sum(gone))}; today and the days still to come: about ${round1(total - sum(gone))})` : ""}. Busiest: ${top.slice(0, 3).map(say).join(", ")}. Quietest: ${say(top[top.length - 1])}. By kind of crowd: ${Object.entries(kinds).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${round1(v)}`).join(", ")}. An average day of each weekday: ${byDay.join(", ")}.${hotels.length ? ` Downtown hotels about ${Math.round(hotels.reduce((a, b) => a + b, 0) / hotels.length)}% full on average.` : ""}${rep.length ? ` The vendor's reports: ${counts.join(", ")}.` : ""}`);
+    }
+    if (calendarMonths().some((mk) => mk <= "2026-10")) L.push("Compare with care: September and October 2026 were put together before the calendar counted locals and day-trippers in a listing of their own, so their totals read lower than later months' for that reason too. September can be compared with October, and November with the months after it; the rise from October to November isn't all real growth, so say so if a question touches it.");
+    return L;
+  }
+  const REPORTED = { 1: "very busy", 2: "somewhat busy", 3: "normal", 4: "somewhat slow", 5: "very slow", "didn't work": "not worked" };
+  const wxShort = (wx) => (wx ? `${wx.wetHours.length ? `${HARD[hardness(wx.worst)]} ${wx.wetHours.length} of 7 hours` : "dry"}, high ${Math.round(wx.w.hi)}°F${wx.conds.includes("hot") ? ", very hot" : wx.conds.some((c) => /cold/i.test(c)) ? ", cold" : ""}` : "not known");
+  function pastDays(m, topic, index) {
+    const today = C.todayKey(), from = C.keyOffset(-topic.back), ans = answersHere(), L = [], left = [];
+    const keys = calendarMonths().filter((mk) => mk <= today.slice(0, 7)).flatMap((mk) => { const d = monthDays(mk), use = topic.months.includes(mk) || `${mk}-31` >= from; if (!use) left.push(monthLong(mk)); return d && use ? Object.keys(d).sort() : []; }).filter((k) => k < today && (k >= from || topic.months.includes(k.slice(0, 7))));
+    if (!keys.length) return L;
+    L.push(`Past days, one a line: the day | market visitors, as the Event Calendar shows them | its biggest kinds of crowds | downtown hotels, how full | visitors downtown | weather in market hours | est. sales, compared with their average for that weekday that month | sales index | what the vendor reported, if they did.${left.length ? ` (The days of ${left.join(", ")} come along when a question names the month.)` : ""}`);
+    let mk = "";
+    for (const k of keys) {
+      const x = monthDays(k.slice(0, 7))[k], d = shownDay(x), e = x.market ? estimate(m, m.byKey[k] || x) : null, dd = parseDate(k), a = ans[k], h = hotelsOn(k);
+      if (mk !== k.slice(0, 7)) { mk = k.slice(0, 7); L.push(`${monthLong(mk)}:`); }
+      L.push(`${DAY3[dd.getDay()]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()} | ${round1(d.total)} | ${d.cats.filter(([, v]) => v >= 100).slice(0, 3).map(([c, v]) => `${c} ${round1(v)}`).join(", ")} | ${h === null ? "?" : `${h}%`} | ${round1(x.downtown)} | ${wxShort(e && e.wx)} | ${e ? pctText(e.pct) : "?"} | ${e ? index(e) : "?"}${a ? ` | ${REPORTED[a.answer] || a.answer}` : ""}`);
+    }
+    return L;
+  }
+  // What's on, day by day: each kind of crowd with its largest parts, from the listings' own notes
+  function eventLines(mk, from, to) {
+    const days = monthDays(mk) || {}, L = [];
+    for (const key of Object.keys(days).sort()) {
+      if (key < from || key > to) continue;
+      const kinds = {};
+      for (const it of days[key].items) {
+        const ev = it.ev;
+        if (ev.listingType === "visitors" || ev.category === "Miscellaneous") continue;
+        const k = (kinds[ev.category || "Other"] ||= { v: 0, acts: [], titles: [] });
+        k.v += it.v;
+        const acts = actsOf(ev).filter((a) => a.n >= 1000);
+        if (acts.length) k.acts.push(...acts);
+        else if (it.v >= 100 || (ev.totalAttendance || 0) >= 1000) k.titles.push(String(ev.title || "").replace(/^[^:]{0,30}:\s*/, "").slice(0, 70));
+      }
+      const list = Object.entries(kinds).filter(([, k]) => k.acts.length || k.titles.length).sort((a, b) => b[1].v - a[1].v).map(([c, k]) => {
+        const what = [...k.acts.sort((a, b) => b.n - a.n).slice(0, 4).map((a) => `${a.name.slice(0, 60)}${a.venue ? ` @ ${a.venue.slice(0, 40)}` : ""} ~${(a.n >= 1000 ? Math.round(a.n / 100) * 100 : a.n).toLocaleString("en-US")}`), ...k.titles.slice(0, 2)];
+        return `${c} (${count(k.v)} market visitors): ${what.join("; ")}`;
+      });
+      if (list.length) { const dd = parseDate(key); L.push(`- ${DAY3[dd.getDay()]} ${MONTHS_SHORT[dd.getMonth()]} ${dd.getDate()}: ${list.join(" | ")}`); }
+    }
+    return L;
+  }
   // The parts of a listing, from its notes ("• Billy Strings (arena) (Smoothie King Center): about 17,221 …")
   function actsOf(ev) {
     const out = [];
@@ -1781,7 +1878,7 @@ const Redesign = (() => {
   // (assets/ask-claudia.js; Adam, 2026-12-26, 7:37 PM)
   const askHead = `<h2 class="pr-10"><span class="rd-serif rd-ask-title">Ask AI</span></h2>`;
   const her = () => (typeof AskClaudia !== "undefined" ? AskClaudia : { stand() {}, thinking() {} }); // its file loads after this one
-  const askNote = `<p class="mt-3 text-xs text-stone-500">Answers are written by Claude, an AI made by Anthropic, using what this calendar knows about your days and the events ahead (sent anonymously with your question). It can't search the internet, and answers can be wrong. Please don't include names or contact details.</p>`;
+  const askNote = `<p class="mt-3 text-xs text-stone-500">Answers are written by Claude, an AI made by Anthropic, using what this calendar knows about your days and the events, past and coming (sent anonymously with your question). It can't search the internet, and answers can be wrong. Please don't include names or contact details.</p>`;
   // Her credits stay with her: the README of namebracelets/claudia
   const askCredits = `<details class="mt-1"><summary class="min-h-10 inline-flex items-center text-sm font-semibold text-emerald-800 underline cursor-pointer">About Claudia</summary><p class="text-xs text-stone-500">Claudia is an open character by anabology (claudia.gallery). This is fan work, not affiliated with Anthropic. She reads Claude's answers with a voice made on your own device, so nothing you hear is sent anywhere. Voice: Kyutai Pocket TTS (CC BY 4.0), with a sample from an open Piper voice trained on LibriTTS-R (CC BY 4.0). Face: LivePortrait (MIT) and EdTalk (Apache 2.0); mouth measurements from CREMA-D (ODbL). Pronunciation: eSpeak NG (GPL 3.0) and the CMU Pronouncing Dictionary.</p></details>`;
   const plain = (s) => escapeHtml(String(s || "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, ""));
@@ -1812,6 +1909,7 @@ const Redesign = (() => {
         <div class="mt-2">${C.btn('data-rd="ask-send"', "Ask", true)}</div>
       </form>${askNote}${more}</div>`);
     her().stand(C.box());
+    setTimeout(loadEveryMonth, 600); // once the window is drawn, so the past is ready by the time they've typed
     const box = C.box().querySelector("#rd-askq");
     if (box) { try { box.focus({ preventScroll: true }); } catch { box.focus(); } }
   }
@@ -1827,7 +1925,7 @@ const Redesign = (() => {
     say("Asking… this usually takes a few seconds.", true);
     her().thinking();
     let r = null;
-    try { r = await codes({ action: "ask", vendorId: C.vendorId(), question: q, context: await askContext() }, 60000); } catch { /* below */ }
+    try { r = await codes({ action: "ask", vendorId: C.vendorId(), question: q, context: await askContext(q) }, 60000); } catch { /* below */ }
     asking = false;
     const day = r && /^\d{4}-\d\d-\d\d$/.test(r.day) ? r.day : C.todayKey();
     if (r && r.ok) saveAsk(day, q, r.answer);
@@ -1971,6 +2069,6 @@ const Redesign = (() => {
     tourSteps();
   }
 
-  return { on, start, visitorWeather, visitorWeatherNote, _fadeFor: fadeFor, _comfort: comfort, _model: model, _usualFactor: usualFactor, _giftSeason: giftSeason, _askContext: () => askContext(), _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
+  return { on, start, visitorWeather, visitorWeatherNote, _fadeFor: fadeFor, _comfort: comfort, _model: model, _usualFactor: usualFactor, _giftSeason: giftSeason, _askContext: (q) => askContext(q), _askTopic: (q) => askTopic(q), _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
     _showTab: showTab, _sales: () => sales, _estimate: (key) => { const m = model(); return m.byKey[key] ? estimate(m, m.byKey[key]) : null; } };
 })();
