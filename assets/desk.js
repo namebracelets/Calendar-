@@ -5,7 +5,7 @@
 //  - Left column: the title and description, the month name with ‹ › and the three month buttons, then the green buttons
 //    (HOW IT WORKS, YOUR DAYS, and GET THE APP, or SHARE THE APP in the app).
 //  - Right column: Claudia with her box, then the Categories key (Event Calendar) or Ask AI (Estimated Sales). (Both
-//    columns: Adam, 2026-12-26, 6:45 PM.) A click on Claudia opens the Ask AI window (assets/ask-claudia.js).
+//    columns: Adam, 2026-12-26, 6:45 PM.) A click on Claudia opens the Ask AI window; her face is live, over a still picture (assets/ask-claudia.js).
 //  - In each column the gaps between these, and above and below them, are all the same (index.html; Adam, 7:37 PM).
 //  - The calendar fills the window's height. Each day shows its biggest events first, as many as fit, then "+N more";
 //    when every event fits, the text grows (up to a little more than the usual size).

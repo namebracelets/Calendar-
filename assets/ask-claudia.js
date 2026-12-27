@@ -1,21 +1,29 @@
-// Claudia reads Ask AI's answers aloud (Adam, 2026-12-26, 7:37 PM: "The first thing I would like to do, regardless of what
-// else is possible, is to allow Claudia to speak Claude's answers to whatever questions they enter"). No microphone: "any
-// user input within the app will be limited to taps/clicks or typing."
-// She stands in the Ask AI window (assets/redesign.js, askWindow): small beside the title while a vendor types, large
-// beside or above the answer. Her voice is made on the vendor's own phone or computer, so nothing is sent anywhere and
-// nothing is charged to the Claude account behind Ask AI. Her files are in the repository namebracelets/claudia (its
-// README has her rules), at /claudia/ on the same address.
-//  - Her code (0.2 MB) loads when the window opens. Her face (6 MB) and, once on each device, her voice (69 MB) load only
-//    after a tap on "Hear Claudia read it".
-//  - After that she reads each new answer by herself, until the vendor turns that off (fm:claudia {auto: 1 or 0}).
+// Claudia in the calendar: her live face, wherever her box is, and her voice, which reads Ask AI's answers.
+//  - Her voice (Adam, 2026-12-26, 7:37 PM): "The first thing I would like to do, regardless of what else is possible, is to
+//    allow Claudia to speak Claude's answers to whatever questions they enter". No microphone: "any user input within the
+//    app will be limited to taps/clicks or typing."
+//  - Her face, always (Adam, 10:36 PM, and 2026-12-27, 1:06 AM: "set up the idle movements"): "Claudia's movements and
+//    facial expressions active in whatever box she is in at any point (and on whatever device) within the app, even when
+//    she is not actively speaking and/or answering questions".
+// Both are made on the vendor's own phone or computer, so nothing is sent anywhere and nothing is charged to the Claude
+// account behind Ask AI. Her files are in the repository namebracelets/claudia (its README has her rules), at /claudia/ on
+// the same address.
+//  - There is one of her: the same live face moves between her drifting window (assets/float.js), the computer's right
+//    column (assets/desk.js) and the Ask AI window (assets/redesign.js, askWindow), over the still picture in each.
+//  - A moment after the calendar is up, her code and her resting face load (1.2 MB of files, about 1 MB to download), once
+//    on each device. She breathes, blinks, glances and smiles, 30 pictures a second, and rests whenever nobody can see her.
+//  - The still picture stays where a device is set to reduce motion or save data, or can't draw her smoothly.
+//  - The mouths she talks with (5 MB) and, once on each device, her voice (69 MB) load only after a tap on "Hear Claudia
+//    read it". After that she reads each new answer by herself, until the vendor turns that off (fm:claudia {auto: 1 or 0}).
 //  - Closing the window, leaving the page or tapping Stop quiets her.
 const AskClaudia = (() => {
-  const FILES = "/claudia/claudia.js", KEY = "fm:claudia", SIZE = "75 MB";
+  const CODE = "/claudia/claudia.js", FILES = "/claudia/", REST = "/claudia/img/", KEY = "fm:claudia", SIZE = "75 MB";
   const CSS = `
+    .cl-win, .fl-pic { position: relative; }
     .ac-win { position: relative; overflow: hidden; border-radius: 14px; background: #0b0c11; box-shadow: 0 0 0 2px #ffc72c; }
-    .ac-her, .ac-still { position: absolute; inset: 0; width: 100%; height: 100%; }
-    .ac-still { display: block; object-fit: cover; object-position: 50% 55%; transition: opacity .4s; }
-    .ac.live .ac-still { opacity: 0; }
+    .ac-her { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .5s; }
+    .ac-her.up { opacity: 1; }
+    .ac-still { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; object-position: 50% 55%; }
     .ac-go { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 46px; margin-top: 10px; padding: 8px 14px; border: 0; border-radius: 12px; color: #fff; font-size: 16px; line-height: 1.25; font-weight: 700; cursor: pointer; background: linear-gradient(#7e22ce, #7e22ce) 0 0 / var(--done, 0%) 100% no-repeat #581c87; }
     .ac-go:hover { background-color: #6b21a8; }
     .ac-go[disabled] { cursor: default; background-color: #581c87; }
@@ -42,6 +50,7 @@ const AskClaudia = (() => {
       .rd-ask-intro .ac-win { width: 104px; height: 130px; }
     }`;
   const ICON = { play: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.2v13.6a.8.8 0 0 0 1.2.7l10.9-6.8a.8.8 0 0 0 0-1.4L6.2 2.5A.8.8 0 0 0 5 3.200z"/></svg>', stop: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="2"/></svg>', none: "" };
+  const $ = (id) => document.getElementById(id);
   const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...o })); } catch { /* storage blocked */ } };
   const auto = () => saved().auto;
@@ -58,8 +67,9 @@ const AskClaudia = (() => {
 
   const load = () => (code ??= new Promise((ok, no) => {
     if (typeof Claudia !== "undefined") return ok();
+    window.CLAUDIA_FILES = new URL(FILES, location.href).href;
     const s = document.createElement("script");
-    s.src = FILES;
+    s.src = CODE;
     s.onload = ok;
     s.onerror = () => { code = null; s.remove(); no(new Error("Claudia's files can't be reached")); };
     document.head.appendChild(s);
@@ -72,18 +82,117 @@ const AskClaudia = (() => {
     } catch { return false; }
   }
 
-  function build() {
+  // ---------------------------------------------------------------- her live face: one of her, in whichever box she's in
+  // How each still picture was cut from her 1024-point picture: its width and height, how many points fill the width, and
+  // from how far down. Her live face takes the same place, so she comes alive without a jump.
+  const CUTS = { large: [320, 400, 800, 12], tall: [160, 186, 900, 0], wide: [165, 120, 1240, 0] };
+  const SLOW_DAYS = 30;
+  let roam = null; // her element: it moves from box to box with her face in it
+  let up = false, off = null, spot = null, seen = true, timer = 0;
+  const calm = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+  let gl = null; // whether this device's graphics chip can draw her (software alone would wear out the battery)
+  const draws = () => (gl ??= (() => { try { const x = document.createElement("canvas").getContext("webgl", { failIfMajorPerformanceCaveat: true }); if (!x) return false; const end = x.getExtension("WEBGL_lose_context"); if (end) end.loseContext(); return true; } catch { return false; } })());
+  const slow = () => Date.now() - (saved().slow || 0) < SLOW_DAYS * 864e5;
+  const may = () => !calm.matches && !(navigator.connection && navigator.connection.saveData) && !slow() && draws();
+
+  // The Ask AI window while it's open; otherwise the computer's column, or her drifting window if this month has one
+  function box() {
+    if (open && el && el.isConnected) return { at: el.querySelector(".ac-win") };
+    const d = document.querySelector("#desk-right .cl-win"), f = document.querySelector(".fl-claudia .fl-pic");
+    return d ? { at: d, cut: CUTS.large, down: 0.4 } : f ? { at: f, cut: CUTS[f.dataset.cut], down: 0.3 } : null;
+  }
+  function frame(w, h) {
+    if (!spot || !spot.cut) { const q = Math.min(Math.max(h, w * 0.9), w * 1.3) * 1.01; return { s: q / 1024, x: w / 2 - 0.505 * q, y: Math.min(0, Math.max(h - q, h * 0.5 - 0.55 * q)) }; }
+    const [iw, ih, pts, top] = spot.cut, c = Math.max(w / iw, h / ih), s = (iw / pts) * c;
+    return { s, x: w / 2 - 0.505 * 1024 * s, y: (h - ih * c) * spot.down - top * s };
+  }
+  const watch = window.IntersectionObserver ? new IntersectionObserver((list) => { const e = list[list.length - 1]; if (spot && e.target === spot.at) { seen = e.isIntersecting; rest(); } }) : null;
+  // On phones a window over the calendar covers her; on computers she's beside it
+  const COVERS = ["modal", "weather-modal", "checkin-modal"];
+  const covered = () => !open && !document.body.classList.contains("desk") && COVERS.some((id) => { const m = $(id); return m && !m.classList.contains("hidden"); });
+  function rest() { // she stops moving while nobody can see her
+    if (!up) return;
+    const v = !spot || !seen || covered() || (!open && !may());
+    if (v !== off) { off = v; Claudia.parts.Face.size({ off: v }); }
+  }
+  const pace = (s) => { if (up) Claudia.parts.Face.size({ beat: s === "speaking" || s === "breathing" || s === "loading" ? 0 : 1000 / 30 }); };
+  // Called whenever her box may have changed: a new month, tab or window size, the Ask AI window opening or closing
+  function settle() {
+    const b = box();
+    if (!b || !spot || b.at !== spot.at) {
+      if (watch) { watch.disconnect(); if (b) watch.observe(b.at); }
+      seen = true;
+    }
+    spot = b;
+    if (roam) {
+      if (!b || (!open && !may())) roam.remove(); // the still picture alone
+      else if (roam.parentNode !== b.at) { b.at.append(roam); if (up) her.fit(); }
+    }
+    rest();
+    if (b && !her && may()) soon();
+  }
+  function soon() {
+    if (open) { clearTimeout(timer); timer = 0; return void begin().catch(() => {}); }
+    if (timer) return;
+    const quiet = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 3000 }) : (f) => setTimeout(f, 1);
+    const go = () => { timer = setTimeout(() => quiet(() => { timer = 0; if (box() && may()) begin().catch(() => {}); }), 1200); }; // the calendar first
+    if (document.readyState === "complete") go(); else { timer = -1; addEventListener("load", go, { once: true }); }
+  }
+  const begin = () => load().then(appear);
+  function appear() {
+    if (her) return her;
+    style();
+    roam = document.createElement("div");
+    roam.className = "ac-her";
+    roam.setAttribute("aria-hidden", "true"); // the still picture under her has her name
+    const b = box();
+    if (b) { spot = b; b.at.append(roam); }
+    const F = Claudia.parts.Face, face = F.load; // her own code doesn't say when her face is up
+    F.load = (...a) => { const p = face(...a); p.then(() => setTimeout(() => { up = true; off = null; pace(status); settle(); if (roam.isConnected) her.fit(); roam.classList.add("up"); if (!open) feel(); }, 0), () => {}); return p; };
+    her = Claudia.show(roam, { idle: REST, frame, onstate: heard });
+    return her;
+  }
+  // A device that can't keep up goes back to the still picture, and isn't asked again for a month
+  function feel() {
+    let n = 0, late = 0, last = 0;
+    const later = () => setTimeout(() => requestAnimationFrame(look), 1500);
+    const look = (t) => {
+      if (off || open || document.hidden) { last = 0; return void later(); }
+      if (last) { n++; if (t - last > 45) late++; }
+      last = t;
+      if (n < 90) return void requestAnimationFrame(look);
+      if (late > n / 2) { save({ slow: Date.now() }); settle(); }
+    };
+    later();
+  }
+  // What her own code says she's doing
+  function heard(s, p) {
+    if (s === "loading") { if (status === "loading") { done = Math.min(99, p || 0); draw(); } pace(s); return; }
+    pace(s);
+    if (s !== "speaking" || status !== "loading") return;
+    const job = Claudia.parts.Voice.job; // without her voice, her own code goes on moving her lips: stop instead, and say so
+    if (job && job.mode === "silent") { turn++; status = kept ? "silent" : "lost"; setTimeout(() => { her.stop(); draw(); }, 0); return; }
+    status = "speaking"; kept = true; draw();
+  }
+
+  // ---------------------------------------------------------------- the Ask AI window
+  function style() {
+    if ($("ac-css")) return;
     const st = document.createElement("style");
+    st.id = "ac-css";
     st.textContent = CSS;
     document.head.appendChild(st);
+  }
+  function build() {
+    style();
     el = document.createElement("div");
     el.className = "ac";
-    el.innerHTML = `<div class="ac-win"><div class="ac-her"></div><img class="ac-still" alt="Claudia" draggable="false"></div>
+    el.innerHTML = `<div class="ac-win"><img class="ac-still" alt="Claudia" draggable="false"></div>
       <div class="ac-side"><button type="button" class="ac-go"></button><p class="ac-note" aria-live="polite"></p><p class="ac-auto"><span></span> <button type="button"></button></p></div>`;
     el.querySelector(".ac-go").addEventListener("click", () => (status === "speaking" ? stop() : read(true)));
     el.querySelector(".ac-auto button").addEventListener("click", () => { save({ auto: auto() === 1 ? 0 : 1 }); draw(); });
     // The window closed, or another one took its place
-    const m = document.getElementById("checkin-modal");
+    const m = $("checkin-modal");
     if (m) new MutationObserver(() => { if (open && (m.classList.contains("hidden") || !el.isConnected)) leave(); }).observe(m, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") stop(); });
   }
@@ -111,48 +220,35 @@ const AskClaudia = (() => {
 
   // Put her in the window that was just drawn. answer: today's answer, or nothing while the vendor types; fresh: it has
   // only just arrived
-  function stand(box, answer, fresh) {
-    const spot = box.querySelector("[data-claudia]");
-    if (!spot) return;
+  function stand(win, answer, fresh) {
+    const place = win.querySelector("[data-claudia]");
+    if (!place) return;
     if (!el) build();
     el.querySelector(".ac-still").src = picture(answer);
-    spot.replaceWith(el);
+    place.replaceWith(el);
     open = true;
     document.body.classList.add("ac-open");
     if (words !== (answer || "") || !answer) { turn++; if (her) her.stop(); status = "idle"; }
     words = answer || "";
-    if (her) { her.think(false); her.unhide(); }
+    if (her) her.think(false);
     load().catch(() => {});
+    settle();
     onDevice().then((v) => { kept = v; draw(); });
     draw();
     if (answer) { // the top of the window, where she is
-      box.scrollTop = 0;
+      win.scrollTop = 0;
       const go = el.querySelector(".ac-go");
       if (!go.hidden) go.focus({ preventScroll: true });
       if (fresh && auto() === 1) read(false);
     }
   }
-  // Her live face, in place of the picture. Called in a tap whenever possible: iPhones allow sound only from there
-  function appear() {
-    if (!her) {
-      const F = Claudia.parts.Face, face = F.load; // her own code doesn't say when her face is up
-      F.load = (...a) => { const p = face(...a); p.then(() => el.classList.add("live")); return p; };
-      her = Claudia.show(el.querySelector(".ac-her"), { zoom: 1.01, sleep: 20, onstate: (s, p) => {
-        if (s === "loading") { if (status === "loading") { done = Math.min(99, p || 0); draw(); } return; }
-        if (s === "breathing" || s === "speaking") el.classList.add("live");
-        if (s !== "speaking" || status !== "loading") return;
-        const job = Claudia.parts.Voice.job; // without her voice, her own code goes on moving her lips: stop instead, and say so
-        if (job && job.mode === "silent") { turn++; status = kept ? "silent" : "lost"; setTimeout(() => { her.stop(); draw(); }, 0); return; }
-        status = "speaking"; kept = true; draw();
-      } });
-    }
-    her.unhide();
-    her.wake();
-  }
-  // The vendor has just tapped Ask: get her ready meanwhile, if she reads the answers here
+  // The vendor has just tapped Ask: she thinks too, and gets her voice ready if she reads the answers here
   function thinking() {
-    if (!el || !can() || auto() !== 1 || typeof Claudia === "undefined") return;
-    try { appear(); her.think(true); her.load().catch(() => {}); } catch { /* she can still try when the answer comes */ }
+    if (!el || !open || typeof Claudia === "undefined") return;
+    try {
+      if (auto() === 1 && can()) { appear(); her.wake(); her.load().catch(() => {}); }
+      if (her) her.think(true);
+    } catch { /* she can still try when the answer comes */ }
   }
   async function read(tapped) {
     if (!words) return;
@@ -166,6 +262,9 @@ const AskClaudia = (() => {
       if (typeof Claudia === "undefined") await load();
       if (me !== turn) return;
       appear();
+      her.wake(); // in the tap whenever possible: iPhones allow sound only from there
+      if (!roam.isConnected && spot) { spot.at.append(roam); if (up) her.fit(); } // a tap asks for her live, even where her still picture is the rule
+      if (up) { off = false; Claudia.parts.Face.size({ off: false }); }
       her.think(false);
       if (tapped && auto() === undefined) save({ auto: 1 });
       how = await her.say(spoken(words));
@@ -185,8 +284,12 @@ const AskClaudia = (() => {
     open = false;
     document.body.classList.remove("ac-open");
     stop();
-    if (her) her.hide();
+    if (her) her.think(false);
+    settle(); // back to her box on the calendar
   }
+
+  for (const id of COVERS) { const m = $(id); if (m) new MutationObserver(rest).observe(m, { attributes: true, attributeFilter: ["class"] }); }
+  if (calm.addEventListener) calm.addEventListener("change", settle);
 
   // ---------------------------------------------------------------- the answer's words, the way people say them
   // "+18%" is "plus eighteen percent", "Sat Jan 2" is "Saturday, January second", "10 AM–5 PM" is "ten A M to five P M".
@@ -249,5 +352,5 @@ const AskClaudia = (() => {
     return t.replace(/\band\/or\b/g, "and or").replace(/([A-Za-z])\/(?=[A-Za-z])/g, "$1 and ").replace(/ {2,}/g, " ").trim();
   }
 
-  return { stand, thinking, spoken, _status: () => ({ status, done, kept, words }) };
+  return { stand, thinking, settle, spoken, _status: () => ({ status, done, kept, words, up, off, in: spot && (spot.at.closest("button, .ac-win") || spot.at).className, alive: up && !off && !!roam && roam.isConnected }) };
 })();
