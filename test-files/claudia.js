@@ -378,7 +378,7 @@ const Voice = (() => {
       if (this.w) return this.ready;
       const go = src => { const w = this.w = new Worker(src, { type: 'module' }); return new Promise((ok, no) => { w.onmessage = ({ data: d }) => { if (d.t === 'load') { this.pct = d.p; V.onchange(); } else if (d.t === 'ready') { this.pct = 100; V.onchange(); ok(); } else if (d.t === 'fail') no(Error(d.m)); else { if (d.took && d.k?.len) { const v = d.took / d.k.len, w = d.work; this.speed = this.speed ? lerp(this.speed, v, .4) : v; if (w?.frames) this.work = { mind: w.mind / w.frames, sound: w.sound / w.frames, rest: Math.max(0, d.took - w.mind) / w.frames, quick: w.quick, two: w.two }; V.onchange(true); } this.wait.get(d.id)?.(d); this.wait.delete(d.id); } }; w.onerror = e => { e.preventDefault?.(); no(Error(e.message || 'worker')); }; w.postMessage({ t: 'load' }); }); };
       // if this device can't run her voice (too little memory, or an older browser), her first, simpler voice steps in
-      this.ready = go(KITDIR + 'voice/speak15.js').catch(e => { console.warn('her voice:', e.message); this.w.terminate(); this.simple = true; this.pct = 0; return go(KITDIR + 'voice/speak8.js'); });
+      this.ready = go(window.CLAUDIA_VOICE || KITDIR + 'voice/speak15.js').catch(e => { console.warn('her voice:', e.message); this.w.terminate(); this.simple = true; this.pct = 0; return go(KITDIR + 'voice/speak8.js'); });
       this.ready.catch(() => { ownOk = false; this.wait.forEach(f => f({ fail: 'load' })); this.wait.clear(); V.onchange(true); }); return this.ready;
     },
     /* a few lines come ready-made, so she can say hello before the voice has loaded */

@@ -27,8 +27,11 @@ ADDS = {"assets/admin.js": "assets/vendor/", "test-files/ask-claudia.js": '"test
 JOBS = {"build-weather-normals.yml": "write", "snapshot-pages.yml": "write", "station-weather.yml": "write",
         "security-scan.yml": "read"}
 EXCEL = ("assets/vendor/xlsx-0.20.3.full.min.js", "cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41")
-# Claudia's face and voice in one file, as in her repository plus her resting face (2026-12-27), by its SHA-256
-CLAUDIA = ("test-files/claudia.js", "94a14f0e0ba547e7c5d35c4441e779d615be4983c5a935594529c573b66e3746")
+# Claudia's own files on the test copy, by their SHA-256: her code (as in her repository, plus her resting face, 2026-12-27), the
+# worker that makes her voice, and the samples of the original Claudia's voice (data; .wasm is only the name)
+CLAUDIA = {"test-files/claudia.js": "239f178aa8c2c20581c97efae58ee1a0aba93dc439f68a6c45c0b630b9c36108",
+           "test-files/speak15.js": "8b3698059be22dfb85d7b387ff622281da90488828c15cdb63868cd5dc353eaf",
+           "test-files/moods13.wasm": "79fa3e03896c3aecddba7a65ea3aad6333a6676decbeabe4f07559bd0bc0645a"}
 # The short address's two pages each hold one small script (straight to the calendar), by its SHA-256
 INLINE = {"index.html": "723632e0b04b23dab50af943106d7de4ad1146a9e1104c20cdc7a96276fbbf57", "app/index.html": "4ffd5372696d307d2c67293bebd1d3ce8937feac8f92b4882b86df38efd60cf1"}
 
@@ -119,13 +122,13 @@ def check(folder, root=False):
         where = f"short address: {name}" if root else name
         looked += 1
         if os.path.islink(path): bad(where, "a link to another file"); continue
-        if ext not in KINDS: bad(where, "a kind of file this site has never had"); continue
         raw = open(path, "rb").read()
+        if name in CLAUDIA and not root:
+            if hashlib.sha256(raw).hexdigest() != CLAUDIA[name]: bad(where, "one of Claudia's own files changed")
+            continue
+        if ext not in KINDS: bad(where, "a kind of file this site has never had"); continue
         if name == EXCEL[0]:
             if hashlib.sha256(raw).hexdigest() != EXCEL[1]: bad(where, "the Excel reader isn't SheetJS's official file")
-            continue
-        if name == CLAUDIA[0] and not root:
-            if hashlib.sha256(raw).hexdigest() != CLAUDIA[1]: bad(where, "Claudia's code changed")
             continue
         if ext == ".png":
             if not raw.startswith(b"\x89PNG\r\n\x1a\n") or not raw.endswith(b"IEND\xaeB`\x82"): bad(where, "a picture with something added")
