@@ -22,11 +22,13 @@ CONNECT["test.html"] = CONNECT["index.html"]                      # the test cop
 KINDS = {".html", ".js", ".css", ".json", ".md", ".svg", ".png", ".webp", ".webmanifest", ".csv", ".gs", ".mjs", ".py", ".yml",
          ".pem", ".txt", ".nojekyll"}                             # .webp: Claudia's pictures (2026-12-26)
 # Scripts that may add one script to their page, and which: the admin page its Excel reader; the test copy's question window
-# Claudia, from Adam's own repository at the same address (2026-12-26)
-ADDS = {"assets/admin.js": "assets/vendor/", "test-files/ask-claudia.js": '"/claudia/claudia.js"'}
+# Claudia (2026-12-26). Her pictures and voice come from Adam's own repository at the same address
+ADDS = {"assets/admin.js": "assets/vendor/", "test-files/ask-claudia.js": '"test-files/claudia.js?v='}
 JOBS = {"build-weather-normals.yml": "write", "snapshot-pages.yml": "write", "station-weather.yml": "write",
         "security-scan.yml": "read"}
 EXCEL = ("assets/vendor/xlsx-0.20.3.full.min.js", "cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41")
+# Claudia's face and voice in one file, as in her repository plus her resting face (2026-12-27), by its SHA-256
+CLAUDIA = ("test-files/claudia.js", "94a14f0e0ba547e7c5d35c4441e779d615be4983c5a935594529c573b66e3746")
 # The short address's two pages each hold one small script (straight to the calendar), by its SHA-256
 INLINE = {"index.html": "723632e0b04b23dab50af943106d7de4ad1146a9e1104c20cdc7a96276fbbf57", "app/index.html": "4ffd5372696d307d2c67293bebd1d3ce8937feac8f92b4882b86df38efd60cf1"}
 
@@ -121,6 +123,9 @@ def check(folder, root=False):
         raw = open(path, "rb").read()
         if name == EXCEL[0]:
             if hashlib.sha256(raw).hexdigest() != EXCEL[1]: bad(where, "the Excel reader isn't SheetJS's official file")
+            continue
+        if name == CLAUDIA[0] and not root:
+            if hashlib.sha256(raw).hexdigest() != CLAUDIA[1]: bad(where, "Claudia's code changed")
             continue
         if ext == ".png":
             if not raw.startswith(b"\x89PNG\r\n\x1a\n") or not raw.endswith(b"IEND\xaeB`\x82"): bad(where, "a picture with something added")

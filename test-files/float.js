@@ -7,7 +7,7 @@
 //    icon can keep floating around in the top-left section if there is room, even after five days").
 //  - Claudia (phones, tablets and small windows; computers have her in the right column, assets/desk.js): at the bottom
 //    while Get the app is at the top, otherwise at the top. As big as the squares allow, with a sliver above and below.
-//    A tap opens the Ask AI window, where she reads the answer (assets/ask-claudia.js).
+//    A tap opens the Ask AI window, where she reads the answer. Her face is live, over a still picture: assets/ask-claudia.js.
 //  - Either place needs two empty squares; when only one has them, both windows share it.
 // The movement runs as plain linear animations from one bounce to the next, so the page does almost nothing in between.
 // It stops while the page is hidden or a finger is on a window, and never starts for people who ask for less motion.
@@ -21,7 +21,8 @@ const Floaters = (() => {
     .fl-app .fl-dot { flex: none; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(6,78,59,.4); }
     .fl-app .fl-cap { font-weight: 700; line-height: 1.15; color: #065f46; background: rgba(255,255,255,.92); padding: 1px 4px; border-radius: 5px; white-space: nowrap; }
     .fl-claudia { display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; background: #581c87; }
-    .fl-claudia img { flex: 1 1 0; min-height: 0; object-position: 50% 30%; }
+    .fl-claudia .fl-pic { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
+    .fl-claudia img { position: absolute; inset: 0; object-position: 50% 30%; }
     .fl-claudia::after { content: ""; position: absolute; inset: 0; border-radius: 10px; box-shadow: inset 0 0 0 2px #ffc72c; pointer-events: none; }
     body.ac-open .fl-claudia { visibility: hidden; } /* she's in the Ask AI window */
     .fl-claudia .fl-band { flex: none; padding: 1px 0 3px; background: #581c87; color: #fff; font-weight: 700; line-height: 1.12; text-align: center; white-space: nowrap; }`;
@@ -55,7 +56,7 @@ const Floaters = (() => {
     b.dataset.askClaudia = "";
     b.setAttribute("aria-label", "Claudia: tap for AI");
     const px = Math.max(8, Math.min(15, (w - 6) / 5.3)), pic = w / (h - px * 1.12 - 4) > 1.02 ? "wide" : "tall"; // her whole face shows above the banner
-    b.innerHTML = `<img src="test-files/claudia-${pic}.webp" alt="" draggable="false"><span class="fl-band" style="font-size:${px.toFixed(1)}px">Tap for AI</span>`;
+    b.innerHTML = `<span class="fl-pic" data-cut="${pic}"><img src="test-files/claudia-${pic}.webp" alt="" draggable="false"></span><span class="fl-band" style="font-size:${px.toFixed(1)}px">Tap for AI</span>`;
     return b;
   }
 
@@ -101,7 +102,8 @@ const Floaters = (() => {
   }
 
   function clear() { for (const r of rooms) { r.run.stop(); r.el.remove(); } rooms = []; }
-  function place() {
+  function place() { put(); if (typeof AskClaudia !== "undefined") AskClaudia.settle(); } // her live face moves to her new window, or the computer's column
+  function put() {
     const grid = document.querySelector("#calendar .cal-days");
     clear();
     const pick = document.getElementById("pick-banner");
