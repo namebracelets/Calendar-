@@ -1,7 +1,8 @@
 // Claudia in the calendar: her live face, wherever her box is, and her voice, which reads Ask AI's answers.
 //  - Her voice (Adam, 2026-12-26, 7:37 PM): "The first thing I would like to do, regardless of what else is possible, is to
 //    allow Claudia to speak Claude's answers to whatever questions they enter". No microphone: "any user input within the
-//    app will be limited to taps/clicks or typing."
+//    app will be limited to taps/clicks or typing." It's the original Claudia's voice (2026-12-27; anabology: "Go ahead!
+//    All free"); the made-up one she had before steps in if the original's file can't be fetched.
 //  - Her face, always (Adam, 10:36 PM, and 2026-12-27, 1:06 AM: "set up the idle movements"): "Claudia's movements and
 //    facial expressions active in whatever box she is in at any point (and on whatever device) within the app, even when
 //    she is not actively speaking and/or answering questions".
