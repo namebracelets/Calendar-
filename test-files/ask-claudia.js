@@ -18,7 +18,7 @@
 //    read it". After that she reads each new answer by herself, until the vendor turns that off (fm:claudia {auto: 1 or 0}).
 //  - Closing the window, leaving the page or tapping Stop quiets her.
 const AskClaudia = (() => {
-  const CODE = "test-files/claudia.js?v=t7", FILES = "/claudia/", REST = "test-files/", KEY = "fm:claudia", SIZE = "75 MB";
+  const CODE = "test-files/claudia.js?v=t8", FILES = "/claudia/", REST = "test-files/", KEY = "fm:claudia", SIZE = "75 MB";
   const CSS = `
     .cl-win, .fl-pic { position: relative; }
     .ac-win { position: relative; overflow: hidden; border-radius: 14px; background: #0b0c11; box-shadow: 0 0 0 2px #ffc72c; }
@@ -69,7 +69,7 @@ const AskClaudia = (() => {
   const load = () => (code ??= new Promise((ok, no) => {
     if (typeof Claudia !== "undefined") return ok();
     window.CLAUDIA_FILES = new URL(FILES, location.href).href;
-    window.CLAUDIA_VOICE = new URL("test-files/speak15.js?v=t7", location.href).href;
+    window.CLAUDIA_VOICE = new URL("test-files/speak15.js?v=t8", location.href).href;
     const s = document.createElement("script");
     s.src = CODE;
     s.onload = ok;

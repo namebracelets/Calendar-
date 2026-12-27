@@ -427,11 +427,13 @@ const Voice = (() => {
   };
   const plain = t => t.replace(/```[\s\S]*?```/g, ' code ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/https?:\/\/\S+/g, ' a link ').replace(/[*_#`>|~]+/g, '').replace(/^\s*[-\u2022]\s+/gm, '').trim();
   const sentences = t => t.match(/[^.!?\u2026\n]*[.!?\u2026]+["'\u201d\u2019)]*\s*|[^.!?\u2026\n]+\n*|\n+/g) || [];
-  /* group sentences so her speech flows, but start with a short one so she answers quickly */
+  /* group sentences so her speech flows, but start with a short one so she answers quickly. A very short one said on its own can sound
+     as if somebody else had said it, so after the first line it goes along with the one before or after it */
   function chunk(raw, first) {
-    const o = []; let b = '', max = first ? 70 : 165; const push = () => { if (b) { o.push(b); b = ''; max = 175; } };
+    const o = [], size = s => strip(s).trim().length; let b = '', max = first ? 70 : 165; const push = () => { if (b) { o.push(b); b = ''; max = 175; } };
     for (let x of sentences(raw)) {
-      if (b && (strip(b + x).length > max || /\n\s*$/.test(b) || strip(b).length > 46 && /^\s*\[/.test(x))) push();
+      const scrap = size(b) + size(x) < 235 && (size(x) < 36 || size(b) < 36 && (o.length || !first));
+      if (b && !scrap && (strip(b + x).length > max || /\n\s*$/.test(b) || strip(b).length > 46 && /^\s*\[/.test(x))) push();
       while (strip(x).length > 230) { let c = Math.max(x.lastIndexOf(', ', 200), x.lastIndexOf('; ', 200), x.lastIndexOf(': ', 200)) + 1; if (c < 50) c = x.lastIndexOf(' ', 200); if (c < 50) c = 200; push(); o.push(x.slice(0, c + 1)); x = x.slice(c + 1); } b += x;
     } push(); return o.filter(x => /[\p{L}\p{N}]/u.test(strip(x)));
   }

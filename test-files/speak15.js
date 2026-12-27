@@ -145,7 +145,7 @@ function finish(x, P, loud = 1) {
 /* a different speed or pitch, if someone asks for one: overlap little pieces of sound where they match best */
 function bend(x, rate, pitch) {
   if (pitch !== 1) { const n = Math.floor(x.length / pitch), y = new Float32Array(n); for (let i = 0; i < n; i++) { const q = i * pitch, k = Math.floor(q), f = q - k; y[i] = x[k] * (1 - f) + (x[k + 1] ?? 0) * f; } x = y; rate /= pitch; }
-  if (Math.abs(rate - 1) < .01) return x; const W = 720, S = W >> 1, R = 240, n = Math.floor(x.length / rate), y = new Float32Array(n + W); let prev = 0; for (let o = 0; o < n; o += S) { let at = Math.round(o * rate), best = -1e9, go = at; if (o) for (let d = -R; d <= R; d += 4) { const p = at + d; if (p < 0 || p + W >= x.length) continue; let c = 0; for (let i = 0; i < S; i += 4) c += x[p + i] * (x[prev + S + i] ?? 0); if (c > best) { best = c; go = p; } } for (let i = 0; i < W; i++) y[o + i] += (x[go + i] ?? 0) * (o || i >= S ? .5 - .5 * Math.cos(2 * Math.PI * i / W) : 1); prev = go; } return y.slice(0, n);
+  if (Math.abs(rate - 1) < .01) return x; const W = 720, S = W >> 1, R = 240, n = Math.floor(x.length / rate), y = new Float32Array(n + W); let prev = 0; for (let o = 0; o < n; o += S) { let at = Math.round(o * rate), best = -1e9, go = at; if (o) { const fit = (p, by) => { if (p < 0 || p + W >= x.length) return; let c = 0, e = 1e-9; for (let i = 0; i < S; i += by) { c += x[p + i] * (x[prev + S + i] ?? 0); e += x[p + i] ** 2; } c /= Math.sqrt(e / by); if (c > best) { best = c; go = p; } }; for (let d = -R; d <= R; d += 4) fit(at + d, 4); const near = go; best = -1e9; for (let d = -4; d <= 4; d++) fit(near + d, 1); } for (let i = 0; i < W; i++) y[o + i] += (x[go + i] ?? 0) * (o || i >= S ? .5 - .5 * Math.cos(2 * Math.PI * i / W) : 1); prev = go; } return y.slice(0, n);
 }
 
 /* ---- lips. The sound tells how her mouth moves; the sounds she is saying tell what it must do: open for AH, round for OH and W,
@@ -233,31 +233,47 @@ function glide(x, w, C, stiff) {
 function swell(x) { const h = SR / 50, n = Math.floor(x.length / h), e = new Float32Array(n), o = new Float32Array(n); for (let i = 0; i < n; i++) { let s = 1e-12; for (let k = 0; k < h; k++) s += x[i * h + k] ** 2; e[i] = 10 * Math.log10(s / h); } const top = Float32Array.from(e).sort()[Math.floor(n * .95)] ?? 0; for (let i = 0; i < n; i++) e[i] = Math.min(1.1, Math.max(0, (e[i] - top) / 30 + 1)); const g = Array.from({ length: 25 }, (_, i) => Math.exp(-.5 * ((i - 12) / 3.6) ** 2)), z = g.reduce((a, b) => a + b); let m = 0; for (let i = 0; i < n; i++) { let s = 0; for (let k = 0; k < 25; k++) s += g[k] * e[Math.min(n - 1, Math.max(0, i + k - 12))]; o[i] = s / z; m += o[i] / n; } return o.map(v => v - m); }
 
 /* the tune of what she says: how far her voice is above or below its middle, 50 looks a second, smoothed. Her head follows it a little */
-function tune(x) {
+function hum(x) {
   const D = 4, m = Math.floor(x.length / D), y = new Float32Array(m), H = 120, N = 240, A = 14, B = 55, n = Math.floor(m / H), f = new Float32Array(n), e = new Float32Array(n); for (let i = 0; i < m; i++) y[i] = (x[i * D] + x[i * D + 1] + x[i * D + 2] + x[i * D + 3]) / 4;
   let top = 0; for (let t = 0; t < n; t++) { const a = t * H; if (a + N + B >= m) break; let s0 = 1e-9; for (let i = 0; i < N; i++) s0 += y[a + i] * y[a + i]; e[t] = s0; top = Math.max(top, s0); let best = 0, at = 0; for (let L = A; L <= B; L++) { let c = 0, q = 1e-9; for (let i = 0; i < N; i += 2) { c += y[a + i] * y[a + i + L]; q += y[a + i + L] * y[a + i + L]; } const v = c * 2 / Math.sqrt(s0 * q * 2); if (v > best) { best = v; at = L; } } f[t] = best > .55 ? Math.log2(6000 / at) * 12 : 0; }
+  return { f, e, top, n };
+}
+const tune = x => { const { f, e, top, n } = hum(x);
   const v = [...f].filter((q, i) => q && e[i] > top * .006).sort((a, b) => a - b), mid = v[v.length >> 1] || 0; let last = 0; for (let t = 0; t < n; t++) { if (f[t] && e[t] > top * .006) last = Math.max(-5, Math.min(6, f[t] - mid)); else last *= .93; f[t] = last / 3; }
   const g = Array.from({ length: 17 }, (_, i) => Math.exp(-.5 * ((i - 8) / 3.6) ** 2)), z = g.reduce((a, b) => a + b), o = new Float32Array(n); for (let t = 0; t < n; t++) { let q = 0; for (let k = 0; k < 17; k++) q += g[k] * f[Math.min(n - 1, Math.max(0, t + k - 8))]; o[t] = q / z; } return o;
 }
+
+/* a question that starts with what, when or how goes down at the end, the way people say it, and so does an offer ("Would you like to..."). Other questions
+   go up. This voice turns every question mark into a high, steep rise, so the ones that go down are read with a full stop */
+const FALLS = /^(?:(?:and|so|but|or|well|okay|now|then),?\s+)?(?:(?:what|which|who|whom|whose|when|where|why|how)(?:'\w+)?|would you (?:like|want|prefer)|do you want|is there anything|(?:shall|should|can|could|may) (?:i|we))\s+\S+/i;
+/* how far a take is from the way she usually talks: too high or low, a steep end, or rushed. Now and then a short line or a question comes out as if somebody else had said it */
+function odd(y, home, up, pace) {
+  if (!home) return 0; const { f, e, top } = hum(y), v = []; f.forEach((q, i) => { if (q && e[i] > top * .006) v.push([i, q]); }); if (v.length < 12) return 0;
+  const mid = a => a.map(q => q[1]).sort((a, b) => a - b)[a.length >> 1], end = v.filter(q => q[0] > v[v.length - 1][0] - 30), k = Math.max(3, end.length >> 2); let low = 1e9; for (let i = 0; i + k <= end.length; i++) low = Math.min(low, mid(end.slice(i, i + k)));
+  return .25 * Math.max(0, Math.abs(mid(v) - 12 * Math.log2(home)) - 1.2) + .12 * Math.max(0, Math.min(8, mid(end.slice(-k)) - low) - (up ? 3.2 : .8)) + .05 * Math.max(0, pace - 18);
+}
+const speed_ = Q => { let n = 0, T = 0; for (const p of Q) { const a = p.a.find(v => v !== null), b = p.b[p.ipa.length - 1]; if (a === undefined || b === undefined || b <= a) continue; T += b - a; n += [...p.ipa].filter(c => ASK[c]).length; } return T > .5 ? n / T : 0; };
 
 const HEAT = { excited: .12, surprised: .12, amused: .06, warm: .03, serious: -.06, concerned: -.04 };
 async function say({ id, text, rate = 1, pitch = 1, moods = [], take = 0 }) {
   const mine = mind_(false), t0 = performance.now(), work = { mind: 0, sound: 0, frames: 0 }, P = id <= skip ? [] : phrases(text); if (!P.length) { mine.then(free); return id > skip && postMessage({ t: 'line', id, fail: 'nothing to say' }); }
   // the words as she gets them: a word Claude marked is written in capitals, which is how this voice knows to lean on it
   try { for (const p of P) { Object.assign(p, await sounds(p.say)); if (p.lean) p.say = p.say.replace(new RegExp(`(^|[^\\p{L}\\p{N}'])(${p.lean.replace(/[^\p{L}\p{N}'-]/gu, '')})(?![\\p{L}\\p{N}'])`, 'iu'), (m, a, w) => a + (/'/.test(w) ? w.replace(/^[^']+/, q => q.toUpperCase()) : w.toUpperCase())); } } catch (e) { mine.then(free); throw e; }
-  const line = P.map(p => p.say).join(' '), mood = voices[moodOf(moods)] || voices[info.moods.set[0].name], temp = mood.temp + (HEAT[moods[0]?.name] || 0), seed = dice(line) + take * 104729; let best = null;
-  for (let k = 0; k < 3; k++) { // she listens to herself: if a word went missing or came out muddled, she says it again
-    await (k ? mind_(true) : mine); const x = await speak(line, id, mood, temp, seed + k * 7919, k, work); if (!x || id <= skip) return; const Q = P.map(p => ({ ...p })), y = tone(x, mood), { sure, lost } = place(y, Q), v = sure - lost * .8 - (y.length / SR > 2.5 + line.length * .16 ? 2 : 0); if (!best || v > best.v) best = { y, Q, v, k }; if (sure > info.sure && lost < 1 && v > 0) break;
+  let from = 0; P.forEach((p, i) => { if (i && /[.!?]$/.test(P[i - 1].say)) from = i; if (/\?$/.test(p.say) && FALLS.test(P.slice(from, i + 1).map(q => q.say).join(' ').replace(/^(?:if|after|before|on|in|for|with|since|because|as|at|by|from)\b[^,]*,\s*/i, ''))) p.read = p.say.replace(/\?+$/, '.'); });
+  const asked = /\?$/.test(P[P.length - 1].say); // from: where her last sentence starts
+  const line = P.map(p => p.read || p.say).join(' '), up = /\?$/.test(line), brief = line.length < 64, check = brief || asked, mood = voices[moodOf(moods)] || voices[info.moods.set[0].name], temp = mood.temp + (HEAT[moods[0]?.name] || 0), seed = dice(line) + take * 104729; let best = null, began = 0;
+  for (let k = 0; k < (brief ? 4 : 3); k++) { // she listens to herself: if a word went missing or came out muddled, or a short line doesn't sound like her, she says it again
+    await (k ? mind_(true) : mine); began ||= performance.now(); const x = await speak(line, id, mood, temp, seed + k * 7919, k, work); if (!x || id <= skip) return; const Q = P.map(p => ({ ...p })), y = tone(x, mood), { sure, lost } = place(y, Q), off = check ? odd(from && !brief ? y.subarray(Math.max(0, (Q[from].a[0] - .05) * SR | 0)) : y, mood.home, up, speed_(brief ? Q : Q.slice(from))) : 0, v = (check ? Math.min(sure, 1.35) : sure) - lost * .8 - (y.length / SR > 2.5 + line.length * .16 ? 2 : 0) - off; if (!best || v > best.v) best = { y, Q, v, k, off }; if (sure > info.sure && lost < 1 && v > 0 && off < .12) break; if (check && best.v > .6 && performance.now() - began > 3500) break; // a slow phone shouldn't leave a gap for it
   }
   let { y, Q } = best; y = finish(rests(y, Q), Q, 10 ** ((mood.gain || 0) / 20)); for (const p of Q) if (p.aside && Q.length > 1) { const a = Math.max(0, (p.a[0] - .04) * SR | 0), b = Math.min(y.length, ((p.b[p.ipa.length - 1] ?? 0) + .05) * SR | 0); for (let i = a; i < b; i++) y[i] *= 1 - .27 * Math.min(1, (i - a) / 960, (b - i) / 960); } // she keeps an even, unhurried pace: a line that came out rushed is slowed a little
-  let n = 0, T = 0; for (const p of Q) { const a = p.a.find(v => v !== null), b = p.b[p.ipa.length - 1]; if (a === undefined || b === undefined || b <= a) continue; T += b - a; n += [...p.ipa].filter(c => ASK[c]).length; } const pace = T > .5 ? n / T : 0, ease_ = info.pace && pace > info.pace ? Math.max(.88, info.pace / pace) : 1; const speed = rate * ease_;
+  const pace = speed_(Q), ease_ = info.pace && pace > info.pace ? Math.max(.94, info.pace / pace) : 1; const speed = rate * ease_;
   if (speed !== 1 || pitch !== 1) { const n = y.length; y = bend(y, speed, pitch); const f = y.length / n; for (const p of Q) { p.a = p.a.map(t => t * f); p.b = p.b.map(t => t * f); } }
   const ms = t => Math.round(t * 1000), open = openness(y, SR), L = mouthing(lips(hear(y, SR, net), net), Q.map(p => ({ said: [...p.ipa], from: p.a.map(t => t * 1000 + info.early), to: p.b.map(t => t * 1000 + info.early) })), open), stress = [];
   for (const p of Q) { // the word she leaned on most in each phrase: loud, long, and not a little one
     let top = -1e9, at = null; p.words.forEach((w, k) => { const to = p.words[k + 1]?.i ?? p.ipa.length; let v = w.i + Math.max(0, p.ipa.slice(w.i, to).search('ˈ')); while (v < to && !VOWEL.test(p.ipa[v])) v++; if (v >= to) return; let e = v; while (e + 1 < to && /[ːaɑæɛeʌɪəɐᵻiuʊɔoɚɜ]/.test(p.ipa[e + 1])) e++; const a = p.a[v], b = p.b[e]; let loud = -99; for (let i = Math.floor(a * 100); i <= b * 100 && i < open.length; i++) loud = Math.max(loud, open[i]); const s = loud + 26 * Math.min(.3, b - a) - (SMALL.has(w.w.toLowerCase()) ? 7 : 0) + (p.lean && w.w.toLowerCase() === p.lean ? 40 : 0); if (s > top) { top = s; at = a; } }); if (at !== null) stress.push(ms(at));
   }
   const words = Q.flatMap(p => p.words.map(w => ({ w: w.w.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, ''), t: ms(p.a[w.i] ?? 0) }))), quiet = Q.slice(1).map((p, i) => [ms(Q[i].b[Q[i].ipa.length - 1] ?? 0), ms(p.a[0] ?? 0)]), k = { len: y.length / SR * 1000, lips: L, aim: L.aim, shut: L.shut, words, stress, rests: quiet, env: swell(y), tune: tune(y) };
-  postMessage({ t: 'line', id, sound: y, sr: SR, k, pace, gap: (Q[Q.length - 1].gap - .08) / rate ** .7, took: performance.now() - Math.max(t0, last), tries: best.k + 1, mood: mood.name, work: { ...work, quick }, sure: best.v }, [y.buffer]); last = performance.now();
+  postMessage({ t: 'line', id, sound: y, sr: SR, k, pace, gap: (Q[Q.length - 1].gap - .08) / rate ** .7, took: performance.now() - Math.max(t0, last), odd: best.off, tries: best.k + 1, mood: mood.name, work: { ...work, quick }, sure: best.v }, [y.buffer]); last = performance.now();
 }
 
 onmessage = ({ data }) => {
