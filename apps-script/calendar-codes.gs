@@ -277,7 +277,8 @@ function ask_(p) {
   }
   const model = prop_('ASK_MODEL', ASK.model);
   let r;
-  try { r = callClaude_(key, model, briefing_(/^test-/.test(vid)), userText_(q, context)); }
+  const test = /^test-/.test(vid); // from the test copy: its own instructions, and Claude thinks before it answers
+  try { r = callClaude_(key, model, briefing_(test), userText_(q, context), test); }
   catch (err) { r = { error: 'fetch: ' + String((err && err.message) || err) }; }
   if (!r.text) {
     sh.getRange(row, 6, 1, 4).setValues([[model, '', '', cellText_('failed: ' + String(r.error).slice(0, 300))]]);
@@ -291,10 +292,11 @@ function userText_(q, context) {
   return (context ? '<calendar>\n' + context + '\n</calendar>\n\n' : '') + '<question>\n' + q + '\n</question>';
 }
 
-function callClaude_(key, model, system, user) {
-  const haiku5 = /^claude-haiku-5/.test(model);
-  const body = { model: model, max_tokens: haiku5 ? 1200 : 4000, system: system, messages: [{ role: 'user', content: user }] };
-  if (haiku5) body.thinking = { type: 'disabled' }; // short, quick answers; other models keep their own thinking
+function callClaude_(key, model, system, user, think) {
+  const haiku5 = /^claude-haiku-5/.test(model), quick = haiku5 && !think;
+  const body = { model: model, max_tokens: quick ? 1200 : 4000, system: system, messages: [{ role: 'user', content: user }] };
+  if (quick) body.thinking = { type: 'disabled' }; // short, quick answers; other models keep their own thinking
+  else if (haiku5) body.output_config = { effort: 'medium' }; // being tried on the test copy (2026-12-26): it checks its figures first
   const headers = { Authorization: 'Bearer ' + key, 'anthropic-version': ASK.apiVersion };
   const ws = prop_('ANTHROPIC_WORKSPACE_ID', '');
   if (ws) headers['anthropic-workspace-id'] = ws;
