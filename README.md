@@ -189,6 +189,15 @@ To change category colors or names, edit the `CATEGORIES` list in `assets/shared
 
 ---
 
+## The test copy
+
+https://namebracelets.github.io/Calendar-/test (`test.html`) is a copy of the calendar for trying new features before vendors see them (Adam, 2026-12-26: "yes, please create a test link, so I can try everything out as we create each feature"). Nothing links to it and search engines are told to skip it, but the address is public, so nothing private goes there.
+
+- **How it's made:** from the work branch, by `make_test.py` (Project, `claude/tools/calendar_app/testcopy/`). `test-files/` holds only the scripts and pictures that differ from the live calendar; the months, the weather and the unchanged scripts are the live ones, so it stays current by itself. Don't edit `test-files/` by hand: make it again.
+- **How it stays apart** (`test-files/test.js`): what it saves goes under names of its own (`fmtest:`), starting each time as a copy of that device's real saved days; reports, sales details and recovery codes given there aren't sent. Questions to Ask AI are really asked, each under a new ID starting with `test-`, so there's no limit of one a day there (they count toward everyone's daily total). The red TEST COPY tab shows the calendar as it looks in the first five visits, after them, or with the app installed.
+- **When a feature goes live,** its files move to `assets/` and `icons/`, and the test copy is made again or taken down.
+- **Claudia's files** come from the repository `namebracelets/claudia`, at `/claudia/` on the same address (GitHub Pages switched on by Adam, 2026-12-26). That repository holds files only: a web page there would open inside the installed app, whose scope is the whole address.
+
 ## Security
 
 - **No outside code.** The pages load only this site's own files. Styling is a prebuilt Tailwind stylesheet, `assets/site.css`, built from `assets/site.src.css`. After adding or changing classes in the pages or scripts, rebuild it from the repository root and commit both files: `npx @tailwindcss/cli@4 -i assets/site.src.css -o assets/site.css --minify`. The Excel reader (SheetJS 0.20.3) is kept in `assets/vendor/`. Before 2026-11-06 the pages loaded Tailwind from a CDN, which took whatever version was newest, and SheetJS 0.18.5, which has two known flaws when reading crafted files.

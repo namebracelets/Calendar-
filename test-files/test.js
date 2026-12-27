@@ -1,0 +1,98 @@
+// The test copy (test.html), for trying new features before vendors see them (Adam, 2026-12-26, 7:37 PM: "yes, please create a
+// test link, so I can try everything out as we create each feature"). Loaded before everything else on that page only:
+//  - What the calendar saves goes under names of its own (fmtest: in place of fm:), starting each time as a fresh copy of
+//    this device's real saved days, so nothing done here changes them.
+//  - Reports, sales details and recovery codes given here go nowhere. A question to Ask AI is really asked, each under a
+//    new ID starting with "test-", so it isn't held to one a day (every question still counts toward the day's total).
+//  - The red TEST COPY tab at the bottom switches what a vendor would see.
+(() => {
+  const P = "fmtest:", S = Storage.prototype, real = { get: S.getItem, set: S.setItem, del: S.removeItem };
+  const mine = (st, k) => (st === localStorage && /^fm:/.test(k) ? P + String(k).slice(3) : k);
+  const OWN = ["asks", "claudia", "view"]; // kept from one visit to the test copy to the next
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(P) && !OWN.includes(k.slice(P.length))) real.del.call(localStorage, k);
+    for (const k of Object.keys(localStorage)) if (k.startsWith("fm:") && !["fm:asks", "fm:claudia", "fm:outbox"].includes(k)) real.set.call(localStorage, P + k.slice(3), real.get.call(localStorage, k));
+  } catch { /* storage blocked */ }
+  S.getItem = function (k) { return real.get.call(this, mine(this, k)); };
+  S.setItem = function (k, v) { return real.set.call(this, mine(this, k), v); };
+  S.removeItem = function (k) { return real.del.call(this, mine(this, k)); };
+
+  const day = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const view = () => { try { return localStorage.getItem("fm:view") || "first"; } catch { return "first"; } }; // first, later or app
+  const visits = () => { try { if (localStorage.getItem("fm:vendorId")) { localStorage.setItem("fm:visits", JSON.stringify({ n: view() === "first" ? 3 : 9, last: day() })); localStorage.setItem("fm:checkinDay", JSON.stringify(day())); } } catch { /* storage blocked */ } };
+  visits(); // the daily question doesn't come up here: an answer meant for the real calendar would be lost
+
+  const send = window.fetch, ok = (body) => Promise.resolve(new Response(body, { status: 200, headers: { "Content-Type": "application/json" } }));
+  window.fetch = function (to, o) {
+    const u = String((to && to.url) || to);
+    if (/^https:\/\/docs\.google\.com\/forms\//.test(u)) return ok("");
+    if (/^https:\/\/script\.google\.com\//.test(u) && o && typeof o.body === "string") {
+      let b = null;
+      try { b = JSON.parse(o.body); } catch { /* sent as it is */ }
+      if (b && b.action === "ask") return send.call(window, to, { ...o, body: JSON.stringify({ ...b, vendorId: `test-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` }) });
+      if (b && (b.action === "claim" || b.action === "details")) return ok('{"ok":true}');
+    }
+    return send.apply(window, arguments);
+  };
+
+  addEventListener("DOMContentLoaded", () => {
+    AppMode.hasApp = () => view() === "app"; // as if in the browser, unless "With the app installed" is picked
+    // Another question whenever Adam likes
+    const win = document.getElementById("checkin-modal"), again = document.createElement("button");
+    again.type = "button";
+    again.textContent = "Ask another question (test copy only)";
+    again.style.cssText = "display:block;width:100%;min-height:44px;margin-top:8px;border:2px dashed #b91c1c;border-radius:12px;background:#fff;color:#b91c1c;font-weight:700;font-size:15px;cursor:pointer";
+    again.addEventListener("click", () => {
+      localStorage.removeItem("fm:asks");
+      const b = document.createElement("button"); // opens the question window the way a tap on Claudia does
+      b.dataset.askClaudia = "";
+      document.body.appendChild(b);
+      b.click();
+      b.remove();
+    });
+    new MutationObserver(() => {
+      const note = win.querySelector('[data-rd-askwin="answer"] .rd-ask-read > div:last-child > p:last-of-type');
+      if (note && !again.isConnected) note.after(again);
+    }).observe(win, { childList: true, subtree: true });
+
+    // The tab and its panel
+    const st = document.createElement("style");
+    st.textContent = `#tc-tab { position: fixed; z-index: 95; left: 50%; bottom: 0; transform: translateX(-50%); padding: 3px 14px 2px; border: 0; border-radius: 9px 9px 0 0; background: #b91c1c; color: #fff; font: 700 11px/1.4 system-ui, sans-serif; letter-spacing: .06em; cursor: pointer; }
+      #tc-tab::before { content: ""; position: absolute; left: -10px; right: -10px; bottom: 0; height: 34px; }
+      #tc-panel { position: fixed; z-index: 96; left: 50%; bottom: 26px; transform: translateX(-50%); width: min(360px, calc(100vw - 20px)); max-height: calc(100vh - 60px); overflow-y: auto; padding: 14px 16px; border-radius: 16px; background: #fff; color: #1c1917; box-shadow: 0 12px 40px rgba(0,0,0,.4); font: 400 14px/1.45 system-ui, sans-serif; }
+      #tc-panel[hidden] { display: none; }
+      #tc-panel p { margin: 0 0 10px; }
+      #tc-panel b { display: block; margin: 0 0 6px; }
+      #tc-panel .tc-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+      #tc-panel button { min-height: 44px; padding: 4px 8px; border: 1px solid #d6d3d1; border-radius: 10px; background: #fafaf9; color: #1c1917; font: 600 13px/1.25 system-ui, sans-serif; cursor: pointer; }
+      #tc-panel button[aria-pressed="true"] { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+      #tc-panel .tc-wide { display: block; width: 100%; margin-top: 6px; }`;
+    document.head.appendChild(st);
+    const tab = document.createElement("button"), panel = document.createElement("div");
+    tab.id = "tc-tab"; tab.type = "button"; tab.textContent = "TEST COPY"; tab.setAttribute("aria-expanded", "false");
+    panel.id = "tc-panel"; panel.hidden = true;
+    panel.innerHTML = `<p>Nothing links to this page, so vendors won't run into it. Nothing you do here changes your real calendar, and reports you give here aren't sent.</p>
+      <b>Show the calendar as it looks:</b><div class="tc-row"><button type="button" data-view="first">First five visits</button><button type="button" data-view="later">After five visits</button><button type="button" data-view="app">With the app installed</button></div>
+      <button type="button" class="tc-wide" data-fresh>Forget Claudia's voice and my test questions</button>
+      <button type="button" class="tc-wide" data-home>Go to the real calendar</button>`;
+    document.body.append(panel, tab);
+    const show = () => panel.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view())));
+    show();
+    const open = (v) => { panel.hidden = !v; tab.setAttribute("aria-expanded", String(v)); };
+    tab.addEventListener("click", () => open(panel.hidden));
+    document.addEventListener("click", (e) => { if (!panel.hidden && !e.target.closest("#tc-panel, #tc-tab")) open(false); }, true);
+    panel.addEventListener("click", async (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.dataset.view) { localStorage.setItem("fm:view", b.dataset.view); visits(); show(); open(false); return Floaters.place(); }
+      if ("fresh" in b.dataset) {
+        localStorage.removeItem("fm:asks");
+        localStorage.removeItem("fm:claudia");
+        try { for (const k of await caches.keys()) if (k.startsWith("claudia-voice")) await caches.delete(k); } catch { /* none kept */ }
+        return location.reload();
+      }
+      if ("home" in b.dataset) location.href = "./";
+    });
+    Floaters.place();
+  });
+})();

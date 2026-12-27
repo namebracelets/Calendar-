@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- What the page may load and contact. Add a service here before the app uses it (README, "Security"). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://archive-api.open-meteo.com https://previous-runs-api.open-meteo.com https://api.weather.gov https://docs.google.com https://script.google.com https://*.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test copy: French Market Foot Traffic</title>
+  <meta name="robots" content="noindex"><!-- a copy for trying new features: test-files/test.js (README, "The test copy") -->
+  <meta name="description" content="Calendar of events expected to drive foot traffic to the New Orleans French Market and the 1200 block of N. Peters St.">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <!-- The home-screen app (Adam, 2026-12-24): its name, icon and colors; app/ is the "Get The App" page -->
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="FM Events">
+  <meta name="theme-color" content="#581c87">
+  <style>
+    body { -webkit-tap-highlight-color: transparent; }
+    /* The banner at the top: Mardi Gras purple (Adam, 2026-12-24). The month buttons keep their green and white on the
+       Event Calendar; on Estimated Sales they turn golden yellow and white, with purple text (assets/redesign.js). */
+    .site-banner { background-color: #581c87; }
+    .site-banner .banner-soft { color: #e9d5ff; }
+    .day-cell:focus-visible { outline: 2px solid #1e3a8a; outline-offset: -2px; }
+    @keyframes tour-ripple { from { transform: scale(.3); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }
+    .tour-ripple { animation: tour-ripple 550ms ease-out forwards; }
+    /* The tutorial's pointing hand presses down on the day it taps */
+    @keyframes tour-press { 0% { transform: scale(1); } 45% { transform: scale(.86); } 100% { transform: scale(1); } }
+    .tour-press { animation: tour-press 500ms ease-in-out; }
+    /* ‹ and › beside the month's name (app.js): one month back or forward. A 40 px tap area around a smaller
+       circle; the negative margin keeps the title line its usual height. */
+    .month-step { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin: -4px 0; padding: 0; border-radius: 9999px; color: var(--color-emerald-800); cursor: pointer; }
+    .month-step > span { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding-bottom: 2px; border-radius: 9999px; border: 1px solid var(--color-emerald-300); background: var(--color-emerald-50); font-size: 22px; font-weight: 700; line-height: 1; }
+    .month-step:hover > span { background: var(--color-emerald-100); }
+    .month-step:disabled { cursor: default; color: var(--color-stone-300); }
+    .month-step:disabled > span { border-color: var(--color-stone-200); background: var(--color-stone-50); }
+    .month-step:focus-visible { outline: 2px solid #1e3a8a; outline-offset: -2px; }
+
+    /* Phones: the whole page fits on one screen (body.fit is set by app.js on phone-width screens, and
+       removed again if the screen is too short for it). Nothing is dropped; text and spacing get smaller. */
+    .b-one, .more-top { display: none; }
+    @media (max-width: 639.98px) {
+      /* Height = the visible screen with the address bar showing, measured by app.js (--app-h); 100svh/100vh only
+         until then. Page scrolling and the phone's swipe gestures are left alone, so a swipe down still brings
+         back a hidden address bar. */
+      body.fit { height: 100vh; height: 100svh; height: var(--app-h, 100svh); min-height: 0; display: flex; flex-direction: column; }
+      body.fit > header { flex: none; position: relative; } /* nothing scrolls under it in this layout */
+      body.fit > header > div { padding-top: 6px; padding-bottom: 6px; }
+      body.fit > header h1 { font-size: 15px; }
+      body.fit > header p { font-size: 9.5px; line-height: 1.25; }
+      body.fit > header nav { margin-top: 5px; }
+      body.fit .month-btn { min-height: 40px; padding-top: 3px; padding-bottom: 3px; font-size: 11.5px; } /* 40 px: easy to tap */
+      body.fit .month-btn span { font-size: 10px; }
+      body.fit > main { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; padding-top: 5px; padding-bottom: 5px; }
+      body.fit > main > div:first-child { margin-bottom: 3px; }
+      body.fit #month-title { font-size: 16px; line-height: 1.2; }
+      body.fit #month-total { font-size: 10.5px; }
+      /* A 34 × 40 px tap area that takes up only its 20 px circle, so the line fits 320 px wide screens */
+      body.fit .month-step { width: 34px; margin: -11px -7px; }
+      body.fit .month-step > span { width: 20px; height: 20px; padding-bottom: 1px; font-size: 16px; }
+      body.fit main > div:first-child > div { gap: 2px; }
+      body.fit #calendar { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+      body.fit .cal-weekdays { flex: none; font-size: 8.5px; }
+      body.fit .cal-weekdays > div { padding-top: 1px; padding-bottom: 1px; }
+      body.fit .cal-days { flex: 1 1 auto; min-height: 0; grid-template-rows: repeat(var(--weeks, 6), minmax(0, 1fr)); }
+      body.fit .cal-days > * { min-height: 0; }
+      body.fit .day-cell { contain: size layout; overflow: hidden; padding: 1px 2px; gap: 1px; }
+      /* Categories key: chips, note and links squeezed together; the links sit on the heading's line */
+      body.fit main > section { flex: none; position: relative; margin-top: 5px; padding: 5px 8px 6px; }
+      body.fit main > section h3 { font-size: 9px; line-height: 16px; margin-bottom: 3px; }
+      body.fit #legend { gap: 3px; }
+      body.fit #legend > span { font-size: 9px; padding: 0 5px; }
+      body.fit #legend-note { font-size: 8.5px; line-height: 1.25; margin-top: 3px; }
+      body.fit main > section > div:last-child { position: absolute; top: 3px; right: 8px; margin: 0; column-gap: 5px; }
+      /* The links look small but keep a 40 px tall tap area (it reaches past the text without moving anything) */
+      body.fit main > section > div:last-child :is(button, a) { min-height: 40px; margin: -7px 0 -13px; padding-bottom: 6px; font-size: 11px; }
+      body.fit .pill > span { padding: 2px 8px; font-size: 10px; }
+    }
+    /* Narrower phones: the three buttons get their own line, just above the Categories heading (they'd cover it) */
+    @media (max-width: 399.98px) {
+      body.fit main > section[aria-label="Legend"]:not(.hidden) { display: flex; flex-direction: column; }
+      body.fit main > section[aria-label="Legend"] > div:last-child { position: static; order: -1; justify-content: space-between; margin: 0 0 3px; }
+    }
+    /* HOW IT WORKS and GET THE APP: the same green pill as YOUR DAYS (Adam, 2026-12-24, 2:43 PM) */
+    .pill { display: inline-flex; align-items: center; text-decoration: none; }
+    .pill > span { display: inline-block; background: #065f46; color: #fff; border-radius: 9999px; padding: 7px 14px; font-weight: 700; letter-spacing: .06em; font-size: 13px; line-height: 1.2; white-space: nowrap; }
+    .pill:hover > span { background: #047857; }
+    /* ‹ ›: drawn chevrons, centered in their circles (Adam, 2026-12-24, 5:54 PM) */
+    .month-step > span { padding: 0 !important; }
+    .month-step svg { display: block; width: 58%; height: 58%; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    /* Computers only (Adam, 2026-12-24, 5:54 and 5:56 PM): the green buttons in the purple columns (the month buttons, ‹ ›
+       beside the month's name, and the right column's buttons) in a lighter green, so they stand out from the purple.
+       On Estimated Sales the month buttons are golden, and ‹ › with them. Phones and tablets keep their greens. */
+    body.desk:not(.rd-sales) .month-btn[aria-pressed="false"] { background-color: #08875e; }
+    body.desk:not(.rd-sales) .month-btn[aria-pressed="false"]:hover { background-color: #0a9a6b; }
+    body.desk:not(.rd-sales) .month-btn[aria-pressed="false"] > span { color: #d1fae5; }
+    /* ‹ › beside the month's name match the month buttons everywhere (Adam, 5:57 PM: "You could make the little arrows
+       green on the phone/tablet version as well"): green (the lighter green on computers), golden on Estimated Sales */
+    #rd-month .month-step:not(:disabled) > span { background: #065f46; border-color: #065f46; color: #fff; }
+    #rd-month .month-step:not(:disabled):hover > span { background: #047857; border-color: #047857; }
+    body.desk:not(.rd-sales) #rd-month .month-step:not(:disabled) > span { background: #08875e; border-color: #08875e; }
+    body.desk:not(.rd-sales) #rd-month .month-step:not(:disabled):hover > span { background: #0a9a6b; border-color: #0a9a6b; }
+    body.rd-sales #rd-month .month-step:not(:disabled) > span { background: #ffc72c; border-color: #ffc72c; color: #581c87; }
+    body.rd-sales #rd-month .month-step:not(:disabled):hover > span { background: #ffbb00; border-color: #ffbb00; }
+    .pill.hidden { display: none; } /* .pill's display would otherwise beat Tailwind's .hidden: GET THE APP showed in the app */
+    /* Computers: purple columns on both sides and the whole month on one screen (Adam, 2026-12-24; assets/desk.js sets
+       body.desk). Left: the title and description, the month with ‹ › and its buttons, the green buttons. Right:
+       Claudia with her box, then the Categories key or Ask AI. Hidden parts keep Tailwind's .hidden (no display set
+       on them here). In each column every gap is the same, from top to bottom (Adam, 2026-12-26, 7:37 PM: "I would like
+       to evenly distribute the different items on each side of a computer screen"): each --gap row below is one of them.
+       Sizes follow the window's height, so everything fits from 480 px up. */
+    body.desk { height: 100vh; height: 100dvh; overflow: hidden; display: flex; --gap: minmax(clamp(8px, 1.9vh, 18px), 1fr); }
+    body.desk > #desk-left, body.desk > #desk-right { flex: none; background: #581c87; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); }
+    body.desk > #desk-left { width: clamp(220px, 17.5vw, 268px); padding: 0 18px; overflow-x: hidden; grid-template-rows: var(--gap) auto auto var(--gap) auto auto var(--gap) auto var(--gap); }
+    body.desk > #desk-right { width: clamp(232px, 18.5vw, 292px); padding: 0 14px; grid-template-rows: var(--gap) minmax(0, max-content) var(--gap) auto var(--gap); }
+    body.desk #desk-left > header, body.desk #desk-left > header > div, body.desk #desk-left .rd-hrow { display: contents; }
+    body.desk #desk-left h1 { grid-row: 2; font-size: clamp(18px, 3.5vh, 25px); line-height: 1.2; white-space: normal; }
+    body.desk #desk-left #subtitle { grid-row: 3; margin-top: clamp(4px, 1.3vh, 10px); font-size: clamp(12.5px, 2.15vh, 15px); line-height: 1.4; }
+    body.desk #desk-left #rd-month { grid-row: 5; justify-self: center; justify-content: center; gap: 6px; margin: 0 -14px; } /* it may run a little into the column's padding (desk.js, fitMonth) */
+    body.desk #desk-left #rd-month #month-title { font-size: 21px; }
+    body.desk #desk-left #rd-month .month-step { width: 38px; height: 42px; margin: 0; }
+    body.desk #desk-left #rd-month .month-step > span { width: 30px; height: 30px; font-size: 20px; }
+    body.desk #desk-left nav { grid-row: 6; display: flex; flex-direction: column; gap: clamp(6px, 1.4vh, 12px); margin-top: clamp(4px, 1.7vh, 18px); }
+    body.desk #desk-left nav .month-btn { min-height: clamp(38px, 8.1vh, 66px); padding-top: 2px; padding-bottom: 2px; font-size: clamp(14.5px, 2.4vh, 18px); line-height: 1.2; border-radius: 14px; }
+    body.desk #desk-left nav .month-btn > span { font-size: clamp(11.5px, 1.9vh, 14px); margin-top: 0; }
+    body.desk #desk-left > .desk-links { grid-row: 8; display: flex; flex-direction: column; gap: clamp(6px, 1.3vh, 10px); margin: 0; }
+    body.desk #desk-left .desk-links > :not(.hidden) { display: flex; width: 100%; min-height: 0; margin: 0; padding: 0; text-decoration: none; }
+    body.desk #desk-left .desk-links > * > span { display: block; width: 100%; text-align: center; padding: clamp(5px, 1.25vh, 10px) 14px; font-size: clamp(12.5px, 1.9vh, 14px); background: #08875e; }
+    body.desk #desk-left .desk-links > :hover > span { background: #0a9a6b; }
+    body.desk #desk-right > section { grid-row: 4; margin: 0; }
+    /* Claudia: as big as the column and the window's height allow */
+    body.desk #claudia-desk { grid-row: 2; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+    body.desk .cl-win { display: block; width: 100%; aspect-ratio: 4/5; flex: 0 1 auto; min-height: 0; padding: 0; border-radius: 16px; overflow: hidden; border: 2px solid #ffc72c; box-shadow: 0 6px 18px rgba(0,0,0,.35); background: #111; cursor: pointer; }
+    body.desk .cl-win img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
+    body.desk .cl-box { flex: none; width: 100%; margin: 0; padding: 8px 10px; border: 0; border-radius: 12px; background: #fff; color: #581c87; font-weight: 700; font-size: 14px; line-height: 1.3; text-align: center; cursor: pointer; }
+    body.desk .cl-box:hover { background: #f3e8ff; }
+    body.desk #rd-ask .rd-ask-top { flex-direction: column; align-items: flex-start; gap: 8px; }
+    body.desk #rd-ask form { flex-direction: column; gap: 10px; margin-top: 12px; }
+    body.desk #rd-ask .rd-ask-box { min-height: 128px; align-items: flex-start; padding-top: 12px; }
+    body.desk #rd-ask .rd-ask-go { min-height: 48px; }
+    body.desk main { flex: 1 1 auto; min-width: 0; max-width: none; margin: 0; padding: 12px 14px; display: flex; flex-direction: column; overflow: hidden; }
+    body.desk #calendar { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    body.desk #calendar .cal-weekdays { flex: none; }
+    body.desk #calendar .cal-weekdays > div { padding-top: 3px; padding-bottom: 3px; font-size: 11px; }
+    body.desk #calendar .cal-days { flex: 1 1 auto; min-height: 0; grid-template-rows: repeat(var(--weeks, 6), minmax(0, 1fr)); }
+    body.desk #calendar .day-cell { min-height: 0; overflow: hidden; padding: 3px 4px; gap: 2px; }
+    body.desk #calendar .day-cell > div:first-child span { font-size: calc(var(--desk-text, 10px) + 2px); }
+    body.desk #calendar .badge { padding-top: 0; padding-bottom: 0; }
+    body.desk #calendar .badge > span:last-child { font-size: var(--desk-text, 10px); line-height: 1.3; }
+    body.desk #calendar .badge.desk-hide { display: none; }
+    body.desk #calendar .desk-more { margin-top: auto; padding: 0 4px; font-size: 10px; line-height: 12px; font-weight: 600; color: #57534e; }
+    body.desk #rd-tabs > [role="tab"] { font-size: 15px; padding: 7px 8px 6px; }
+    body.desk #rd-tabs > [aria-selected="false"] { padding-top: 5px; padding-bottom: 4px; }
+    .legend-short { display: none; }
+    @media (max-height: 699.98px) { /* small laptops: a shorter explanation and a smaller question box leave Claudia the room */
+      body.desk .legend-long { display: none; }
+      body.desk .legend-short { display: block; }
+      body.desk #rd-ask .rd-ask-box { min-height: 56px; }
+      body.desk #rd-ask .rd-ask-go { min-height: 38px; }
+      body.desk #rd-ask form { margin-top: 8px; gap: 8px; }
+    }
+    /* The smallest phones (320 px): a little less padding, so HOW IT WORKS, YOUR DAYS and SHARE THE APP fit on one line */
+    @media (max-width: 359.98px) {
+      body.fit main .pill > span, body.fit main #your-days-link.rd-btn > span { padding-left: 6px; padding-right: 6px; letter-spacing: .03em; }
+    }
+    /* Inside the day squares (phones, body.fit). app.js shows as many badges as fit in each square (the rest
+       count toward "+N more") and picks one badge size for the month: two-line badges, or #calendar.tier-one
+       (one-line, "3K Misc"), or .tier-one.tier-tiny (smaller text, "+N" beside the date).
+       Badge text shrinks just enough for its own letters ("--chars") to fit the square's width (--cell-w, from app.js). */
+    body.fit .day-cell .badge { display: flex; }
+    /* app.js grows the badges and dates (--badge-grow, --date-grow) and the rest of the page (--page-grow) to use
+       the room the month leaves; text never grows wider than its square */
+    body.fit .day-cell > div:first-child { zoom: var(--date-grow, 1); }
+    body.fit > header > div, body.fit > main > div:first-child, body.fit .cal-weekdays, body.fit main > section { zoom: var(--page-grow, 1); }
+    body.fit .day-cell .b-num { font-size: min(calc(10px * var(--badge-grow, 1)), calc((var(--cell-w, 48px) - 5px) / (var(--chars, 3) * 0.62))); }
+    body.fit .day-cell .b-lbl { font-size: min(calc(8px * var(--badge-grow, 1)), calc((var(--cell-w, 48px) - 5px) / (var(--chars, 4) * 0.6))); }
+    body.fit .day-cell .badge.fit-hide, body.fit .day-cell .more-bottom, body.fit .day-cell .more-top { display: none; }
+    body.fit #calendar:not(.tier-tiny) .day-cell .more-bottom.fit-show { display: block; }
+    body.fit .tier-one .day-cell .b-num, body.fit .tier-one .day-cell .b-lbl { display: none; }
+    body.fit .tier-one .day-cell .b-one { display: block; font-size: min(calc(9px * var(--badge-grow, 1)), calc((var(--cell-w, 48px) - 5px) / (var(--chars, 8) * 0.6))); line-height: 1.22em; white-space: nowrap; overflow: hidden; max-width: 100%; letter-spacing: -0.01em; }
+    body.fit .tier-one .day-cell > div:first-child { line-height: 13px; }
+    /* Today's circle fits the 11 px date line, and badges lose their 1 px top/bottom padding */
+    body.fit .tier-tiny .day-cell > div:first-child { font-size: 9.5px; line-height: 11px; height: 11px; }
+    body.fit .tier-tiny .day-cell > div:first-child span { font-size: 9.5px; }
+    body.fit .tier-tiny .day-cell > div:first-child .rounded-full { width: auto; min-width: 12px; padding: 0 2.5px; height: 11px; }
+    body.fit .tier-tiny .day-cell .badge { padding-top: 0; padding-bottom: 0; }
+    body.fit .tier-tiny .day-cell .b-one { font-size: min(calc(8px * var(--badge-grow, 1)), calc((var(--cell-w, 48px) - 5px) / (var(--chars, 8) * 0.6))); line-height: 1.19em; }
+    body.fit .tier-tiny .day-cell .more-top.fit-show { display: inline; font-size: 9px; }
+    /* A day's details: app.js (fitModal) shrinks the window evenly (--dd) when the folded events don't fit on the
+       screen at full size; the close button keeps its size */
+    #modal .max-w-lg { zoom: var(--dd, 1); }
+    #modal-close { zoom: calc(1 / var(--dd, 1)); }
+    /* The "Methodology" link keeps a 40 px tall tap area however much the window shrinks */
+    #modal details details > summary { min-height: calc(40px / var(--dd, 1)); }
+  </style>
+  <link rel="stylesheet" href="assets/site.css?v=2026-12-24j"><!-- prebuilt Tailwind CSS: see README, "Security" -->
+</head>
+<body class="bg-stone-100 text-stone-900 min-h-screen antialiased">
+
+  <header class="site-banner text-white sticky top-0 z-40 shadow">
+    <div class="max-w-5xl mx-auto px-3 sm:px-4 pt-3 pb-2">
+      <div class="flex items-baseline justify-between gap-2">
+        <h1 class="text-base sm:text-xl font-bold leading-tight">⚜️ French Market Foot Traffic</h1>
+        <span id="updated" class="shrink-0 text-[10px] sm:text-xs banner-soft text-right"></span>
+      </div>
+      <p id="subtitle" class="text-[11px] sm:text-xs banner-soft">Event-driven crowds near the French Market &amp; 1200 Block N. Peters St.</p>
+
+      <nav class="mt-2 grid grid-cols-3 gap-1.5 sm:gap-2" aria-label="Month">
+        <button data-offset="-1" class="month-btn rounded-lg py-2 px-1 text-xs sm:text-sm font-semibold">◄ Last Month</button>
+        <button data-offset="0"  class="month-btn rounded-lg py-2 px-1 text-xs sm:text-sm font-semibold">This Month</button>
+        <button data-offset="1"  class="month-btn rounded-lg py-2 px-1 text-xs sm:text-sm font-semibold">Next Month ►</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-2 sm:px-4 py-3">
+    <div class="flex items-end justify-between mb-2 px-1">
+      <div class="flex items-center gap-1 min-w-0">
+        <button id="month-prev" type="button" class="month-step" aria-label="Earlier month"><span aria-hidden="true"><svg viewBox="0 0 20 20" focusable="false"><path d="M12.8 4.5 7.2 10l5.6 5.5"/></svg></span></button>
+        <h2 id="month-title" class="text-xl sm:text-2xl font-bold"></h2>
+        <button id="month-next" type="button" class="month-step" aria-label="Later month"><span aria-hidden="true"><svg viewBox="0 0 20 20" focusable="false"><path d="M7.2 4.5 12.8 10l-5.6 5.5"/></svg></span></button>
+      </div>
+      <span id="month-total" class="text-xs sm:text-sm text-stone-600"></span>
+    </div>
+
+    <div id="sample-banner" class="hidden mb-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs sm:text-sm px-3 py-2">
+      <strong>Sample data.</strong> These events are placeholders for demonstration and have not been audited. Replace this month's file with verified data before sharing.
+    </div>
+
+    <div id="tentative-banner" class="hidden mb-2 rounded-lg border-2 border-amber-300 bg-amber-50 text-amber-900 text-xs sm:text-sm px-3 py-2" role="note">
+      <strong>Tentative and incomplete.</strong> This month's events were published more than a month in advance. Expect more events to be added and the estimates to change as the month gets closer.
+    </div>
+
+    <div id="issue-banner" class="hidden mb-2"></div>
+
+    <div id="pick-banner" class="hidden sticky top-[7.5rem] sm:top-32 z-30 mb-2 flex items-center justify-between gap-3 rounded-xl bg-emerald-900 text-white px-3 py-2 shadow-lg">
+      <p class="text-sm font-semibold">Tap the most recent day you worked. <span class="font-normal text-emerald-200">(Or any earlier day: ‹ goes back a month. ✓ = reported; tap it to change your answer.)</span></p>
+      <button id="pick-cancel" type="button" class="shrink-0 min-h-10 rounded-lg bg-white/15 hover:bg-white/25 px-3 text-sm font-semibold">Cancel</button>
+    </div>
+
+    <div id="calendar" class="bg-white rounded-xl shadow-sm overflow-hidden"></div>
+
+    <section class="mt-4 bg-white rounded-xl shadow-sm p-3" aria-label="Legend">
+      <h3 class="text-xs font-semibold uppercase tracking-wide text-stone-500 mb-2">Categories</h3>
+      <div id="legend" class="flex flex-wrap gap-1.5"></div>
+      <p id="legend-short" class="legend-short text-[11px] text-stone-500 mt-2">Badges show estimated market visitors. Darker days are busier. Click any day for details.</p>
+      <p id="legend-note" class="legend-long text-[11px] text-stone-500 mt-2">
+        Badges show estimated attendance for that day, rounded (under 1,000 → nearest 100; 1,000+ → nearest 1K).
+        Darker day shading = bigger total crowd. Tap any day for details.
+      </p>
+      <div class="mt-1 flex flex-wrap gap-x-5">
+        <button id="how-it-works" type="button" class="pill min-h-10"><span>HOW IT WORKS</span></button>
+        <button id="your-days-link" type="button" class="hidden min-h-10 text-sm font-semibold text-emerald-800 underline underline-offset-2">Your days</button>
+        <!-- Shown only in the browser, not in the home-screen app (assets/appmode.js) -->
+        <a id="get-app" href="app/" data-get-app class="pill hidden min-h-10"><span>GET THE APP</span></a>
+        <!-- In the app instead: the QR code and the address, for another vendor (Adam, 2026-12-24, 4:29 PM) -->
+        <button id="share-app" type="button" data-share-app class="pill hidden min-h-10"><span>SHARE THE APP</span></button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Drill-down modal -->
+  <div id="modal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div id="modal-backdrop" class="fixed inset-0 bg-black/50"></div>
+    <div class="relative min-h-full flex items-start sm:items-center justify-center p-2 sm:p-6">
+      <div class="relative w-full max-w-lg bg-white rounded-2xl shadow-xl">
+        <div class="sticky top-0 bg-white rounded-t-2xl border-b border-stone-200 px-4 py-3 pr-14">
+          <h2 id="modal-title" class="text-lg font-bold leading-snug"></h2>
+          <p id="modal-total" class="text-sm text-stone-600"></p>
+          <p id="modal-downtown" class="hidden text-sm text-stone-600"></p>
+          <p id="modal-occupancy" class="hidden text-sm text-stone-600"></p>
+          <p id="modal-weather" class="hidden text-sm text-stone-600"></p>
+          <button id="modal-close" aria-label="Close"
+            class="absolute top-2 right-2 h-10 w-10 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-2xl leading-none font-bold flex items-center justify-center">×</button>
+        </div>
+        <div id="modal-body" class="p-3 sm:p-4 space-y-3"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Weather window (opened from a day's details) -->
+  <div id="weather-modal" class="hidden fixed inset-0 z-[60] overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="weather-title">
+    <div class="fixed inset-0 bg-black/40" data-weather-close></div>
+    <div class="relative min-h-full flex items-end sm:items-center justify-center p-2 sm:p-6" data-weather-close>
+      <div class="relative w-full max-w-sm bg-white rounded-2xl shadow-xl p-4 pr-4">
+        <h2 id="weather-title" class="text-base font-bold leading-snug pr-12"></h2>
+        <button id="weather-close" aria-label="Close weather"
+          class="absolute top-2 right-2 h-10 w-10 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-2xl leading-none font-bold flex items-center justify-center">×</button>
+        <div id="weather-body" class="mt-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vendor check-in window -->
+  <div id="checkin-modal" class="hidden fixed inset-0 z-[65] overflow-y-auto" role="dialog" aria-modal="true" aria-label="Vendor check-in">
+    <div class="fixed inset-0 bg-black/50" data-checkin-backdrop></div>
+    <div class="relative min-h-full flex items-end sm:items-center justify-center p-2 sm:p-6 pointer-events-none">
+      <div class="relative w-full max-w-md bg-white rounded-2xl shadow-xl p-4 pointer-events-auto">
+        <button type="button" data-checkin-close aria-label="Close"
+          class="absolute top-2 right-2 h-10 w-10 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-2xl leading-none font-bold flex items-center justify-center">×</button>
+        <div data-checkin-body></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="test-files/test.js?v=t1"></script>
+  <script src="test-files/appmode.js?v=t1"></script>
+  <script src="assets/shared.js?v=2026-12-24j"></script>
+  <script src="assets/weather.js?v=2026-12-24j"></script>
+  <script src="test-files/app.js?v=t1"></script>
+  <script src="assets/tour.js?v=2026-12-24j"></script>
+  <script src="assets/checkin.js?v=2026-12-24j"></script>
+  <script src="test-files/redesign.js?v=t1"></script>
+  <script src="test-files/desk.js?v=t1"></script>
+  <script src="test-files/float.js?v=t1"></script>
+  <script src="test-files/ask-claudia.js?v=t1"></script>
+</body>
+</html>

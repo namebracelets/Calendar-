@@ -18,8 +18,12 @@ SCRIPT_HOSTS = HOSTS | {"api.anthropic.com"}                      # Ask AI, from
 CONNECT = {"index.html": {"api.open-meteo.com", "archive-api.open-meteo.com", "previous-runs-api.open-meteo.com",
                           "api.weather.gov", "docs.google.com", "script.google.com", "*.googleusercontent.com"},
            "admin/index.html": {"api.github.com"}, "app/index.html": set()}
-KINDS = {".html", ".js", ".css", ".json", ".md", ".svg", ".png", ".webmanifest", ".csv", ".gs", ".mjs", ".py", ".yml",
-         ".pem", ".txt", ".nojekyll"}
+CONNECT["test.html"] = CONNECT["index.html"]                      # the test copy, for trying new features (2026-12-26; README, "The test copy")
+KINDS = {".html", ".js", ".css", ".json", ".md", ".svg", ".png", ".webp", ".webmanifest", ".csv", ".gs", ".mjs", ".py", ".yml",
+         ".pem", ".txt", ".nojekyll"}                             # .webp: Claudia's pictures (2026-12-26)
+# Scripts that may add one script to their page, and which: the admin page its Excel reader; the test copy's question window
+# Claudia, from Adam's own repository at the same address (2026-12-26)
+ADDS = {"assets/admin.js": "assets/vendor/", "test-files/ask-claudia.js": '"/claudia/claudia.js"'}
 JOBS = {"build-weather-normals.yml": "write", "snapshot-pages.yml": "write", "station-weather.yml": "write",
         "security-scan.yml": "read"}
 EXCEL = ("assets/vendor/xlsx-0.20.3.full.min.js", "cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41")
@@ -91,7 +95,7 @@ def check_script(name, text):
                           (r"\bsrcdoc\b|createElement\(\s*[\"'`](iframe|object|embed)", "a hidden frame"), (r"(\\x[0-9a-f]{2}){12}|(\\u[0-9a-f]{4}){12}", "hidden (encoded) text")):
         if re.search(pattern, text, re.I): bad(name, what)
     made = len(re.findall(r"createElement\(\s*[\"'`]script", text, re.I))
-    if made > (1 if name == "assets/admin.js" else 0): bad(name, "a script added to the page")          # the admin page loads its own Excel reader
+    if made > (1 if name in ADDS else 0) or (name in ADDS and ADDS[name] not in text): bad(name, "a script added to the page")
     if any(len(line) > 6000 for line in text.splitlines()): bad(name, "a very long line, the way hidden code looks")
 
 
@@ -120,6 +124,9 @@ def check(folder, root=False):
             continue
         if ext == ".png":
             if not raw.startswith(b"\x89PNG\r\n\x1a\n") or not raw.endswith(b"IEND\xaeB`\x82"): bad(where, "a picture with something added")
+            continue
+        if ext == ".webp":
+            if raw[:4] != b"RIFF" or raw[8:12] != b"WEBP" or int.from_bytes(raw[4:8], "little") + 8 != len(raw): bad(where, "a picture with something added")
             continue
         text = raw.decode("utf-8")
         if ext == ".html": check_page(name, text, root) if root or name in CONNECT else bad(where, "a new page")
