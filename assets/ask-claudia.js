@@ -13,7 +13,10 @@
 //    column (assets/desk.js) and the Ask AI window (assets/redesign.js, askWindow), over the still picture in each.
 //  - A moment after the calendar is up, her code and her resting face load (1.2 MB of files, about 1 MB to download), once
 //    on each device. She breathes, blinks, glances and smiles, 30 pictures a second, and rests whenever nobody can see her.
-//  - The still picture stays where a device is set to reduce motion or save data, or can't draw her smoothly.
+//  - The still picture stays where a device is set to reduce motion, or its browser doesn't use the graphics chip. With data
+//    saver on she comes with the first tap on her, and stays from then on.
+//  - A device that's too slow for her gets half the pictures, and only then the still picture, for that visit. (Until
+//    2026-12-28 one slow moment, hers or not, kept her still for 30 days: Adam's phone, "Claudia is frozen".)
 //  - The mouths she talks with (5 MB) and, once on each device, her voice (69 MB) load only after a tap on "Hear Claudia
 //    read it". After that she reads each new answer by herself, until the vendor turns that off (fm:claudia {auto: 1 or 0}).
 //  - Closing the window, leaving the page or tapping Stop quiets her.
@@ -87,14 +90,23 @@ const AskClaudia = (() => {
   // How each still picture was cut from her 1024-point picture: its width and height, how many points fill the width, and
   // from how far down. Her live face takes the same place, so she comes alive without a jump.
   const CUTS = { large: [320, 400, 800, 12], tall: [160, 186, 900, 0], wide: [165, 120, 1240, 0] };
-  const SLOW_DAYS = 30;
+  const WAIT_DAYS = 7;
   let roam = null; // her element: it moves from box to box with her face in it
-  let up = false, off = null, spot = null, seen = true, timer = 0;
+  let up = false, off = null, spot = null, seen = true, timer = 0, beat = 1000 / 30, tired = false, times = [];
   const calm = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
   let gl = null; // whether this device's graphics chip can draw her (software alone would wear out the battery)
   const draws = () => (gl ??= (() => { try { const x = document.createElement("canvas").getContext("webgl", { failIfMajorPerformanceCaveat: true }); if (!x) return false; const end = x.getExtension("WEBGL_lose_context"); if (end) end.loseContext(); return true; } catch { return false; } })());
-  const slow = () => Date.now() - (saved().slow || 0) < SLOW_DAYS * 864e5;
-  const may = () => !calm.matches && !(navigator.connection && navigator.connection.saveData) && !slow() && draws();
+  // Why she's a still picture, if she is ("" when she may move). The test copy shows it
+  function why() {
+    if (calm.matches) return "this device is set to reduce motion";
+    if (!draws()) return "this browser isn't using the graphics chip";
+    if (tired) return "this device couldn't keep up with her just now";
+    const o = saved();
+    if (o.wait > Date.now()) return "this device couldn't keep up with her on three visits in a row";
+    if (navigator.connection && navigator.connection.saveData && !o.had && !open) return "this device is saving data, so she starts moving after the first tap on her";
+    return "";
+  }
+  const may = () => !why();
 
   // The Ask AI window while it's open; otherwise the computer's column, or her drifting window if this month has one
   function box() {
@@ -116,7 +128,7 @@ const AskClaudia = (() => {
     const v = !spot || !seen || covered() || (!open && !may());
     if (v !== off) { off = v; Claudia.parts.Face.size({ off: v }); }
   }
-  const pace = (s) => { if (up) Claudia.parts.Face.size({ beat: s === "speaking" || s === "breathing" || s === "loading" ? 0 : 1000 / 30 }); };
+  const pace = (s) => { if (up) Claudia.parts.Face.size({ beat: s === "speaking" || s === "breathing" || s === "loading" ? 0 : beat }); };
   // Called whenever her box may have changed: a new month, tab or window size, the Ask AI window opening or closing
   function settle() {
     const b = box();
@@ -133,10 +145,11 @@ const AskClaudia = (() => {
     if (b && !her && may()) soon();
   }
   function soon() {
-    if (open) { clearTimeout(timer); timer = 0; return void begin().catch(() => {}); }
+    const again = () => setTimeout(settle, 15000); // no signal just then
+    if (open) { clearTimeout(timer); timer = 0; return void begin().catch(again); }
     if (timer) return;
     const quiet = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 3000 }) : (f) => setTimeout(f, 1);
-    const go = () => { timer = setTimeout(() => quiet(() => { timer = 0; if (box() && may()) begin().catch(() => {}); }), 1200); }; // the calendar first
+    const go = () => { timer = setTimeout(() => quiet(() => { timer = 0; if (box() && may()) begin().catch(again); }), 1200); }; // the calendar first
     if (document.readyState === "complete") go(); else { timer = -1; addEventListener("load", go, { once: true }); }
   }
   const begin = () => load().then(appear);
@@ -149,22 +162,44 @@ const AskClaudia = (() => {
     const b = box();
     if (b) { spot = b; b.at.append(roam); }
     const F = Claudia.parts.Face, face = F.load; // her own code doesn't say when her face is up
-    F.load = (...a) => { const p = face(...a); p.then(() => setTimeout(() => { up = true; off = null; pace(status); settle(); if (roam.isConnected) her.fit(); roam.classList.add("up"); if (!open) feel(); }, 0), () => {}); return p; };
+    F.load = (...a) => { const p = face(...a); p.then(() => setTimeout(() => { up = true; off = null; pace(status); settle(); if (roam.isConnected) her.fit(); roam.classList.add("up"); if (!saved().had) save({ had: 1 }); feel(); }, 0), () => {}); return p; };
     her = Claudia.show(roam, { idle: REST, frame, onstate: heard });
     return her;
   }
-  // A device that can't keep up goes back to the still picture, and isn't asked again for a month
-  function feel() {
-    let n = 0, late = 0, last = 0;
-    const later = () => setTimeout(() => requestAnimationFrame(look), 1500);
-    const look = (t) => {
-      if (off || open || document.hidden) { last = 0; return void later(); }
-      if (last) { n++; if (t - last > 45) late++; }
-      last = t;
-      if (n < 90) return void requestAnimationFrame(look);
-      if (late > n / 2) { save({ slow: Date.now() }); settle(); }
-    };
-    later();
+  // Does she slow this device down? The page's own pace while she moves, against its pace while she holds still for a second.
+  // A phone that's slow by itself (busy, hot, saving its battery) doesn't count against her
+  async function feel() {
+    const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), F = Claudia.parts.Face;
+    const away = () => !spot || !seen || open || document.hidden || covered() || !may();
+    const page = (n, at) => new Promise((ok) => { // the usual time between two pictures of the page (at: how far up the sorted list); 0 if something came in between
+      const a = [];
+      let last = 0;
+      const look = (t) => {
+        if (away()) return ok(0);
+        if (last) a.push(t - last);
+        last = t;
+        if (a.length < n) requestAnimationFrame(look); else ok(Math.round(a.sort((x, y) => x - y)[(n * at) | 0]));
+      };
+      requestAnimationFrame(look);
+    });
+    await sleep(5000); // the calendar has settled by then
+    for (let turns = 0, half = false; turns < 100; turns++) {
+      const moving = away() ? 0 : await page(60, half ? 0.4 : 0.5); // at half speed every other picture may be a slow one
+      if (!moving) { await sleep(4000); continue; }
+      times.push(moving);
+      if (moving < 45) { if (saved().hard) save({ hard: 0 }); return; }
+      F.size({ off: true });
+      const still = await page(30, 0.5);
+      F.size({ off: !!off });
+      if (!still) { await sleep(4000); continue; }
+      times.push(-still);
+      if (still > moving * 0.7) return; // it isn't her
+      if (!half) { half = true; beat = 1000 / 15; pace(status); await sleep(1000); continue; }
+      tired = true;
+      const hard = (saved().hard || 0) + 1;
+      save(hard < 3 ? { hard } : { hard: 0, wait: Date.now() + WAIT_DAYS * 864e5 });
+      return settle();
+    }
   }
   // What her own code says she's doing
   function heard(s, p) {
@@ -353,5 +388,5 @@ const AskClaudia = (() => {
     return t.replace(/\band\/or\b/g, "and or").replace(/([A-Za-z])\/(?=[A-Za-z])/g, "$1 and ").replace(/ {2,}/g, " ").trim();
   }
 
-  return { stand, thinking, settle, spoken, _status: () => ({ status, done, kept, words, up, off, in: spot && (spot.at.closest("button, .ac-win") || spot.at).className, alive: up && !off && !!roam && roam.isConnected }) };
+  return { stand, thinking, settle, spoken, _status: () => ({ status, done, kept, words, up, off, in: spot && (spot.at.closest("button, .ac-win") || spot.at).className, alive: up && !off && !!roam && roam.isConnected, why: why(), times }) };
 })();
