@@ -73,12 +73,18 @@
     panel.id = "tc-panel"; panel.hidden = true;
     panel.innerHTML = `<p>Nothing links to this page, so vendors won't run into it. Nothing you do here changes your real calendar, and reports you give here aren't sent.</p>
       <b>Show the calendar as it looks:</b><div class="tc-row"><button type="button" data-view="first">First five visits</button><button type="button" data-view="later">After five visits</button><button type="button" data-view="app">With the app installed</button></div>
+      <p id="tc-her" style="margin-top:10px"></p>
       <button type="button" class="tc-wide" data-fresh>Forget Claudia's voice and my test questions</button>
       <button type="button" class="tc-wide" data-home>Go to the real calendar</button>`;
     document.body.append(panel, tab);
     const show = () => panel.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view())));
     show();
-    const open = (v) => { panel.hidden = !v; tab.setAttribute("aria-expanded", String(v)); };
+    // Is Claudia moving, and if not, why not? (Adam, 2026-12-28: "Claudia is frozen")
+    const her = () => {
+      const s = typeof AskClaudia === "undefined" ? {} : AskClaudia._status();
+      panel.querySelector("#tc-her").textContent = (s.alive ? "Claudia is moving." : s.why ? `Claudia is holding still because ${s.why}.` : s.up ? "Claudia is resting, because nobody can see her right now." : "Claudia is still loading, or this month has no room for her.") + (s.times && s.times.length ? ` (${s.times.join(", ")})` : "");
+    };
+    const open = (v) => { if (v) her(); panel.hidden = !v; tab.setAttribute("aria-expanded", String(v)); };
     tab.addEventListener("click", () => open(panel.hidden));
     document.addEventListener("click", (e) => { if (!panel.hidden && !e.target.closest("#tc-panel, #tc-tab")) open(false); }, true);
     panel.addEventListener("click", async (e) => {

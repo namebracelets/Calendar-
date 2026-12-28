@@ -611,14 +611,16 @@ button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-colo
   const begin = (target, o) => { if (el) throw Error('Claudia is already on this page: there is only one of her'); el = target; opts = o; Voice.light = !!o.light; if (o.lines) for (const u of [o.lines].flat()) her.lines(u); cv = document.createElement('canvas'); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Claudia'); el.prepend(cv); };
   const Claudia = {
     files: KITDIR, parts: { Face, Voice },
-    /* stand in an element of the page. idle: true starts with her resting face (1 MB): she breathes, blinks, glances and smiles right away, and the
-       mouths she talks with (another 5 MB) come with her first words, or with load() */
+    /* stand in an element of the page. She starts with her resting face (1 MB): she breathes, blinks, glances and smiles right away, and the
+       mouths she talks with (another 5 MB) come with her first words, or with load(). idle: false loads her whole face at once */
     show(target, o = {}) {
-      const t = typeof target === 'string' ? document.querySelector(target) : target; if (!t) throw Error('no such element: ' + target); words = (typeof o.captions === 'string' ? document.querySelector(o.captions) : o.captions) || document.createElement('div'); begin(t, o);
+      const t = typeof target === 'string' ? document.querySelector(target) : target; if (!t) throw Error('no such element: ' + target); words = (typeof o.captions === 'string' ? document.querySelector(o.captions) : o.captions) || document.createElement('div'); begin(t, { idle: true, ...o });
       if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; el.style.overflow = 'hidden'; cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; load(); return her;
     },
-    /* float in a corner: a still picture until somebody taps her */
+    /* float in a corner, alive from the start. idle: false keeps a still picture until somebody taps her, and so do devices set to reduce motion or save data, or without a working graphics chip */
     float(o = {}) {
+      const chip = () => { try { const g = document.createElement('canvas').getContext('webgl', { failIfMajorPerformanceCaveat: true }); g?.getExtension('WEBGL_lose_context')?.loseContext(); return !!g; } catch { return false; } };
+      const alive = o.idle !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData && chip();
       const host = document.createElement('div'), root = host.attachShadow({ mode: 'open' }), make = (tag, cls, more = {}) => Object.assign(document.createElement(tag), { className: cls }, more), side = o.corner === 'left' ? 'left' : 'right';
       dress(root);
       host.style.cssText = `position:fixed;z-index:${o.z || 2147483000};${side}:${o.edge ?? 12}px;bottom:${o.bottom ?? 12}px`; host.style.setProperty('--w', (o.size || 128) + 'px');
@@ -645,12 +647,12 @@ button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-colo
       };
       x.onclick = () => { round++; her.hide(); }; addEventListener('resize', () => { if (host.style.left !== '') place(parseFloat(host.style.left), parseFloat(host.style.top)); });
       box = {
-        host, live() { b.classList.add('live'); }, lift(p) { const r = b.getBoundingClientRect(), free = r.bottom + up; up = p && p.right > r.left && p.left < r.right ? Math.max(0, Math.min(r.top + up - 8, free - p.top + 10)) : 0; host.style.transform = up ? `translateY(${-up}px)` : ''; turnTo(); }, /* she moves up above the keyboard and the box */ state(s, pct) {
-          clearTimeout(fade); all.classList.toggle('hearing', s === 'listening'); all.classList.toggle('talking', s === 'speaking' || s === 'breathing'); const on = s === 'speaking'; tip.hidden = s !== 'idle'; st.hidden = on; words.hidden = !on; if (!on) st.textContent = s === 'loading' ? (pct > 0 && pct < 100 ? `Getting my voice ready, ${pct}%. This is only the first time.` : 'One moment\u2026') : { listening: 'I\u2019m listening\u2026', thinking: 'Let me think\u2026' }[s] || '\u2026';
+        host, live() { b.classList.add('live'); if (alive) Face.size({ beat: 1000 / 30 }); }, /* at rest 30 pictures a second do */ lift(p) { const r = b.getBoundingClientRect(), free = r.bottom + up; up = p && p.right > r.left && p.left < r.right ? Math.max(0, Math.min(r.top + up - 8, free - p.top + 10)) : 0; host.style.transform = up ? `translateY(${-up}px)` : ''; turnTo(); }, /* she moves up above the keyboard and the box */ state(s, pct) {
+          clearTimeout(fade); if (alive && seen) Face.size({ beat: s === 'idle' ? 1000 / 30 : 0 }); all.classList.toggle('hearing', s === 'listening'); all.classList.toggle('talking', s === 'speaking' || s === 'breathing'); const on = s === 'speaking'; tip.hidden = s !== 'idle'; st.hidden = on; words.hidden = !on; if (!on) st.textContent = s === 'loading' ? (pct > 0 && pct < 100 ? `Getting my voice ready, ${pct}%. This is only the first time.` : 'One moment\u2026') : { listening: 'I\u2019m listening\u2026', thinking: 'Let me think\u2026' }[s] || '\u2026';
           if (s === 'idle') { bub.hidden = true; } else { turnTo(); bub.hidden = s === 'breathing' || s === 'listening' && !!pen; }
         }
       };
-      begin(b, { zoom: 1.3, sleep: 20, ...o }); (o.into || document.body).append(host); return her;
+      begin(b, { idle: true, zoom: 1.3, sleep: alive ? 0 : 20, ...o }); (o.into || document.body).append(host); if (alive) load(); return her;
     },
   };
   return Claudia;

@@ -29,7 +29,7 @@ JOBS = {"build-weather-normals.yml": "write", "snapshot-pages.yml": "write", "st
 EXCEL = ("assets/vendor/xlsx-0.20.3.full.min.js", "cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41")
 # Claudia's own files on the test copy, by their SHA-256: her code (as in her repository, plus her resting face, 2026-12-27), the
 # worker that makes her voice, and the samples of the original Claudia's voice (data; .wasm is only the name)
-CLAUDIA = {"test-files/claudia.js": "087023665b0986eb32055bde3df4cfd14baccbee612e637e0fd570bc2b39205a",
+CLAUDIA = {"test-files/claudia.js": "687060fe57ba9e1e74e1bf0a6f5363c80d016210ce260ceaaa4fc59f87dcdd88",
            "test-files/speak15.js": "762660e434ff17535ac3fb4facb8e29517cc6aff17292f568751e1c4f74cd7d6",
            "test-files/moods13.wasm": "79fa3e03896c3aecddba7a65ea3aad6333a6676decbeabe4f07559bd0bc0645a"}
 # The short address's two pages each hold one small script (straight to the calendar), by its SHA-256
