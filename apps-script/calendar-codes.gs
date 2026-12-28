@@ -13,7 +13,9 @@
  *   "Details" – each vendor's sales details (busy and slow bands, the week compared with Saturday, who
  *               buys), one row each time they save, so the latest row is current and earlier rows show
  *               what applied to earlier answers.
- *   "Questions" – Ask AI: each question, its answer, the model, the tokens it used, and whether it was answered.
+ *   "Questions" – Ask AI: each question, its answer, the model, the tokens it used, and whether it was answered. Its last
+ *               column: the FAQ it turned out to be, or an idea for a new one.
+ *   "FAQs"    – how often each of the FAQ's has been asked, by its code. An x in the last column takes one off the list.
  * It reads "Form Responses 1" to bring a vendor's answers back when they enter their code on a new phone.
  *
  * Requests ({"action": ...}):
@@ -21,7 +23,11 @@
  *   restore {code}              → {ok, found, vendorId, answers, details}
  *   details {vendorId, details} → {ok}
  *   ask     {vendorId, question, context} → {ok, day, answer}, or {ok:false, limit:true, question, answer} (already
- *           asked today), {ok:false, busy:true} (the day's total is used up), {ok:false, off:true} (no API key yet)
+ *           asked today), {ok:false, busy:true} (the day's total is used up), {ok:false, off:true} (no API key yet).
+ *           With faq: 1, a question that is one of the FAQ's in other words comes back as {ok, faq: its code} instead, for
+ *           the calendar to answer by itself (assets/faq.js), and doesn't count as the vendor's question of the day
+ *   faq     {}                  → {ok, asked: {code: times}, hide: [codes]}
+ *   asked   {code, question}    → {ok}: one of the FAQ's was asked (each phone sends it once a day per question, with no ID)
  *   ping                        → {ok}
  *
  * Security (2026-12-24): a vendor ID must look like the calendar's own (letters, digits, - and _), so nothing sent here can
@@ -34,6 +40,10 @@
  *   ASK_DAILY_CAP      optional; all vendors' questions per day together, 100 unless set
  *   ANTHROPIC_WORKSPACE_ID  only if the Console says the key needs one
  * A failed answer (the service busy, the credit used up) isn't counted, so the vendor can try again.
+ *
+ * The FAQ's (Adam, 2026-12-28): before a question goes to Claude with the vendor's calendar, a much smaller request, with the
+ * question and the list of FAQ's only (ask/faq.md on the site), asks whether it's one of them: about a hundredth of a cent.
+ *
  * After adding the key, run checkAskSetup once from the editor (it asks Google's permission to reach the API).
  */
 const RESPONSES = 'Form Responses 1';
@@ -42,12 +52,18 @@ const DETAILS = 'Details';
 const SALT = 'french-market-calendar';
 const MAX_MISSES = 60; // wrong codes allowed within ten minutes, from everyone together, before restores pause
 const QUESTIONS = 'Questions';
+const FAQS = 'FAQs';
+const FAQ_CODE = /^[a-z]{3,10}:[a-z]{3,8}(-[a-z]{4,8})?(:[a-z0-9]{1,12})?$/; // busiest:next-month:1
 const ASK = {
   model: 'claude-haiku-5-5',
   dailyCap: 100,
   apiVersion: '2026-10-21',
   briefingUrl: 'https://namebracelets.github.io/Calendar-/ask/briefing.md', // what Claude is told about the app and market
   testBriefingUrl: 'https://namebracelets.github.io/Calendar-/test-files/briefing.md', // the same for the test copy (/Calendar-/test), whose questions come under IDs starting with "test-" (2026-12-26)
+  sortingUrl: 'https://namebracelets.github.io/Calendar-/ask/faq.md', // the FAQ's codes, and how to tell which one a question is
+  testSortingUrl: 'https://namebracelets.github.io/Calendar-/test-files/faq.md',
+  sortModel: 'claude-haiku-5-5',
+  maxSorted: 10, // questions a day per vendor that may turn out to be FAQ's; after that, they're answered as any other
   maxQuestion: 300, // characters
   maxContext: 60000, // characters of the vendor's calendar sent with the question: their next two weeks, estimates to the end of next month, the events, and the past the question is about (28,000 until 2026-12-26, before the past came along)
 };
@@ -78,6 +94,8 @@ function route_(p) {
       case 'claim': return claim_(p);
       case 'restore': return restore_(p);
       case 'details': return details_(p);
+      case 'faq': return faq_();
+      case 'asked': return asked_(p);
       case 'ping': return { ok: true };
       default: return { ok: false, error: 'unknown action' };
     }
@@ -228,7 +246,7 @@ function today_() { return Utilities.formatDate(new Date(), 'America/Chicago', '
 function cellText_(s) { s = String(s == null ? '' : s); return /^[=+\-@']/.test(s) ? "'" + s : s; }
 
 function questionsTab_() {
-  return tab_(QUESTIONS, ['Asked', 'Vendor ID', 'Day', 'Question', 'Answer', 'Model', 'Input tokens', 'Output tokens', 'Status']);
+  return tab_(QUESTIONS, ['Asked', 'Vendor ID', 'Day', 'Question', 'Answer', 'Model', 'Input tokens', 'Output tokens', 'Status', 'FAQ']);
 }
 
 // The last n questions (enough to hold all of today's), oldest first
@@ -253,15 +271,17 @@ function ask_(p) {
   if (context.length > ASK.maxContext) context = context.slice(0, Math.max(context.lastIndexOf('\n', ASK.maxContext), 0) || ASK.maxContext); // cut at a line
   const day = today_();
   const cap = Math.max(1, Number(prop_('ASK_DAILY_CAP', ASK.dailyCap)) || ASK.dailyCap);
-  const sh = questionsTab_();
+  const sh = questionsTab_(), test = /^test-/.test(vid); // from the test copy: its own instructions, and Claude thinks before it answers
   // One question per vendor per day, and the day's total: checked, then the question is held while Claude answers.
   // A question still "pending" after two minutes failed somewhere along the way and doesn't count.
-  let row;
+  let row, sorted = 0;
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
     const now = Date.now();
-    const live = recentQuestions_(sh, cap + 200).filter(function (r) {
+    const recent = recentQuestions_(sh, cap * 3 + 200), faqs = recent.filter(function (r) { return r.day === day && r.status === 'faq'; });
+    sorted = Math.max(faqs.filter(function (r) { return r.vendorId === vid; }).length / ASK.maxSorted, faqs.length / (cap * 2)); // 1: no more sorting today
+    const live = recent.filter(function (r) {
       return r.day === day && (r.status === 'answered' || (r.status === 'pending' && now - new Date(r.at).getTime() < 120000));
     });
     const mine = live.filter(function (r) { return r.vendorId === vid; });
@@ -275,16 +295,25 @@ function ask_(p) {
   } finally {
     lock.releaseLock();
   }
+  // One of the FAQ's in other words? The calendar answers those by itself, so it's no longer the day's question
+  let idea = '';
+  if (p.faq === 1 && sorted < 1) {
+    const s = sort_(key, q, day, test);
+    if (s.code) {
+      sh.getRange(row, 5, 1, 6).setValues([["(one of the FAQ's: answered by the calendar)", ASK.sortModel, s.inTokens, s.outTokens, 'faq', s.code]]);
+      return { ok: true, faq: s.code };
+    }
+    idea = s.idea;
+  }
   const model = prop_('ASK_MODEL', ASK.model);
   let r;
-  const test = /^test-/.test(vid); // from the test copy: its own instructions, and Claude thinks before it answers
   try { r = callClaude_(key, model, briefing_(test), userText_(q, context), test); }
   catch (err) { r = { error: 'fetch: ' + String((err && err.message) || err) }; }
   if (!r.text) {
     sh.getRange(row, 6, 1, 4).setValues([[model, '', '', cellText_('failed: ' + String(r.error).slice(0, 300))]]);
     return { ok: false, error: 'service' };
   }
-  sh.getRange(row, 5, 1, 5).setValues([[cellText_(r.text), model, r.inTokens, r.outTokens, 'answered']]);
+  sh.getRange(row, 5, 1, 6).setValues([[cellText_(r.text), model, r.inTokens, r.outTokens, 'answered', idea ? 'new: ' + idea : '']]);
   return { ok: true, day: day, answer: r.text };
 }
 
@@ -292,9 +321,54 @@ function userText_(q, context) {
   return (context ? '<calendar>\n' + context + '\n</calendar>\n\n' : '') + '<question>\n' + q + '\n</question>';
 }
 
-function callClaude_(key, model, system, user, think) {
+// Which of the FAQ's is it? {code}, or {idea}: a new one that others might ask too, in general words, for Claude to look at
+// later; nobody is shown it. Only a code of the right shape counts, and the calendar takes only the ones it knows.
+function sort_(key, q, day, test) {
+  const none = { code: '', idea: '' };
+  try {
+    const how = page_(test ? 'sorting-test' : 'sorting', test ? ASK.testSortingUrl : ASK.sortingUrl, test);
+    if (!how) return none;
+    const when = Utilities.formatDate(new Date(day + 'T12:00:00Z'), 'UTC', 'EEEE, MMMM d, yyyy');
+    const r = callClaude_(key, ASK.sortModel, how, 'Today is ' + when + '.\n<question>\n' + q + '\n</question>', false, 60);
+    const line = String(r.text || '').split('\n')[0].replace(/[`"]/g, '').trim(), more = line.match(/^none\s*:\s*(.{10,140})$/i);
+    if (FAQ_CODE.test(line)) return { code: line, idea: '', inTokens: r.inTokens, outTokens: r.outTokens };
+    return { code: '', idea: more ? more[1] : '' };
+  } catch (err) { return none; } // then it's answered as any other question
+}
+
+// How often each of the FAQ's was asked, and the ones taken off the list, kept five minutes
+function faq_() {
+  const cache = CacheService.getScriptCache(), hit = cache.get('faq');
+  if (hit) return JSON.parse(hit);
+  const asked = {}, hide = [];
+  rows_(faqTab_()).forEach(function (r) {
+    const code = String(r[0]), n = Number(r[2]);
+    if (!FAQ_CODE.test(code)) return;
+    if (n > 0) asked[code] = n;
+    if (String(r[4]).trim()) hide.push(code);
+  });
+  const out = { ok: true, asked: asked, hide: hide };
+  cache.put('faq', JSON.stringify(out), 300);
+  return out;
+}
+function faqTab_() { return tab_(FAQS, ['Code', 'Question', 'Times asked', 'Last asked', 'Leave out (x)']); }
+function asked_(p) {
+  const code = String(p.code || '');
+  if (!FAQ_CODE.test(code)) return { ok: false, error: 'code' };
+  const sh = faqTab_(), rows = rows_(sh);
+  for (let i = 0; i < rows.length; i++) {
+    if (String(rows[i][0]) !== code) continue;
+    sh.getRange(i + 2, 3, 1, 2).setValues([[(Number(rows[i][2]) || 0) + 1, new Date()]]);
+    return { ok: true };
+  }
+  if (rows.length >= 300) return { ok: false, error: 'full' }; // the calendar has about 130
+  sh.appendRow([code, cellText_(String(p.question || '').replace(/\s+/g, ' ').slice(0, 120)), 1, new Date(), '']);
+  return { ok: true };
+}
+
+function callClaude_(key, model, system, user, think, most) {
   const haiku5 = /^claude-haiku-5/.test(model), quick = haiku5 && !think;
-  const body = { model: model, max_tokens: quick ? 1200 : 4000, system: system, messages: [{ role: 'user', content: user }] };
+  const body = { model: model, max_tokens: most || (quick ? 1200 : 4000), system: system, messages: [{ role: 'user', content: user }] };
   if (quick) body.thinking = { type: 'disabled' }; // short, quick answers; other models keep their own thinking
   else if (haiku5) body.output_config = { effort: 'medium' }; // being tried on the test copy (2026-12-26): it checks its figures first
   const headers = { Authorization: 'Bearer ' + key, 'anthropic-version': ASK.apiVersion };
@@ -320,15 +394,19 @@ function callClaude_(key, model, system, user, think) {
 const FALLBACK_BRIEFING = 'You answer questions from vendors at the French Market in New Orleans who use a free calendar app of ' +
   'expected market visitors and estimated sales. Answer briefly and plainly, for a phone screen. If you are not sure, say so.';
 function briefing_(test) {
-  const cache = CacheService.getScriptCache(), name = test ? 'briefing-test' : 'briefing';
-  const hit = cache.get(name);
+  const text = page_(test ? 'briefing-test' : 'briefing', test ? ASK.testBriefingUrl : prop_('ASK_BRIEFING_URL', ASK.briefingUrl), test);
+  return text || (test ? briefing_() : FALLBACK_BRIEFING); // no test copy just now: the usual one
+}
+// A page of instructions from the calendar's site, or '' when it can't be read
+function page_(name, url, test) {
+  const cache = CacheService.getScriptCache(), hit = cache.get(name);
   if (hit) return hit;
   let text = '';
   try {
-    const res = UrlFetchApp.fetch(test ? ASK.testBriefingUrl : prop_('ASK_BRIEFING_URL', ASK.briefingUrl), { muteHttpExceptions: true });
+    const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
     if (res.getResponseCode() === 200) text = res.getContentText();
-  } catch (err) { /* the short one below */ }
-  if (text.length < 200) return test ? briefing_() : FALLBACK_BRIEFING; // no test copy just now: the usual one
+  } catch (err) { /* '' */ }
+  if (text.length < 200) return '';
   text = text.slice(0, 90000);
   cache.put(name, text, test ? 300 : 6 * 3600); // the test copy's changes show within five minutes
   return text;

@@ -1445,30 +1445,39 @@ const Redesign = (() => {
     #rd-ask h3 .rd-serif { font-size: 22px; line-height: 1.15; font-weight: 700; color: #064e3b; letter-spacing: .02em; }
     #rd-ask .rd-soon { font-size: 10px; line-height: 1.5; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #92400e; background: #fef3c7; border: 1px solid #fcd34d; border-radius: 9999px; padding: 0 8px; }
     #rd-ask .rd-ask-what { margin-top: 4px; font-size: 13px; line-height: 1.35; color: #57534e; }
-    #rd-ask form { display: flex; gap: 6px; margin-top: 8px; }
-    #rd-ask .rd-ask-box { flex: 1 1 auto; min-width: 0; min-height: 42px; padding: 0 12px; display: flex; align-items: center; border: 1px solid #d6d3d1; border-radius: 10px; background: #fafaf9; color: #a8a29e; font-size: 15px; text-align: left; cursor: text; }
-    #rd-ask .rd-ask-go { flex: none; min-height: 42px; padding: 0 20px; border-radius: 10px; background: #065f46; color: #fff; font-weight: 700; font-size: 15px; opacity: .45; cursor: default; }
+    .rd-two { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+    .rd-two > span { flex: none; font-size: 14px; color: #57534e; }
+    .rd-two > button { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 5px 8px; border-radius: 12px; background: #065f46; color: #fff; font-weight: 700; font-size: 16px; line-height: 1.2; text-align: center; cursor: pointer; }
+    .rd-two > button:hover { background: #047857; }
+    .rd-two > button:last-child { flex-grow: 1.45; }
+    .rd-two small { font-weight: 500; font-size: .8em; white-space: nowrap; }
+    #rd-ask .rd-two { margin-top: 8px; }
+    #rd-ask .rd-two > button { min-height: 42px; font-size: 15px; border-radius: 10px; }
     #rd-ask #your-days-link { min-height: 40px; margin: -10px 0; }
     body.fit #rd-ask h3 { line-height: 16px; margin-bottom: 0; gap: 6px; }
     body.fit #rd-ask h3 .rd-serif { font-size: 15px; }
     body.fit #rd-ask .rd-soon { font-size: 7.5px; padding: 0 5px; }
     body.fit #rd-ask .rd-ask-what { margin-top: 1px; font-size: 9.5px; line-height: 1.25; }
-    body.fit #rd-ask form { margin-top: 4px; gap: 5px; }
-    body.fit #rd-ask .rd-ask-box, body.fit #rd-ask .rd-ask-go { min-height: 30px; font-size: 12px; border-radius: 8px; }
-    body.fit #rd-ask .rd-ask-go { padding: 0 14px; }
+    body.fit #rd-ask:not(.hidden) { display: flex; flex-direction: column; }
+    body.fit #rd-ask .rd-two { flex: 1 1 auto; max-height: 50px; margin: auto 0; padding-top: 5px; gap: 8px; align-items: center; } /* the box is as tall as the Categories key, so there's room */
+    body.fit #rd-ask .rd-two > button { align-self: stretch; min-height: 31px; padding: 2px 6px; font-size: 13px; border-radius: 9px; }
+    body.fit #rd-ask .rd-two > span { font-size: 12px; }
     body.fit #rd-ask #your-days-link { margin: -12px 0; }
-    #rd-ask.rd-live .rd-ask-go { opacity: 1; cursor: pointer; }
     /* YOUR DAYS: two rows of two links, the second of each on the right ("View estimated & actual sales" fits on one
        line beside "Report a day" on screens 360 px wide and up) */
     .rd-links { padding-left: 6px; padding-right: 6px; }
     .rd-links > div { display: flex; justify-content: space-between; align-items: flex-start; column-gap: 8px; }
     .rd-links > div > :last-child:not(:first-child) { text-align: right; }
     .rd-blue-link { display: inline-flex; align-items: center; min-height: 40px; margin: -6px 0 -10px; padding: 0; font-size: 14px; font-weight: 700; color: #1d4ed8; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-    #rd-ask.rd-live .rd-soon { color: #065f46; background: #ecfdf5; border-color: #6ee7b7; }
+    #rd-ask.rd-live .rd-soon { display: none; }
     /* The Ask window sits at the top of the screen, so a phone's keyboard can't cover the question box */
     #checkin-modal:has([data-rd-askwin]) > .relative { align-items: flex-start; }
     .rd-ask-title { font-size: 24px; font-weight: 700; color: #064e3b; letter-spacing: .02em; }
-    .rd-ask-answer { white-space: pre-line; line-height: 1.5; }`;
+    .rd-ask-answer { white-space: pre-line; line-height: 1.5; }
+    .rd-faqs { margin-top: 8px; border-top: 1px solid #e7e5e4; }
+    .rd-faqs button { display: block; width: 100%; min-height: 46px; padding: 9px 2px; border-bottom: 1px solid #e7e5e4; text-align: left; font-size: 15px; line-height: 1.35; font-weight: 600; color: #065f46; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; }
+    .rd-faqs button:hover { color: #047857; background: #ecfdf5; }
+    .rd-faqs button[data-rd="faq-more"] { text-decoration: none; color: #57534e; font-size: 14px; }`;
 
   // Set up the header, the tabs and Ask AI (phones trying the new version only), and route the calendar's drawing,
   // sizing and taps through Estimated Sales while its tab is open. app.js's renderCalendar and fitToScreen are page-wide
@@ -1502,13 +1511,11 @@ const Redesign = (() => {
     ask.className = "hidden mt-4 bg-white rounded-xl shadow-sm p-3";
     ask.setAttribute("aria-label", "Ask AI");
     ask.innerHTML = `<div class="rd-ask-top"><h3><span class="rd-serif">Ask AI</span><span class="rd-soon">Coming soon</span></h3></div>
-      <p class="rd-ask-what">Ask anything about the market, tourism, sales, or how this app works.</p>
-      <form data-rd-ask-form><button type="button" class="rd-ask-box" data-rd-ask aria-label="Ask AI: coming soon">Type a question…</button><button type="submit" class="rd-ask-go" data-rd-ask>Ask</button></form>`;
+      <p class="rd-ask-what">Ask anything about the market, tourism, sales, or how this app works.</p>${askTwo()}`;
     legend.after(ask);
-    const open = () => (askOn() ? askWindow() : toast("Ask AI is coming soon. Until then, tap any day for how its estimate was worked out."));
-    ask.addEventListener("click", (e) => { if (e.target.closest("[data-rd-ask]")) { e.preventDefault(); open(); } });
-    ask.addEventListener("submit", (e) => { e.preventDefault(); open(); });
-    document.addEventListener("click", (e) => { if (e.target.closest("[data-ask-claudia]")) { e.preventDefault(); open(); } }); // Claudia: assets/float.js, desk.js
+    const open = (win) => (askOn() ? win() : toast("Ask AI is coming soon. Until then, tap any day for how its estimate was worked out."));
+    ask.addEventListener("click", (e) => { const b = e.target.closest("[data-rd]"); if (b) { e.preventDefault(); open(b.dataset.rd === "faqs" ? faqsWindow : () => askWindow()); } });
+    document.addEventListener("click", (e) => { if (e.target.closest("[data-ask-claudia]")) { e.preventDefault(); open(askHome); } }); // Claudia: assets/float.js, desk.js
     const yd = $("your-days-link");
     ui = { row, sub, month, subFull: sub.textContent.replace(/\s+/g, " ").trim(), subShort: "Event-driven crowds near the French Market",
       tabs, tabEvents: $("rd-tab-events"), tabSales: $("rd-tab-sales"), legend, ask, askTop: ask.firstElementChild, linksHome: yd ? yd.parentElement : null };
@@ -1666,14 +1673,13 @@ const Redesign = (() => {
     ls.set(KEY.asks, list.slice(-30));
     askSection();
   }
-  // The box under Estimated Sales: "Type a question…" until today's question is asked, then "See today's answer"
+  // The two ways to ask, in the box under Estimated Sales and in the window (Adam, 2026-12-28, 3:31 PM: "a "See FAQ's" button,
+  // then the word "or", then a button that says something like "Ask My Own (one per day)""; the box to type in comes after that)
+  const askTwo = () => `<p class="rd-two"><button type="button" data-rd="faqs">See FAQ's</button><span>or</span><button type="button" data-rd="ask-own">${askedToday() ? "See My Answer <small>(next one tomorrow)</small>" : "Ask My Own <small>(one per day)</small>"}</button></p>`; // a <p>: phones move a box's last <div> up beside its heading
   function askSection() {
     if (!ui || !askOn()) return;
-    const box = ui.ask.querySelector(".rd-ask-box"), done = askedToday();
     ui.ask.classList.add("rd-live");
-    ui.ask.querySelector(".rd-soon").textContent = "1 question a day";
-    box.textContent = done ? "See today's answer" : "Type a question…";
-    box.setAttribute("aria-label", done ? "Ask AI: see today's answer" : "Ask AI: type a question");
+    ui.ask.querySelector(".rd-two").outerHTML = askTwo();
   }
 
   // What goes with the question: plain lines, worked out here from the calendar, the weather and the vendor's details
@@ -1895,6 +1901,27 @@ const Redesign = (() => {
     return out;
   }
 
+  // ---- figures for the FAQ's (assets/faq.js puts them into words; Adam, 2026-12-28, 3:31 PM): each day as the two calendars
+  // show it. visitors: with the weather; dry: in the month's usual weather; usual: an ordinary day of that weekday that month;
+  // index: its sales on one scale for every weekday
+  const figuresReady = () => Promise.race([Promise.allSettled([loadForSales(), loadEveryMonth()]), new Promise((r) => setTimeout(r, 9000))]);
+  function figures() {
+    const m = model(), d = m.d, held = new Map();
+    const day = (key) => {
+      if (held.has(key)) return held.get(key);
+      const days = monthDays(key.slice(0, 7)), x = days && days[key], wd = parseDate(key).getDay();
+      let out = { key, wd, known: false };
+      if (x && x.market) {
+        const s = shownDay(x), e = estimate(m, m.byKey[key] || x);
+        out = { key, wd, known: true, visitors: s.total, dry: x.total, usual: m.typFor(x).total, kinds: s.cats, items: x.items, pct: e.pct, index: (d.week[wd] || 0) * e.rel, off: !!d.off[wd],
+          labels: [...e.labels], weather: e.wx ? { text: weatherText(e.wx), wet: e.wx.wetHours.length } : null };
+      }
+      held.set(key, out);
+      return out;
+    };
+    return { day, acts: actsOf, own: Object.keys(d.given).length > 0, reports: m.reports.length, months: calendarMonths().map((mk) => ({ mk, days: monthDays(mk) ? Object.keys(monthDays(mk)).sort() : null })) };
+  }
+
   // The window: at the top of the screen (so the keyboard doesn't cover the box), today's answer once it's asked. Claudia
   // stands in it: beside the title while the vendor types, then with the answer, which she can read aloud
   // (assets/ask-claudia.js; Adam, 2026-12-26, 7:37 PM)
@@ -1911,14 +1938,64 @@ const Redesign = (() => {
       <p class="mt-3 text-xs font-semibold uppercase tracking-wide text-emerald-800">Answer</p>
       <p class="mt-1 text-sm rd-ask-answer">${plain(x.a)}</p></div>`;
   }
-  function askWindow(keep = "", fresh = false) { // fresh: the answer has only just arrived
-    endFlow();
-    const today = askedToday();
+  const askMore = () => {
     const earlier = asksHere().filter((x) => x.day !== C.todayKey()).slice(-5).reverse();
-    const more = (earlier.length ? `<details class="mt-3"><summary class="min-h-10 inline-flex items-center text-sm font-semibold text-emerald-800 underline cursor-pointer">Your earlier questions (${earlier.length})</summary>${earlier.map(qaHtml).join("")}</details>` : "") + askCredits;
+    return (earlier.length ? `<details class="mt-3"><summary class="min-h-10 inline-flex items-center text-sm font-semibold text-emerald-800 underline cursor-pointer">Your earlier questions (${earlier.length})</summary>${earlier.map(qaHtml).join("")}</details>` : "") + askCredits;
+  };
+  // Where a tap on Claudia leads: the FAQ's, or a question of their own
+  function askHome() {
+    endFlow();
+    C.showWindow(`<div data-rd-askwin="home"><div class="rd-ask-intro"><div data-claudia></div><div>${askHead}
+      <p class="mt-1 text-sm text-stone-700">Questions about the market, tourism, sales, or how this app works.</p></div></div>${askTwo()}
+      <p class="mt-3 text-xs text-stone-500">The FAQ's are answered by the app itself, from this calendar's own figures, as many as you like. Your own question is answered by AI.</p>${askMore()}</div>`);
+    her().stand(C.box());
+    Faq.refresh();
+    setTimeout(loadEveryMonth, 600);
+  }
+  // The FAQ's: links, most asked first (assets/faq.js)
+  const FAQ_FIRST = 9;
+  function faqsWindow(all = false) {
+    endFlow();
+    const list = Faq.list(), some = all ? list : list.slice(0, FAQ_FIRST);
+    C.showWindow(`<div data-rd-askwin="faqs"><div class="rd-ask-intro"><div data-claudia></div><div><h2 class="pr-10"><span class="rd-serif rd-ask-title">FAQ's</span></h2>
+      <p class="mt-1 text-sm text-stone-700">Tap a question for its answer. There's no limit.</p></div></div>
+      <div class="rd-faqs">${some.map((k) => `<button type="button" data-rd="faq" data-code="${k}">${escapeHtml(Faq.question(k))}</button>`).join("")}${all || list.length <= FAQ_FIRST ? "" : `<button type="button" data-rd="faq-more">Show ${list.length - FAQ_FIRST} more</button>`}</div>
+      <div class="mt-3 flex justify-center text-sm text-stone-600">or</div><div class="rd-two" style="margin-top:6px"><button type="button" data-rd="ask-own">${askedToday() ? "See My Answer <small>(next one tomorrow)</small>" : "Ask My Own <small>(one per day)</small>"}</button></div></div>`);
+    her().stand(C.box());
+    if (all) { const next = C.box().querySelectorAll('[data-rd="faq"]')[FAQ_FIRST]; if (next) next.focus({ preventScroll: true }); }
+    Faq.refresh();
+    setTimeout(loadEveryMonth, 600);
+  }
+  // One of them, answered. typed: what the vendor wrote, when it turned out to be one of these; it isn't counted as their question of the day
+  let faqTurn = 0, typedQ = "";
+  async function faqWindow(code, typed = "") {
+    const me = ++faqTurn, q = Faq.question(code);
+    typedQ = typed;
+    const page = (a) => `<div data-rd-askwin="faq"><h2 class="pr-10"><span class="rd-serif rd-ask-title">FAQ's</span></h2><div class="rd-ask-read"><div data-claudia></div><div>
+      <div class="mt-3 rounded-xl bg-stone-50 border border-stone-200 p-3">${typed ? `<p class="text-xs font-semibold uppercase tracking-wide text-stone-500">Your question</p><p class="mt-1 mb-3 text-sm">${escapeHtml(typed)}</p>` : ""}
+        <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">${typed ? "In the FAQ's" : "Question"}</p><p class="mt-1 text-sm font-semibold">${escapeHtml(q)}</p>
+        <p class="mt-3 text-xs font-semibold uppercase tracking-wide text-emerald-800">Answer</p><p class="mt-1 text-sm rd-ask-answer" aria-live="polite">${a ? plain(a) : "One moment…"}</p></div>
+      ${typed && a ? `<div class="mt-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 p-3 text-sm">This question is in the FAQ's, so it didn't count as your one for today. You can still ask another, and there's no limit on questions in the FAQ's.
+        <button type="button" data-rd="ask-anyway" class="block min-h-10 text-left font-semibold underline underline-offset-2">Not what you meant? Send it to the AI instead</button></div>` : ""}</div></div>${askTwo()}
+      <p class="mt-3 text-xs text-stone-500">Worked out by the app from this calendar's own figures, without AI. They're estimates, not promises.</p></div>`;
+    endFlow();
+    C.showWindow(page(""));
+    her().stand(C.box());
+    let a = "";
+    try { a = await Faq.answer(code); } catch (e) { console.warn("FAQ:", e && e.message); }
+    if (me !== faqTurn || C.box().classList.contains("hidden") || !C.box().querySelector('[data-rd-askwin="faq"]')) return;
+    a ||= "This one couldn't be worked out just now. Please check your connection and try again.";
+    C.showWindow(page(a));
+    her().stand(C.box(), a, true);
+    Faq.count(code);
+  }
+  function askWindow(keep = "", fresh = false) { // a question of their own; fresh: the answer has only just arrived
+    endFlow();
+    const today = askedToday(), more = askMore();
     if (today) {
       C.showWindow(`<div data-rd-askwin="answer">${askHead}<div class="rd-ask-read"><div data-claudia></div><div>${qaHtml(today)}
-        <p class="mt-3 text-sm font-semibold text-stone-700">Your next question unlocks tomorrow.</p></div></div>${askNote}${more}
+        <p class="mt-3 text-sm font-semibold text-stone-700">Your next question unlocks tomorrow. Until then, there's no limit on the FAQ's.</p></div></div>
+        <div class="rd-two"><button type="button" data-rd="faqs">See FAQ's</button></div>${askNote}${more}
         <div class="mt-4">${C.btn('data-rd="done"', "Back to the calendar")}</div></div>`);
       return her().stand(C.box(), today.a, fresh);
     }
@@ -1929,26 +2006,33 @@ const Redesign = (() => {
           class="w-full rounded-xl border border-stone-300 px-3 py-2" style="font-size:16px;resize:none">${escapeHtml(keep)}</textarea>
         <div class="mt-1 flex items-start justify-between gap-2"><p data-rd-msg class="text-sm" aria-live="polite"></p><span data-rd-count class="shrink-0 text-xs text-stone-500">${keep.length}/${ASK_MAX}</span></div>
         <div class="mt-2">${C.btn('data-rd="ask-send"', "Ask", true)}</div>
-      </form>${askNote}${more}</div>`);
+      </form><button type="button" data-rd="faqs" class="mt-1 block min-h-10 text-left text-sm font-semibold text-emerald-800 underline underline-offset-2">or see the FAQ's, which have no limit</button>${askNote}${more}</div>`);
     her().stand(C.box());
     setTimeout(loadEveryMonth, 600); // once the window is drawn, so the past is ready by the time they've typed
     const box = C.box().querySelector("#rd-askq");
     if (box) { try { box.focus({ preventScroll: true }); } catch { box.focus(); } }
   }
   let asking = false;
-  async function sendAsk() {
+  async function sendAsk(anyway = "") { // anyway: a question the vendor wants from the AI, though the FAQ's seemed to have it
+    if (anyway) askWindow(anyway);
     const box = C.box().querySelector("#rd-askq");
     if (asking || !box) return;
     const q = box.value.replace(/\s+/g, " ").trim();
     if (q.length < 3) return say("Please type your question first.");
+    const known = anyway ? null : Faq.match(q); // one of the FAQ's in other words: answered here, with no AI
+    if (known) return faqWindow(known, q);
     asking = true;
     const btn = C.box().querySelector('[data-rd="ask-send"]');
     if (btn) { btn.disabled = true; btn.textContent = "Thinking…"; }
     say("Asking… this usually takes a few seconds.", true);
     her().thinking();
     let r = null;
-    try { r = await codes({ action: "ask", vendorId: C.vendorId(), question: q, context: await askContext(q) }, 60000); } catch { /* below */ }
+    try { r = await codes({ action: "ask", vendorId: C.vendorId(), question: q, context: await askContext(q), ...(anyway ? {} : { faq: 1 }) }, 60000); } catch { /* below */ }
     asking = false;
+    if (r && r.ok && r.faq && !anyway) { // the script found it among the FAQ's
+      if (C.box().classList.contains("hidden") || !C.box().querySelector("[data-rd-askwin]")) return;
+      return Faq.knows(r.faq) ? faqWindow(r.faq, q) : sendAsk(q);
+    }
     const day = r && /^\d{4}-\d\d-\d\d$/.test(r.day) ? r.day : C.todayKey();
     if (r && r.ok) saveAsk(day, q, r.answer);
     if (r && r.limit && r.answer) saveAsk(day, r.question || q, r.answer);
@@ -2030,6 +2114,11 @@ const Redesign = (() => {
     if (a === "see-days" || a === "your-days") return showYourDaysWindow();
     if (a === "day-report") return Checkin.reportFromDetails(t.dataset.key);
     if (a === "ask-send") return sendAsk();
+    if (a === "ask-own") return askWindow();
+    if (a === "ask-anyway") return sendAsk(typedQ);
+    if (a === "faqs") return faqsWindow();
+    if (a === "faq-more") return faqsWindow(true);
+    if (a === "faq") return Faq.knows(t.dataset.code) ? faqWindow(t.dataset.code) : undefined;
     if (a === "view-sales" || a === "view-events") { endFlow(); C.closeWindow(); return showTab(a === "view-sales"); }
     if (a === "done") { endFlow(); return C.closeWindow(); }
     if (a === "report-recent") { endFlow(); C.closeWindow(); if (!C.showFirstQuestion()) toast("You've reported every recent day. Tap any day on the calendar to report it."); else ls.set(C.K.day, C.todayKey()); return; }
@@ -2091,6 +2180,6 @@ const Redesign = (() => {
     tourSteps();
   }
 
-  return { on, start, toast, visitorWeather, visitorWeatherNote, _fadeFor: fadeFor, _comfort: comfort, _model: model, _usualFactor: usualFactor, _giftSeason: giftSeason, _askContext: (q) => askContext(q), _askTopic: (q) => askTopic(q), _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
+  return { on, start, toast, codes, figures, figuresReady, visitorWeather, visitorWeatherNote, _fadeFor: fadeFor, _comfort: comfort, _model: model, _usualFactor: usualFactor, _giftSeason: giftSeason, _askContext: (q) => askContext(q), _askTopic: (q) => askTopic(q), _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
     _showTab: showTab, _sales: () => sales, _estimate: (key) => { const m = model(); return m.byKey[key] ? estimate(m, m.byKey[key]) : null; } };
 })();
