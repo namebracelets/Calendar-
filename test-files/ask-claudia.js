@@ -25,7 +25,7 @@
 //    talks with (5 MB, about 4 to download) load a few seconds after her face, so that she answers the first tap at once;
 //    not with data saver or a weak signal, where they wait for it.
 const AskClaudia = (() => {
-  const CODE = "test-files/claudia.js?v=t12", FILES = "/claudia/", REST = "test-files/", KEY = "fm:claudia", SIZE = "75 MB";
+  const CODE = "test-files/claudia.js?v=t13", FILES = "/claudia/", REST = "test-files/", KEY = "fm:claudia", SIZE = "75 MB";
   const CSS = `
     .cl-win, .fl-pic { position: relative; }
     .ac-win { position: relative; overflow: hidden; border-radius: 14px; background: #0b0c11; box-shadow: 0 0 0 2px #ffc72c; }
@@ -77,7 +77,7 @@ const AskClaudia = (() => {
   const load = () => (code ??= new Promise((ok, no) => {
     if (typeof Claudia !== "undefined") return ok();
     window.CLAUDIA_FILES = new URL(FILES, location.href).href;
-    window.CLAUDIA_VOICE = new URL("test-files/speak15.js?v=t12", location.href).href;
+    window.CLAUDIA_VOICE = new URL("test-files/speak15.js?v=t13", location.href).href;
     const s = document.createElement("script");
     s.src = CODE;
     s.onload = ok;
@@ -224,6 +224,8 @@ const AskClaudia = (() => {
 
   // ---------------------------------------------------------------- outside the Ask AI window: assets/guide.js
   let outside = null; // told how it goes while she says something there
+  // A tap asks for sound, so iPhones play it even with the ring switch off; done, the vendor's own music may go on
+  const session = (type) => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* not offered */ } };
   let whole = null; // her own code's way of fetching her voice, set aside while she says a recorded line
   const voiceFiles = (yes) => { const O = Claudia.parts.Voice.Own; if (!yes && !whole) { whole = O.load; O.load = () => Promise.resolve(); } else if (yes && whole) { O.load = whole; whole = null; } };
   // A recorded line: an MP3 and its lips. Browsers start an MP3 a few hundredths of a second apart, so her lips are set by where the sound begins
@@ -248,6 +250,7 @@ const AskClaudia = (() => {
     const me = ++turn;
     if (her) her.stop();
     outside = on;
+    session("playback");
     on("loading", 0);
     let how = "failed";
     try {
@@ -262,6 +265,7 @@ const AskClaudia = (() => {
     } catch (e) { console.warn("Claudia:", e && e.message); }
     if (me !== turn) return "stopped";
     outside = null;
+    session("auto");
     radio("idle");
     pace("idle");
     return how;
@@ -271,6 +275,7 @@ const AskClaudia = (() => {
     if (her) her.stop();
     if (!outside) return;
     outside = null;
+    session("auto");
     radio("idle");
     pace("idle");
   }
@@ -366,8 +371,7 @@ const AskClaudia = (() => {
     called = true;
     status = "loading"; done = 0;
     draw();
-    // A tap asks for sound, so iPhones play it even with the ring switch off; reading by herself, she respects the switch
-    try { if (navigator.audioSession) navigator.audioSession.type = tapped ? "playback" : "auto"; } catch { /* not offered */ }
+    session(tapped ? "playback" : "auto"); // reading by herself, she respects the switch
     let how = "failed";
     try {
       if (typeof Claudia === "undefined") await load();
@@ -382,6 +386,7 @@ const AskClaudia = (() => {
       how = await her.say(spoken(words));
     } catch (e) { console.warn("Claudia:", e && e.message); }
     if (me !== turn) return;
+    session("auto");
     status = how === "spoken" ? "said" : how === "captions" ? (kept ? "silent" : "lost") : how === "failed" ? "failed" : "idle";
     draw();
   }
@@ -390,6 +395,7 @@ const AskClaudia = (() => {
     turn++;
     status = "idle";
     if (her) her.stop();
+    session("auto");
     draw();
   }
   function leave() {
