@@ -430,5 +430,7 @@ const Faq = (() => {
     return null;
   }
 
-  return { list, question, answer, match, knows, count, refresh, _all: () => Object.entries(KINDS).flatMap(([k, K]) => K.times.flatMap((t) => (K.forms || [""]).map((f) => [k, t, f].filter(Boolean).join(":")))), _fits: fits, _times: TIMES };
+  // The plain words assets/guide.js shares, for what Claudia reads out
+  const count1 = (n) => (n < 100 ? "fewer than a hundred" : (Math.round(n / 100) * 100).toLocaleString("en-US"));
+  return { list, question, answer, match, knows, count, refresh, holiday, eventsOn, shipsOn, KIND, ALSO, count1, _all: () => Object.entries(KINDS).flatMap(([k, K]) => K.times.flatMap((t) => (K.forms || [""]).map((f) => [k, t, f].filter(Boolean).join(":")))), _fits: fits, _times: TIMES };
 })();

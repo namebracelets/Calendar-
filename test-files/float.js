@@ -143,5 +143,5 @@ const Floaters = (() => {
     const pick = document.getElementById("pick-banner");
     if (pick) new MutationObserver(soon).observe(pick, { attributes: true, attributeFilter: ["class"] });
   }
-  return { plan, place, rooms: () => rooms };
+  return { plan, place, hold: (v) => rooms.forEach((r) => (v ? r.run.stop() : r.run.go())), rooms: () => rooms }; // hold: still while Claudia talks (assets/guide.js)
 })();

@@ -76,6 +76,7 @@
       <b>Show the calendar as it looks:</b><div class="tc-row"><button type="button" data-view="first">First five visits</button><button type="button" data-view="later">After five visits</button><button type="button" data-view="app">With the app installed</button></div>
       <p id="tc-her" style="margin-top:10px"></p>
       <p id="tc-oz"></p>
+      <button type="button" class="tc-wide" data-meet>Meet Claudia over, as on a first visit</button>
       <button type="button" class="tc-wide" data-fresh>Forget Claudia's voice and my test questions</button>
       <button type="button" class="tc-wide" data-oz>Start WWOZ over, as on a first visit</button>
       <button type="button" class="tc-wide" data-home>Go to the real calendar</button>`;
@@ -101,6 +102,12 @@
       const b = e.target.closest("button");
       if (!b) return;
       if (b.dataset.view) { localStorage.setItem("fm:view", b.dataset.view); visits(); show(); open(false); return Floaters.place(); }
+      if ("meet" in b.dataset) { // what she has said here before is forgotten; her voice stays on the device
+        const c = JSON.parse(localStorage.getItem("fm:claudia") || "{}");
+        for (const k of ["hi", "events", "sales", "voice"]) delete c[k];
+        localStorage.setItem("fm:claudia", JSON.stringify(c));
+        return location.reload();
+      }
       if ("fresh" in b.dataset) {
         localStorage.removeItem("fm:asks");
         localStorage.removeItem("fm:claudia");

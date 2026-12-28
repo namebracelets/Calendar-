@@ -759,6 +759,7 @@ function openModal(key) {
   // The page's styles are built in the browser and can reach the new cards a moment late: measure again then
   requestAnimationFrame(() => requestAnimationFrame(fitModal));
   setTimeout(fitModal, 300);
+  document.dispatchEvent(new CustomEvent("day-window", { detail: { key } })); // Claudia may read it (assets/guide.js)
 }
 // A day's details fit on one screen when the events are folded: if they don't at full size, the whole window
 // shrinks evenly, down to DD_MIN (the header shrinks only as much as needed). If even that isn't enough and

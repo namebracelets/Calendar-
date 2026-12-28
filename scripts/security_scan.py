@@ -35,6 +35,19 @@ EXCEL = ("assets/vendor/xlsx-0.20.3.full.min.js", "cc015130aa8521e7f088f88898eba
 CLAUDIA = {"test-files/claudia.js": "687060fe57ba9e1e74e1bf0a6f5363c80d016210ce260ceaaa4fc59f87dcdd88",
            "test-files/speak15.js": "762660e434ff17535ac3fb4facb8e29517cc6aff17292f568751e1c4f74cd7d6",
            "test-files/moods13.wasm": "79fa3e03896c3aecddba7a65ea3aad6333a6676decbeabe4f07559bd0bc0645a"}
+# What she says when she's tapped, recorded (2026-12-28): sound, and the only .mp3 files here
+LINES = {"events-click": "d60ef6e6259b988f307826b8d8478a41a25d120dc6a73b4a8200bfeb06a55ef1",
+         "events-first-click": "810c4421e42d3827250958b5c4dbb791cddeba92b2f0017b0c880edcf97f2421",
+         "events-first-tap": "e100c541e438cf897ff5145bdf9760a61a38d426cae44f7256c5fc3fa6224a8d",
+         "events-tap": "0993c00623506a2d59abcd53757bfbb609ff3ffe570aa7c904755f20bb188ec4",
+         "hello": "5daa6cfc24ce51e499b31c1ddd105f214b51ed71fb67161a6d7bd972009b1a8e",
+         "sales-click": "df1c6b1c8158b76bc234082aeb01c6bfdf86ab0fd7e3333911b0743749237694",
+         "sales-first-click": "c12694e6b333ca712b6f1a7f7c032bc81c5d934106da4999b4e8f08bdba3824e",
+         "sales-first-tap": "cfa462a8e74d61d207bd8a2f8b9bdb385163fef99d4867b96ac10fc87ddbd493",
+         "sales-tap": "b35e92b9c988622f407ffd62e77f8d17c9e8cf7248ae7deb53245402d28bcbe4",
+         "voice-click": "915a77dd2e6f67080ae4a09b70a245a9fabb75eb9d33ac0b49aa74168a9c3d3c",
+         "voice-tap": "ca950c4637d96a593600a6a0d54b948032766f4030d00ad1a25f065afc8d51f2"}
+CLAUDIA |= {f"test-files/lines/{name}.mp3": sha for name, sha in LINES.items()}
 # The short address's two pages each hold one small script (straight to the calendar), by its SHA-256
 INLINE = {"index.html": "723632e0b04b23dab50af943106d7de4ad1146a9e1104c20cdc7a96276fbbf57", "app/index.html": "4ffd5372696d307d2c67293bebd1d3ce8937feac8f92b4882b86df38efd60cf1"}
 

@@ -4,13 +4,19 @@
 //    it, the broadcast can be muted and the little line can disappear from the icon, and if it is tapped again, the feed can be
 //    un[m]used and the line can reappear.  Whenever Claudia is speaking, the WWOZ volume should either be muted or lowered to
 //    such a low level that it would not distract from what she's saying."
+//    An hour later, once he'd heard that a line through an icon usually means "off": "go ahead and flip it". So the line now means
+//    muted: playing, the note is plain; a tap mutes it, and the line comes.
+//  - A first visit (Adam, 4:11 PM: "how ... in a limited space, we can make it clear that the user would click that icon to toggle
+//    the music on and off"): a small bubble under the note says so, over the names of the days, which it covers for a few seconds.
+//    After their first tap it says how to undo it, once, and never comes back.
 //  - Browsers let a page make sound only after somebody has tapped or typed on it, so "by default" means with the first tap
 //    anywhere, fading in. In the installed app on Android it can start by itself.
 //  - The choice is kept on the device (fm:radio). While it's off, nothing is downloaded; on, it takes about 1 MB a minute.
 //    With data saver on, it waits for a tap on the note.
-//  - Somebody who never touched the note hears it only while the calendar is on screen. Once they've turned it on themselves,
-//    it goes on with the phone locked, with the usual controls there. If the phone stops it (a call, or music from another
-//    app), it stays off until the next tap on the note.
+//  - Only while the calendar is on screen (Adam, 4:23 PM: "when a user closes the app or webpage, or even if they just navigate to
+//    a different app or webpage, leaving our calendar open in the background, I would like WWOZ broadcast to pause, and only
+//    continue when they bring our app/webpage back on-screen again"). The connection closes meanwhile, so nothing is downloaded.
+//    If the phone stops it with the calendar on screen (a call), it stays off until the next tap on the note.
 //  - The address is the one WWOZ gives out on its help page (wwoz.org/programs/streams), then its stream servers'. Only sound
 //    comes from there, never code: the page's security policy names them under media-src.
 const Radio = (() => {
@@ -23,11 +29,17 @@ const Radio = (() => {
     #radio:active svg { transform: scale(.88); }
     #radio:hover { color: #7e22ce; }
     #radio:focus-visible { outline: 2px solid #1e3a8a; outline-offset: -2px; border-radius: 8px; }
-    #radio .line { opacity: 0; transition: opacity .15s; }
-    #radio.on .line { opacity: 1; }
+    #radio .line { opacity: 1; transition: opacity .15s; }
+    #radio.on .line, #radio.wait .line { opacity: 0; }
+    #radio-tip { position: absolute; z-index: 30; left: 50%; top: calc(100% - 2px); transform: translateX(-50%); width: max-content; max-width: min(250px, 78vw); padding: 7px 11px; border: 0; border-radius: 11px; background: #581c87; color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; text-align: center; box-shadow: 0 5px 16px rgba(0,0,0,.35), 0 0 0 1.5px #ffc72c; cursor: pointer; opacity: 0; transition: opacity .3s; }
+    #radio-tip.in { opacity: 1; }
+    #rd-tabs.tipped { z-index: 6; } /* above the drifting windows */
+    #radio-tip::before { content: ""; position: absolute; left: 50%; top: -7px; width: 12px; height: 12px; margin-left: -6px; background: #581c87; border: solid #ffc72c; border-width: 1.5px 0 0 1.5px; transform: rotate(45deg); }
+    #radio.tip svg { animation: radio-sway 1.1s ease-in-out infinite; transform-origin: 40% 90%; }
+    @keyframes radio-sway { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
     #radio.wait svg { animation: radio-wait 1s ease-in-out infinite alternate; }
     @keyframes radio-wait { to { opacity: .35; } }
-    @media (prefers-reduced-motion: reduce) { #radio.wait svg { animation: none; opacity: .6; } }`;
+    @media (prefers-reduced-motion: reduce) { #radio.wait svg { animation: none; opacity: .6; } #radio.tip svg { animation: none; } }`;
   const NOTE = `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><ellipse cx="8.4" cy="18.2" rx="4.4" ry="3.4" transform="rotate(-20 8.4 18.2)"/><path d="M10.6 18V2.6h2.2c.4 3.3 6 4.3 6 9.3 0 1.7-.7 3.1-1.5 4.1.4-3.7-2.1-5.1-4.5-5.7V18z"/></g>
     <g class="line" fill="none" stroke-linecap="round"><path d="M3.2 3.4 21 21.2" stroke="#f5f5f4" stroke-width="5.4"/><path d="M3.2 3.4 21 21.2" stroke="currentColor" stroke-width="2.5"/></g></svg>`;
 
@@ -45,12 +57,44 @@ const Radio = (() => {
 
   function draw() {
     if (!button) return;
-    button.className = state === "on" ? "on" : state === "wait" ? "wait" : "";
-    const text = state === "on" ? `${NAME} is playing. Tap to turn it off` : state === "wait" ? `${NAME} is starting` : `Listen to ${NAME}, New Orleans' community radio`;
+    button.className = `${state === "on" ? "on" : state === "wait" ? "wait" : ""}${tip ? " tip" : ""}`;
+    button.setAttribute("aria-pressed", String(state !== "off"));
+    const text = state === "on" ? `${NAME} is playing. Tap to mute it` : state === "wait" ? `${NAME} is starting` : `Listen to ${NAME}, New Orleans' community radio`;
     button.title = text;
     button.setAttribute("aria-label", text);
     if (navigator.mediaSession) navigator.mediaSession.playbackState = state === "on" ? "playing" : "none";
   }
+  // ---------------------------------------------------------------- the first visits: what the note is for
+  const TIPS = 3; // visits it may come on, until somebody taps the note
+  let tip = null, tipEnd = 0;
+  const word = () => (window.matchMedia && matchMedia("(hover: hover) and (pointer: fine)").matches ? "Click" : "Tap");
+  function hush() { clearTimeout(tipEnd); if (!tip) return; const t = tip; tip = null; t.classList.remove("in"); setTimeout(() => { t.remove(); if (!tip) button.parentElement.classList.remove("tipped"); }, 350); draw(); }
+  function show(text, ms) {
+    const fresh = !tip;
+    if (fresh) {
+      tip = document.createElement("button");
+      tip.type = "button";
+      tip.id = "radio-tip";
+      tip.tabIndex = -1;
+      tip.addEventListener("click", toggle); // a tap on the bubble is meant for the note
+      button.parentElement.appendChild(tip);
+      button.parentElement.classList.add("tipped");
+    }
+    tip.textContent = text;
+    if (fresh) requestAnimationFrame(() => tip && tip.classList.add("in"));
+    clearTimeout(tipEnd);
+    tipEnd = setTimeout(hush, ms);
+    draw();
+  }
+  const busy = () => document.body.style.overflow === "hidden" || !!document.getElementById("tour-layer"); // another window or the tour is open
+  const newHere = () => chosen() === undefined && (saved().tips || 0) < TIPS;
+  function invite(tries = 0) {
+    if (!newHere() || !button) return;
+    if (busy() || document.hidden) { if (tries < 40) setTimeout(() => invite(tries + 1), 3000); return; }
+    save({ tips: (saved().tips || 0) + 1 });
+    show(state === "off" ? `${word()} for live New Orleans music` : `${NAME} is playing. ${word()} the note to mute it`, 9000);
+  }
+
   const say = (text) => { if (typeof Redesign !== "undefined" && Redesign.toast) Redesign.toast(text); };
 
   // ---------------------------------------------------------------- the sound
@@ -78,7 +122,7 @@ const Radio = (() => {
       if (!live() || state === "off") return;
       clearTimeout(stuck); tries = 0; gaveUp = false; last = ""; state = "on"; draw(); session();
       if (!hushed && !sound.muted && dial && sound.volume < 1) level(1, 1500);
-      if (!saved().told) { save({ told: 1 }); say(`♪ ${NAME}, New Orleans' community radio. Tap the music note to turn it off.`); }
+      if (chosen() === undefined && !saved().told) { save({ told: 1 }); show(`${NAME} is playing. ${word()} the note to mute it`, 7000); }
     });
     sound.addEventListener("waiting", patience);
     sound.addEventListener("loadstart", () => { if (live()) patience(); });
@@ -120,6 +164,8 @@ const Radio = (() => {
   function toggle() {
     unarm();
     gaveUp = false; tries = 0;
+    const first = chosen() === undefined;
+    if (first) setTimeout(() => show(state === "off" ? `Muted. ${word()} again for music` : `${NAME}. ${word()} again to mute`, 3800), 0); else hush();
     if (state !== "off") { save({ on: 0 }); return stop(); }
     save({ on: 1 });
     if (sound && sound.getAttribute("src") && !sound.paused) { clearTimeout(grace); state = sound.readyState > 2 ? "on" : "wait"; sound.muted = false; level(hushed ? LOW : 1, 0); draw(); return; }
@@ -137,10 +183,10 @@ const Radio = (() => {
   const tap = (e) => { if (button && e.target instanceof Node && button.contains(e.target)) return; unarm(); if (wanted() && state === "off") start(); };
   function firstTap() { if (armed) return; armed = true; for (const k of GESTURES) addEventListener(k, tap, { capture: true, passive: true }); }
   function unarm() { armed = false; for (const k of GESTURES) removeEventListener(k, tap, true); }
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) { if (state !== "off" && chosen() !== 1) { away = true; state = "off"; cut(); draw(); } }
-    else if (away) { away = false; if (wanted()) start(); }
-  });
+  const leave = () => { if (state === "off") return; away = true; state = "off"; cut(); draw(); };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) leave(); else if (away) { away = false; if (wanted()) start(); } });
+  addEventListener("pagehide", leave);
+  addEventListener("pageshow", (e) => { if (e.persisted && away && !document.hidden) { away = false; if (wanted()) start(); } }); // back from another page, with this one kept as it was
   addEventListener("online", () => { if (gaveUp && state === "off" && wanted() && !document.hidden) { gaveUp = false; start(); } });
   // assets/ask-claudia.js says what she's doing
   document.addEventListener("claudia", (e) => {
@@ -165,10 +211,11 @@ const Radio = (() => {
     button.addEventListener("click", toggle);
     next.before(button); // between the two, for the keyboard too
     draw();
+    setTimeout(invite, 2600);
     if (!wanted()) return;
     const go = () => setTimeout(() => { if (state === "off" && wanted() && !document.hidden) start(); }, 800); // the calendar first
     if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true });
     firstTap();
   }
-  return { place, _status: () => ({ state, chosen: chosen(), wanted: wanted(), hushed, volume: sound ? (sound.muted ? 0 : sound.volume) : null, last, armed }) };
+  return { place, _status: () => ({ tip: tip ? tip.textContent : "", state, chosen: chosen(), wanted: wanted(), hushed, volume: sound ? (sound.muted ? 0 : sound.volume) : null, last, armed }) };
 })();
