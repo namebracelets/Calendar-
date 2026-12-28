@@ -233,6 +233,7 @@ const AskClaudia = (() => {
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") stop(); });
   }
   function draw() {
+    document.dispatchEvent(new CustomEvent("claudia", { detail: status })); // the radio gets quiet while she speaks (assets/radio.js)
     if (!el) return;
     const go = el.querySelector(".ac-go"), note = el.querySelector(".ac-note"), line = el.querySelector(".ac-auto"), busy = status === "loading", first = !kept && !busy;
     const text = busy ? (kept || !done ? "One moment…" : `Getting Claudia's voice… ${done}%`) : status === "speaking" ? "Stop" : status === "said" ? "Hear it again" : "Hear Claudia read it";

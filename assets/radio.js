@@ -1,0 +1,174 @@
+// WWOZ 90.7 FM, New Orleans' community radio station, in the calendar: the music note between the two tabs.
+//  - Adam, 2026-12-28, 2:51 PM: "I think I might like a music-note icon in the little area of empty space between the two tabs
+//    on the calendar.  The station can be playing by default, but have a diagonal line/slash across it; then if the user taps
+//    it, the broadcast can be muted and the little line can disappear from the icon, and if it is tapped again, the feed can be
+//    un[m]used and the line can reappear.  Whenever Claudia is speaking, the WWOZ volume should either be muted or lowered to
+//    such a low level that it would not distract from what she's saying."
+//  - Browsers let a page make sound only after somebody has tapped or typed on it, so "by default" means with the first tap
+//    anywhere, fading in. In the installed app on Android it can start by itself.
+//  - The choice is kept on the device (fm:radio). While it's off, nothing is downloaded; on, it takes about 1 MB a minute.
+//    With data saver on, it waits for a tap on the note.
+//  - Somebody who never touched the note hears it only while the calendar is on screen. Once they've turned it on themselves,
+//    it goes on with the phone locked, with the usual controls there. If the phone stops it (a call, or music from another
+//    app), it stays off until the next tap on the note.
+//  - The address is the one WWOZ gives out on its help page (wwoz.org/programs/streams), then its stream servers'. Only sound
+//    comes from there, never code: the page's security policy names them under media-src.
+const Radio = (() => {
+  const FROM = ["https://wwoz.org/listen/hi", "https://wwoz-sc.streamguys1.com/wwoz-hi.mp3", "https://wwoz-sc.streamguys.com/wwoz-hi.mp3"];
+  const KEY = "fm:radio", LOW = 0.04, NAME = "WWOZ 90.7 FM";
+  const CSS = `
+    #radio { position: absolute; z-index: 4; left: 43%; top: -5px; width: 14%; height: calc(100% + 5px); display: flex; align-items: flex-end; justify-content: center; padding: 0 0 11px; border: 0; background: none; color: #581c87; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+    body.fit #radio { padding-bottom: 9px; }
+    #radio svg { width: 21px; height: 21px; display: block; overflow: visible; transition: transform .15s; }
+    #radio:active svg { transform: scale(.88); }
+    #radio:hover { color: #7e22ce; }
+    #radio:focus-visible { outline: 2px solid #1e3a8a; outline-offset: -2px; border-radius: 8px; }
+    #radio .line { opacity: 0; transition: opacity .15s; }
+    #radio.on .line { opacity: 1; }
+    #radio.wait svg { animation: radio-wait 1s ease-in-out infinite alternate; }
+    @keyframes radio-wait { to { opacity: .35; } }
+    @media (prefers-reduced-motion: reduce) { #radio.wait svg { animation: none; opacity: .6; } }`;
+  const NOTE = `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><ellipse cx="8.4" cy="18.2" rx="4.4" ry="3.4" transform="rotate(-20 8.4 18.2)"/><path d="M10.6 18V2.6h2.2c.4 3.3 6 4.3 6 9.3 0 1.7-.7 3.1-1.5 4.1.4-3.7-2.1-5.1-4.5-5.7V18z"/></g>
+    <g class="line" fill="none" stroke-linecap="round"><path d="M3.2 3.4 21 21.2" stroke="#f5f5f4" stroke-width="5.4"/><path d="M3.2 3.4 21 21.2" stroke="currentColor" stroke-width="2.5"/></g></svg>`;
+
+  const here = {}; // the same for this visit, where the browser keeps nothing
+  const saved = () => { try { return { ...here, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return here; } };
+  const save = (o) => { Object.assign(here, o); try { localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...o })); } catch { /* storage blocked */ } };
+  let button = null, sound = null, state = "off"; // off, wait (connecting) or on
+  let from = 0, turn = 0, tries = 0, away = false, gaveUp = false, hushed = false, last = ""; // last: what went wrong, for the test copy
+  let grace = 0, stuck = 0, ramp = 0, unhush = 0;
+  const chosen = () => saved().on; // 1 or 0 once somebody has tapped the note, else undefined
+  const thrifty = () => !!(navigator.connection && navigator.connection.saveData);
+  const wanted = () => (chosen() === undefined ? !thrifty() : chosen() === 1);
+  // iPhones and iPads don't let a page set the volume: there it's muted while Claudia speaks
+  const dial = (() => { try { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5; } catch { return false; } })();
+
+  function draw() {
+    if (!button) return;
+    button.className = state === "on" ? "on" : state === "wait" ? "wait" : "";
+    const text = state === "on" ? `${NAME} is playing. Tap to turn it off` : state === "wait" ? `${NAME} is starting` : `Listen to ${NAME}, New Orleans' community radio`;
+    button.title = text;
+    button.setAttribute("aria-label", text);
+    if (navigator.mediaSession) navigator.mediaSession.playbackState = state === "on" ? "playing" : "none";
+  }
+  const say = (text) => { if (typeof Redesign !== "undefined" && Redesign.toast) Redesign.toast(text); };
+
+  // ---------------------------------------------------------------- the sound
+  function level(to, ms) {
+    clearInterval(ramp);
+    if (!sound) return;
+    if (!dial) { sound.muted = to > 0 && to < 1; return; }
+    const start = sound.volume, t0 = performance.now();
+    if (!ms) { sound.volume = to; return; }
+    ramp = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / ms); sound.volume = start + (to - start) * k; if (k === 1) clearInterval(ramp); }, 30);
+  }
+  function cut() { // the connection closes, so nothing more is downloaded
+    clearTimeout(grace); clearTimeout(stuck);
+    if (!sound) return;
+    sound.pause();
+    sound.removeAttribute("src");
+    sound.load();
+  }
+  function make() {
+    sound = new Audio();
+    sound.preload = "none";
+    const live = () => !!sound.getAttribute("src");
+    const patience = () => { clearTimeout(stuck); stuck = setTimeout(() => { if (live() && state !== "off") lost("no sound for 15 seconds"); }, 15000); };
+    sound.addEventListener("playing", () => {
+      if (!live() || state === "off") return;
+      clearTimeout(stuck); tries = 0; gaveUp = false; last = ""; state = "on"; draw(); session();
+      if (!hushed && !sound.muted && dial && sound.volume < 1) level(1, 1500);
+      if (!saved().told) { save({ told: 1 }); say(`♪ ${NAME}, New Orleans' community radio. Tap the music note to turn it off.`); }
+    });
+    sound.addEventListener("waiting", patience);
+    sound.addEventListener("loadstart", () => { if (live()) patience(); });
+    sound.addEventListener("ended", () => { if (live() && state !== "off") lost("the stream ended"); });
+    sound.addEventListener("error", () => { if (live() && state !== "off") lost(`error ${sound.error ? sound.error.code : "?"} ${sound.error && sound.error.message ? sound.error.message : ""}`.trim()); });
+    sound.addEventListener("pause", () => { if (live() && state === "on") { state = "off"; last = "the phone paused it"; draw(); } });
+    sound.addEventListener("play", () => { if (live() && state === "off") { state = "wait"; draw(); } });
+  }
+  async function start(tapped) {
+    const me = ++turn;
+    clearTimeout(grace);
+    if (!sound) make();
+    state = "wait"; draw();
+    sound.src = FROM[from];
+    sound.muted = false;
+    level(hushed ? LOW : tapped ? 1 : 0, 0); // by itself it fades in, once it plays
+    try { await sound.play(); } catch (e) {
+      if (me !== turn || state === "off" || e.name === "AbortError") return;
+      if (e.name === "NotAllowedError") { cut(); state = "off"; last = "waiting for a tap"; draw(); return void firstTap(); }
+      lost(e.name);
+    }
+  }
+  function lost(why) { // the next address, twice around, then it gives up
+    turn++;
+    last = `${why} (${FROM[from]})`;
+    cut();
+    from = (from + 1) % FROM.length;
+    if (++tries < FROM.length * 2) { state = "wait"; draw(); clearTimeout(stuck); stuck = setTimeout(() => { if (state === "wait") start(); }, tries < FROM.length ? 0 : 4000); return; }
+    tries = 0; state = "off"; draw();
+    gaveUp = true;
+    if (chosen() === 1) say(`${NAME} can't be reached right now. Tap the music note to try again.`);
+  }
+  function stop() { // quiet at once; the connection stays a few seconds, in case of another tap
+    state = "off"; draw();
+    if (sound) { clearInterval(ramp); sound.muted = true; }
+    clearTimeout(grace); clearTimeout(stuck);
+    grace = setTimeout(cut, 12000);
+  }
+  function toggle() {
+    unarm();
+    gaveUp = false; tries = 0;
+    if (state !== "off") { save({ on: 0 }); return stop(); }
+    save({ on: 1 });
+    if (sound && sound.getAttribute("src") && !sound.paused) { clearTimeout(grace); state = sound.readyState > 2 ? "on" : "wait"; sound.muted = false; level(hushed ? LOW : 1, 0); draw(); return; }
+    start(true);
+  }
+  function session() {
+    if (!navigator.mediaSession || !window.MediaMetadata) return;
+    navigator.mediaSession.metadata = new MediaMetadata({ title: NAME, artist: "New Orleans", artwork: [{ src: "icons/icon-512.png", sizes: "512x512", type: "image/png" }] });
+    for (const [k, f] of [["play", () => { if (state === "off") toggle(); }], ["pause", () => { if (state !== "off") toggle(); }], ["stop", () => { if (state !== "off") toggle(); }]]) try { navigator.mediaSession.setActionHandler(k, f); } catch { /* not offered */ }
+  }
+
+  // ---------------------------------------------------------------- when it starts, and when it's quiet
+  const GESTURES = ["touchend", "click", "keydown"]; // the ones browsers take as a yes to sound
+  let armed = false;
+  const tap = (e) => { if (button && e.target instanceof Node && button.contains(e.target)) return; unarm(); if (wanted() && state === "off") start(); };
+  function firstTap() { if (armed) return; armed = true; for (const k of GESTURES) addEventListener(k, tap, { capture: true, passive: true }); }
+  function unarm() { armed = false; for (const k of GESTURES) removeEventListener(k, tap, true); }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { if (state !== "off" && chosen() !== 1) { away = true; state = "off"; cut(); draw(); } }
+    else if (away) { away = false; if (wanted()) start(); }
+  });
+  addEventListener("online", () => { if (gaveUp && state === "off" && wanted() && !document.hidden) { gaveUp = false; start(); } });
+  // assets/ask-claudia.js says what she's doing
+  document.addEventListener("claudia", (e) => {
+    const v = e.detail === "speaking";
+    if (v === hushed) return;
+    hushed = v;
+    clearTimeout(unhush);
+    if (state !== "on") return;
+    if (v) level(LOW, 250); else unhush = setTimeout(() => { if (state === "on" && !hushed) level(1, 1200); }, 500);
+  });
+
+  function place() {
+    const next = document.getElementById("rd-tab-sales");
+    if (!next || button) return;
+    const st = document.createElement("style");
+    st.textContent = CSS;
+    document.head.appendChild(st);
+    button = document.createElement("button");
+    button.type = "button";
+    button.id = "radio";
+    button.innerHTML = NOTE;
+    button.addEventListener("click", toggle);
+    next.before(button); // between the two, for the keyboard too
+    draw();
+    if (!wanted()) return;
+    const go = () => setTimeout(() => { if (state === "off" && wanted() && !document.hidden) start(); }, 800); // the calendar first
+    if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true });
+    firstTap();
+  }
+  return { place, _status: () => ({ state, chosen: chosen(), wanted: wanted(), hushed, volume: sound ? (sound.muted ? 0 : sound.volume) : null, last, armed }) };
+})();

@@ -1495,6 +1495,7 @@ const Redesign = (() => {
     tabs.innerHTML = `<button type="button" role="tab" id="rd-tab-events" aria-selected="true" aria-controls="calendar">Event Calendar</button><span class="rd-peek" aria-hidden="true"></span><button type="button" role="tab" id="rd-tab-sales" aria-selected="false" aria-controls="calendar">Estimated Sales</button>`;
     cal.before(tabs);
     tabs.addEventListener("click", (e) => { const t = e.target.closest("[role=tab]"); if (t) showTab(t.id === "rd-tab-sales"); });
+    if (typeof Radio !== "undefined") Radio.place(); // WWOZ, between the tabs
     // Ask AI, in place of the Categories key under Estimated Sales
     const ask = document.createElement("section");
     ask.id = "rd-ask";
@@ -1510,7 +1511,7 @@ const Redesign = (() => {
     document.addEventListener("click", (e) => { if (e.target.closest("[data-ask-claudia]")) { e.preventDefault(); open(); } }); // Claudia: assets/float.js, desk.js
     const yd = $("your-days-link");
     ui = { row, sub, month, subFull: sub.textContent.replace(/\s+/g, " ").trim(), subShort: "Event-driven crowds near the French Market",
-      tabs, tabEvents: tabs.firstElementChild, tabSales: tabs.lastElementChild, legend, ask, askTop: ask.firstElementChild, linksHome: yd ? yd.parentElement : null };
+      tabs, tabEvents: $("rd-tab-events"), tabSales: $("rd-tab-sales"), legend, ask, askTop: ask.firstElementChild, linksHome: yd ? yd.parentElement : null };
 
     const drawEvents = renderCalendar, fitEvents = fitToScreen;
     window.renderCalendar = function () {
@@ -2090,6 +2091,6 @@ const Redesign = (() => {
     tourSteps();
   }
 
-  return { on, start, visitorWeather, visitorWeatherNote, _fadeFor: fadeFor, _comfort: comfort, _model: model, _usualFactor: usualFactor, _giftSeason: giftSeason, _askContext: (q) => askContext(q), _askTopic: (q) => askTopic(q), _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
+  return { on, start, toast, visitorWeather, visitorWeatherNote, _fadeFor: fadeFor, _comfort: comfort, _model: model, _usualFactor: usualFactor, _giftSeason: giftSeason, _askContext: (q) => askContext(q), _askTopic: (q) => askTopic(q), _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
     _showTab: showTab, _sales: () => sales, _estimate: (key) => { const m = model(); return m.byKey[key] ? estimate(m, m.byKey[key]) : null; } };
 })();
