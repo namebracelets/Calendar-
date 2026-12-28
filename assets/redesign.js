@@ -1260,6 +1260,7 @@ const Redesign = (() => {
     const back = `<div class="mt-4">${C.btn('data-rd="done"', "Back to the calendar")}</div>`;
     if (!parts || parts.none) return C.showWindow(`${title}${report}<p class="mt-3 text-sm">${parts ? parts.none : salesReady ? "This day's calendar hasn't loaded yet, so there's no estimate." : "Working out the estimate…"}</p>${back}`);
     C.showWindow(`${title}${parts.head}${report}<h3 class="mt-4 font-bold text-base">How this estimate was worked out</h3>${parts.list}${back}`);
+    document.dispatchEvent(new CustomEvent("day-window", { detail: { key, sales: true } })); // Claudia may read it (assets/guide.js)
   }
 
   // The month's name in the header. On narrow screens the year goes, then the title's text gets a little smaller.
@@ -1515,7 +1516,7 @@ const Redesign = (() => {
     legend.after(ask);
     const open = (win) => (askOn() ? win() : toast("Ask AI is coming soon. Until then, tap any day for how its estimate was worked out."));
     ask.addEventListener("click", (e) => { const b = e.target.closest("[data-rd]"); if (b) { e.preventDefault(); open(b.dataset.rd === "faqs" ? faqsWindow : () => askWindow()); } });
-    document.addEventListener("click", (e) => { if (e.target.closest("[data-ask-claudia]")) { e.preventDefault(); open(askHome); } }); // Claudia: assets/float.js, desk.js
+    document.addEventListener("click", (e) => { if (e.target.closest("[data-ask-claudia]")) { e.preventDefault(); if (typeof Guide !== "undefined" && askOn()) Guide.tap(askHome); else open(askHome); } }); // Claudia: assets/float.js, desk.js; what she says first: guide.js
     const yd = $("your-days-link");
     ui = { row, sub, month, subFull: sub.textContent.replace(/\s+/g, " ").trim(), subShort: "Event-driven crowds near the French Market",
       tabs, tabEvents: $("rd-tab-events"), tabSales: $("rd-tab-sales"), legend, ask, askTop: ask.firstElementChild, linksHome: yd ? yd.parentElement : null };
@@ -1906,15 +1907,16 @@ const Redesign = (() => {
   // index: its sales on one scale for every weekday
   const figuresReady = () => Promise.race([Promise.allSettled([loadForSales(), loadEveryMonth()]), new Promise((r) => setTimeout(r, 9000))]);
   function figures() {
-    const m = model(), d = m.d, held = new Map();
+    const m = model(), d = m.d, held = new Map(), ans = answersHere();
     const day = (key) => {
       if (held.has(key)) return held.get(key);
       const days = monthDays(key.slice(0, 7)), x = days && days[key], wd = parseDate(key).getDay();
       let out = { key, wd, known: false };
       if (x && x.market) {
-        const s = shownDay(x), e = estimate(m, m.byKey[key] || x);
+        const s = shownDay(x), e = estimate(m, m.byKey[key] || x), a = ans[key];
         out = { key, wd, known: true, visitors: s.total, dry: x.total, usual: m.typFor(x).total, kinds: s.cats, items: x.items, pct: e.pct, index: (d.week[wd] || 0) * e.rel, off: !!d.off[wd],
-          labels: [...e.labels], weather: e.wx ? { text: weatherText(e.wx), wet: e.wx.wetHours.length } : null };
+          labels: [...e.labels], weather: e.wx ? { text: weatherText(e.wx), wet: e.wx.wetHours.length } : null,
+          why: { crowd: e.crowd, fit: e.fit, weather: e.wf, reports: e.rep, group: (fitLine(m, x, e).match(/\(((?:more|fewer) .+?) than usual\)/) || [])[1] || "" }, reported: a && (a.answer === "didn't work" ? a.answer : REPORTED[a.answer] || "") };
       }
       held.set(key, out);
       return out;
@@ -1949,9 +1951,11 @@ const Redesign = (() => {
       <p class="mt-1 text-sm text-stone-700">Questions about the market, tourism, sales, or how this app works.</p></div></div>${askTwo()}
       <p class="mt-3 text-xs text-stone-500">The FAQ's are answered by the app itself, from this calendar's own figures, as many as you like. Your own question is answered by AI.</p>${askMore()}</div>`);
     her().stand(C.box());
+    greet();
     Faq.refresh();
     setTimeout(loadEveryMonth, 600);
   }
+  const greet = () => { if (typeof Guide !== "undefined") Guide.hello(); }; // "Hi, I'm Claudia", the first time she's called up anywhere
   // The FAQ's: links, most asked first (assets/faq.js)
   const FAQ_FIRST = 9;
   function faqsWindow(all = false) {
@@ -1962,6 +1966,7 @@ const Redesign = (() => {
       <div class="rd-faqs">${some.map((k) => `<button type="button" data-rd="faq" data-code="${k}">${escapeHtml(Faq.question(k))}</button>`).join("")}${all || list.length <= FAQ_FIRST ? "" : `<button type="button" data-rd="faq-more">Show ${list.length - FAQ_FIRST} more</button>`}</div>
       <div class="mt-3 flex justify-center text-sm text-stone-600">or</div><div class="rd-two" style="margin-top:6px"><button type="button" data-rd="ask-own">${askedToday() ? "See My Answer <small>(next one tomorrow)</small>" : "Ask My Own <small>(one per day)</small>"}</button></div></div>`);
     her().stand(C.box());
+    greet();
     if (all) { const next = C.box().querySelectorAll('[data-rd="faq"]')[FAQ_FIRST]; if (next) next.focus({ preventScroll: true }); }
     Faq.refresh();
     setTimeout(loadEveryMonth, 600);
@@ -2008,6 +2013,7 @@ const Redesign = (() => {
         <div class="mt-2">${C.btn('data-rd="ask-send"', "Ask", true)}</div>
       </form><button type="button" data-rd="faqs" class="mt-1 block min-h-10 text-left text-sm font-semibold text-emerald-800 underline underline-offset-2">or see the FAQ's, which have no limit</button>${askNote}${more}</div>`);
     her().stand(C.box());
+    greet();
     setTimeout(loadEveryMonth, 600); // once the window is drawn, so the past is ready by the time they've typed
     const box = C.box().querySelector("#rd-askq");
     if (box) { try { box.focus({ preventScroll: true }); } catch { box.focus(); } }
@@ -2180,6 +2186,6 @@ const Redesign = (() => {
     tourSteps();
   }
 
-  return { on, start, toast, codes, figures, figuresReady, visitorWeather, visitorWeatherNote, _fadeFor: fadeFor, _comfort: comfort, _model: model, _usualFactor: usualFactor, _giftSeason: giftSeason, _askContext: (q) => askContext(q), _askTopic: (q) => askTopic(q), _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
+  return { on, start, toast, codes, askHome, figures, figuresReady, visitorWeather, visitorWeatherNote, _fadeFor: fadeFor, _comfort: comfort, _model: model, _usualFactor: usualFactor, _giftSeason: giftSeason, _askContext: (q) => askContext(q), _askTopic: (q) => askTopic(q), _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
     _showTab: showTab, _sales: () => sales, _estimate: (key) => { const m = model(); return m.byKey[key] ? estimate(m, m.byKey[key]) : null; } };
 })();

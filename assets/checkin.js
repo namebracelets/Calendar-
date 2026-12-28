@@ -194,8 +194,10 @@ const Checkin = (() => {
     m.querySelector("[data-checkin-body]").innerHTML = html;
     m.classList.remove("hidden");
     document.body.style.overflow = "hidden";
+    // From the top: the first button may be far down, and on small phones the window would open scrolled to it (2026-12-28)
     const first = m.querySelector("[data-checkin-body] button");
-    (first || m.querySelector("[data-checkin-close]")).focus();
+    (first || m.querySelector("[data-checkin-close]")).focus({ preventScroll: true });
+    m.scrollTop = 0;
   }
   function closeWindow() {
     box().classList.add("hidden");

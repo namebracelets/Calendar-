@@ -20,6 +20,9 @@
 //  - The mouths she talks with (5 MB) and, once on each device, her voice (69 MB) load only after a tap on "Hear Claudia
 //    read it". After that she reads each new answer by herself, until the vendor turns that off (fm:claudia {auto: 1 or 0}).
 //  - Closing the window, leaving the page or tapping Stop quiets her.
+//  - What she says outside that window (her hello, her instructions, a day's details: Adam, 2026-12-28, 4:11 PM) is assets/guide.js,
+//    through tell() here. Her fixed lines are recordings (assets/lines/), so they need no voice on the device. The mouths she
+//    talks with load ahead of time, a few seconds after her face, unless the vendor is saving data or has a weak signal.
 const AskClaudia = (() => {
   const CODE = "/claudia/claudia.js", FILES = "/claudia/", REST = "/claudia/img/", KEY = "fm:claudia", SIZE = "75 MB";
   const CSS = `
@@ -112,6 +115,8 @@ const AskClaudia = (() => {
   // The Ask AI window while it's open; otherwise the computer's column, or her drifting window if this month has one
   function box() {
     if (open && el && el.isConnected) return { at: el.querySelector(".ac-win") };
+    const w = document.querySelector(".cl-day-win"); // in a day's window (assets/guide.js)
+    if (w) return { at: w, cut: CUTS.large, down: 0.42, over: true };
     const d = document.querySelector("#desk-right .cl-win"), f = document.querySelector(".fl-claudia .fl-pic");
     return d ? { at: d, cut: CUTS.large, down: 0.4 } : f ? { at: f, cut: CUTS[f.dataset.cut], down: 0.3 } : null;
   }
@@ -123,7 +128,7 @@ const AskClaudia = (() => {
   const watch = window.IntersectionObserver ? new IntersectionObserver((list) => { const e = list[list.length - 1]; if (spot && e.target === spot.at) { seen = e.isIntersecting; rest(); } }) : null;
   // On phones a window over the calendar covers her; on computers she's beside it
   const COVERS = ["modal", "weather-modal", "checkin-modal"];
-  const covered = () => !open && !document.body.classList.contains("desk") && COVERS.some((id) => { const m = $(id); return m && !m.classList.contains("hidden"); });
+  const covered = () => !open && !(spot && spot.over) && !document.body.classList.contains("desk") && COVERS.some((id) => { const m = $(id); return m && !m.classList.contains("hidden"); });
   function rest() { // she stops moving while nobody can see her
     if (!up) return;
     const v = !spot || !seen || covered() || (!open && !may());
@@ -163,7 +168,7 @@ const AskClaudia = (() => {
     const b = box();
     if (b) { spot = b; b.at.append(roam); }
     const F = Claudia.parts.Face, face = F.load; // her own code doesn't say when her face is up
-    F.load = (...a) => { const p = face(...a); p.then(() => setTimeout(() => { up = true; off = null; pace(status); settle(); if (roam.isConnected) her.fit(); roam.classList.add("up"); if (!saved().had) save({ had: 1 }); feel(); }, 0), () => {}); return p; };
+    F.load = (...a) => { const p = face(...a); p.then(() => setTimeout(() => { up = true; off = null; pace(status); settle(); if (roam.isConnected) her.fit(); roam.classList.add("up"); if (!saved().had) save({ had: 1 }); feel(); setTimeout(ahead, 4000); }, 0), () => {}); return p; };
     her = Claudia.show(roam, { idle: REST, frame, onstate: heard });
     return her;
   }
@@ -204,12 +209,73 @@ const AskClaudia = (() => {
   }
   // What her own code says she's doing
   function heard(s, p) {
+    if (outside) { const f = outside; pace(s); radio(s === "speaking" || s === "breathing" ? "speaking" : "idle"); return f(s, p); }
     if (s === "loading") { if (status === "loading") { done = Math.min(99, p || 0); draw(); } pace(s); return; }
     pace(s);
     if (s !== "speaking" || status !== "loading") return;
     const job = Claudia.parts.Voice.job; // without her voice, her own code goes on moving her lips: stop instead, and say so
     if (job && job.mode === "silent") { turn++; status = kept ? "silent" : "lost"; setTimeout(() => { her.stop(); draw(); }, 0); return; }
     status = "speaking"; kept = true; draw();
+  }
+
+  // ---------------------------------------------------------------- outside the Ask AI window: assets/guide.js
+  let outside = null; // told how it goes while she says something there
+  let whole = null; // her own code's way of fetching her voice, set aside while she says a recorded line
+  const voiceFiles = (yes) => { const O = Claudia.parts.Voice.Own; if (!yes && !whole) { whole = O.load; O.load = () => Promise.resolve(); } else if (yes && whole) { O.load = whole; whole = null; } };
+  // A recorded line: an MP3 and its lips. Browsers start an MP3 a few hundredths of a second apart, so her lips are set by where the sound begins
+  const LINES = "assets/lines/", tapes = new Map();
+  const starts = (x) => { const top = [], n = Math.min(200, Math.floor(x.length / 120)); for (let b = 0; b < n; b++) { let m = 0; for (let i = b * 120; i < b * 120 + 120; i++) m = Math.max(m, Math.abs(x[i])); top.push(m); } const most = Math.max(...top); return top.findIndex((v) => v > most * 0.2) * 120; };
+  const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), floats = (b64) => Float32Array.from(new Int16Array(bytes(b64).buffer), (v) => v / 1000);
+  function recorded(name) {
+    if (!tapes.has(name)) {
+      tapes.set(name, (async () => {
+        const got = async (kind) => { const r = await fetch(`${LINES}${name}.${kind}`); if (!r.ok) throw new Error(`${name}.${kind}: ${r.status}`); return kind === "json" ? r.json() : r.arrayBuffer(); };
+        const [j, mp3] = await Promise.all([got("json"), got("mp3")]), Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        const sound = await new Promise((ok, no) => { const p = new Offline(1, j.sr, j.sr).decodeAudioData(mp3, ok, no); if (p && p.then) p.then(ok, no); }), x = sound.getChannelData(0);
+        const late = starts(x) - (j.lines[0].from + j.lines[0].on), kept = await Claudia.parts.Voice.Own.keep();
+        for (const l of j.lines) { const s = new Float32Array(l.n), at = l.from + late; s.set(x.subarray(Math.max(0, at), Math.max(0, at + l.n)), Math.max(0, -at)); kept.set(l.text, { sr: j.sr, gap: l.gap, k: { ...l.k, lips: floats(l.lips), aim: l.aim ? floats(l.aim) : undefined }, sound: s }); }
+      })());
+      tapes.get(name).catch(() => tapes.delete(name)); // no signal just then: again the next time
+    }
+    return tapes.get(name);
+  }
+  // She says something: files are its recordings, if it has any; on hears how it goes. Gives "spoken", "captions" (no sound here), "failed" or "stopped"
+  async function tell(text, { files = null, on = () => {}, mood = "warm" } = {}) {
+    const me = ++turn;
+    if (her) her.stop();
+    outside = on;
+    on("loading", 0);
+    let how = "failed";
+    try {
+      if (typeof Claudia === "undefined") await load();
+      if (me !== turn) return "stopped";
+      appear();
+      her.wake(); // in the tap whenever possible: iPhones allow sound only from there
+      voiceFiles(!files);
+      if (files) await Promise.all(files.map(recorded));
+      if (me !== turn) return "stopped";
+      how = await her.say(text, mood);
+    } catch (e) { console.warn("Claudia:", e && e.message); }
+    if (me !== turn) return "stopped";
+    outside = null;
+    radio("idle");
+    pace("idle");
+    return how;
+  }
+  function hush() {
+    turn++;
+    if (her) her.stop();
+    if (!outside) return;
+    outside = null;
+    radio("idle");
+    pace("idle");
+  }
+  // Ahead of time: the mouths she talks with (about 4 MB, once on each device) and what she'd say to a first tap
+  function ahead() {
+    const n = navigator.connection;
+    if (!can() || !may() || document.hidden || (n && (n.saveData || /2g|3g/.test(n.effectiveType || "")))) return;
+    Claudia.parts.Face.lips().catch(() => {});
+    if (typeof Guide !== "undefined") Guide.next().forEach((f) => recorded(f).catch(() => {}));
   }
 
   // ---------------------------------------------------------------- the Ask AI window
@@ -233,8 +299,9 @@ const AskClaudia = (() => {
     if (m) new MutationObserver(() => { if (open && (m.classList.contains("hidden") || !el.isConnected)) leave(); }).observe(m, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") stop(); });
   }
+  const radio = (v) => document.dispatchEvent(new CustomEvent("claudia", { detail: v })); // it gets quiet while she speaks (assets/radio.js)
   function draw() {
-    document.dispatchEvent(new CustomEvent("claudia", { detail: status })); // the radio gets quiet while she speaks (assets/radio.js)
+    if (!outside) radio(status);
     if (!el) return;
     const go = el.querySelector(".ac-go"), note = el.querySelector(".ac-note"), line = el.querySelector(".ac-auto"), busy = status === "loading", first = !kept && !busy;
     const text = busy ? (kept || !done ? "One moment…" : `Getting Claudia's voice… ${done}%`) : status === "speaking" ? "Stop" : status === "said" ? "Hear it again" : "Hear Claudia read it";
@@ -284,13 +351,14 @@ const AskClaudia = (() => {
   function thinking() {
     if (!el || !open || typeof Claudia === "undefined") return;
     try {
-      if (auto() === 1 && can()) { appear(); her.wake(); her.load().catch(() => {}); }
+      if (auto() === 1 && can()) { appear(); voiceFiles(true); her.wake(); her.load().catch(() => {}); }
       if (her) her.think(true);
     } catch { /* she can still try when the answer comes */ }
   }
   async function read(tapped) {
     if (!words) return;
     const me = ++turn;
+    outside = null;
     status = "loading"; done = 0;
     draw();
     // A tap asks for sound, so iPhones play it even with the ring switch off; reading by herself, she respects the switch
@@ -300,6 +368,7 @@ const AskClaudia = (() => {
       if (typeof Claudia === "undefined") await load();
       if (me !== turn) return;
       appear();
+      voiceFiles(true);
       her.wake(); // in the tap whenever possible: iPhones allow sound only from there
       if (!roam.isConnected && spot) { spot.at.append(roam); if (up) her.fit(); } // a tap asks for her live, even where her still picture is the rule
       if (up) { off = false; Claudia.parts.Face.size({ off: false }); }
@@ -390,5 +459,5 @@ const AskClaudia = (() => {
     return t.replace(/\band\/or\b/g, "and or").replace(/([A-Za-z])\/(?=[A-Za-z])/g, "$1 and ").replace(/ {2,}/g, " ").trim();
   }
 
-  return { stand, thinking, settle, spoken, _status: () => ({ status, done, kept, words, up, off, in: spot && (spot.at.closest("button, .ac-win") || spot.at).className, alive: up && !off && !!roam && roam.isConnected, why: why(), times }) };
+  return { stand, thinking, settle, spoken, can, tell, hush, onDevice, wake: () => { if (her) her.wake(); }, _status: () => ({ status, done, kept, words, up, off, in: spot && (spot.at.closest("button, .ac-win") || spot.at).className, alive: up && !off && !!roam && roam.isConnected, why: why(), times, outside: !!outside }) };
 })();
