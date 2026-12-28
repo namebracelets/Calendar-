@@ -17,12 +17,13 @@
 //    saver on she comes with the first tap on her, and stays from then on.
 //  - A device that's too slow for her gets half the pictures, and only then the still picture, for that visit. (Until
 //    2026-12-28 one slow moment, hers or not, kept her still for 30 days: Adam's phone, "Claudia is frozen".)
-//  - The mouths she talks with (5 MB) and, once on each device, her voice (69 MB) load only after a tap on "Hear Claudia
-//    read it". After that she reads each new answer by herself, until the vendor turns that off (fm:claudia {auto: 1 or 0}).
+//  - Her voice (69 MB, once on each device) loads only after a tap on "Hear Claudia read it". After that she reads each new
+//    answer by herself, until the vendor turns that off (fm:claudia {auto: 1 or 0}).
 //  - Closing the window, leaving the page or tapping Stop quiets her.
 //  - What she says outside that window (her hello, her instructions, a day's details: Adam, 2026-12-28, 4:11 PM) is assets/guide.js,
 //    through tell() here. Her fixed lines are recordings (assets/lines/), so they need no voice on the device. The mouths she
-//    talks with load ahead of time, a few seconds after her face, unless the vendor is saving data or has a weak signal.
+//    talks with (5 MB, about 4 to download) load a few seconds after her face, so that she answers the first tap at once;
+//    not with data saver or a weak signal, where they wait for it.
 const AskClaudia = (() => {
   const CODE = "/claudia/claudia.js", FILES = "/claudia/", REST = "/claudia/img/", KEY = "fm:claudia", SIZE = "75 MB";
   const CSS = `
@@ -111,6 +112,8 @@ const AskClaudia = (() => {
     return "";
   }
   const may = () => !why();
+  let called = false; // in the Ask AI window that's open she was asked to read, which brings her to life anywhere
+  const live = () => may() || (open && called);
 
   // The Ask AI window while it's open; otherwise the computer's column, or her drifting window if this month has one
   function box() {
@@ -131,7 +134,7 @@ const AskClaudia = (() => {
   const covered = () => !open && !(spot && spot.over) && !document.body.classList.contains("desk") && COVERS.some((id) => { const m = $(id); return m && !m.classList.contains("hidden"); });
   function rest() { // she stops moving while nobody can see her
     if (!up) return;
-    const v = !spot || !seen || covered() || (!open && !may());
+    const v = !spot || !seen || covered() || !live();
     if (v !== off) { off = v; Claudia.parts.Face.size({ off: v }); }
   }
   const pace = (s) => { if (up) Claudia.parts.Face.size({ beat: s === "speaking" || s === "breathing" || s === "loading" ? 0 : beat }); };
@@ -144,7 +147,7 @@ const AskClaudia = (() => {
     }
     spot = b;
     if (roam) {
-      if (!b || (!open && !may())) roam.remove(); // the still picture alone
+      if (!b || !live()) roam.remove(); // the still picture alone
       else if (roam.parentNode !== b.at) { b.at.append(roam); if (up) her.fit(); }
     }
     rest();
@@ -359,6 +362,7 @@ const AskClaudia = (() => {
     if (!words) return;
     const me = ++turn;
     outside = null;
+    called = true;
     status = "loading"; done = 0;
     draw();
     // A tap asks for sound, so iPhones play it even with the ring switch off; reading by herself, she respects the switch
@@ -388,7 +392,7 @@ const AskClaudia = (() => {
     draw();
   }
   function leave() {
-    open = false;
+    open = called = false;
     document.body.classList.remove("ac-open");
     stop();
     if (her) her.think(false);
