@@ -8,10 +8,10 @@
 (() => {
   const P = "fmtest:", S = Storage.prototype, real = { get: S.getItem, set: S.setItem, del: S.removeItem };
   const mine = (st, k) => (st === localStorage && /^fm:/.test(k) ? P + String(k).slice(3) : k);
-  const OWN = ["asks", "claudia", "radio", "view"]; // kept from one visit to the test copy to the next
+  const OWN = ["asks", "claudia", "faq", "radio", "view"]; // kept from one visit to the test copy to the next
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith(P) && !OWN.includes(k.slice(P.length))) real.del.call(localStorage, k);
-    for (const k of Object.keys(localStorage)) if (k.startsWith("fm:") && !["fm:asks", "fm:claudia", "fm:outbox", "fm:radio"].includes(k)) real.set.call(localStorage, P + k.slice(3), real.get.call(localStorage, k));
+    for (const k of Object.keys(localStorage)) if (k.startsWith("fm:") && !["fm:asks", "fm:claudia", "fm:faq", "fm:outbox", "fm:radio"].includes(k)) real.set.call(localStorage, P + k.slice(3), real.get.call(localStorage, k));
   } catch { /* storage blocked */ }
   S.getItem = function (k) { return real.get.call(this, mine(this, k)); };
   S.setItem = function (k, v) { return real.set.call(this, mine(this, k), v); };
@@ -30,7 +30,7 @@
       let b = null;
       try { b = JSON.parse(o.body); } catch { /* sent as it is */ }
       if (b && b.action === "ask") return send.call(window, to, { ...o, body: JSON.stringify({ ...b, vendorId: `test-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` }) });
-      if (b && (b.action === "claim" || b.action === "details")) return ok('{"ok":true}');
+      if (b && ["claim", "details", "asked"].includes(b.action)) return ok('{"ok":true}'); // asked: one more for an FAQ; what's tried here doesn't count
     }
     return send.apply(window, arguments);
   };
@@ -49,6 +49,7 @@
       document.body.appendChild(b);
       b.click();
       b.remove();
+      win.querySelector('[data-rd="ask-own"]')?.click();
     });
     new MutationObserver(() => {
       const note = win.querySelector('[data-rd-askwin="answer"] .rd-ask-read > div:last-child > p:last-of-type');
@@ -103,6 +104,7 @@
       if ("fresh" in b.dataset) {
         localStorage.removeItem("fm:asks");
         localStorage.removeItem("fm:claudia");
+        localStorage.removeItem("fm:faq");
         try { for (const k of await caches.keys()) if (k.startsWith("claudia-voice")) await caches.delete(k); } catch { /* none kept */ }
         return location.reload();
       }

@@ -21,7 +21,7 @@
 //    read it". After that she reads each new answer by herself, until the vendor turns that off (fm:claudia {auto: 1 or 0}).
 //  - Closing the window, leaving the page or tapping Stop quiets her.
 const AskClaudia = (() => {
-  const CODE = "test-files/claudia.js?v=t10", FILES = "/claudia/", REST = "test-files/", KEY = "fm:claudia", SIZE = "75 MB";
+  const CODE = "test-files/claudia.js?v=t11", FILES = "/claudia/", REST = "test-files/", KEY = "fm:claudia", SIZE = "75 MB";
   const CSS = `
     .cl-win, .fl-pic { position: relative; }
     .ac-win { position: relative; overflow: hidden; border-radius: 14px; background: #0b0c11; box-shadow: 0 0 0 2px #ffc72c; }
@@ -46,11 +46,12 @@ const AskClaudia = (() => {
     /* With the answer: across the window on phones, beside it where there's room */
     .rd-ask-read .ac { margin-top: 10px; }
     .rd-ask-read .ac-win { height: clamp(170px, 34vh, 300px); }
+    [data-rd-askwin="faq"] .rd-ask-read .ac-win { height: clamp(112px, 20vh, 190px); } /* the FAQ's: the answer shows without scrolling */
     @media (max-height: 520px) and (max-width: 719.98px) { .rd-ask-intro .ac-win { width: 60px; height: 75px; } #rd-askq { height: 58px; } } /* the smallest phones: the question stays above the keyboard */
     @media (min-width: 720px) {
-      #checkin-modal:has([data-rd-askwin="answer"]) > .relative > .relative { max-width: 760px; }
+      #checkin-modal:has([data-rd-askwin="answer"], [data-rd-askwin="faq"]) > .relative > .relative { max-width: 760px; }
       .rd-ask-read { display: grid; grid-template-columns: 264px minmax(0, 1fr); column-gap: 20px; align-items: start; }
-      .rd-ask-read .ac-win { height: min(330px, 46vh); }
+      .rd-ask-read .ac-win, [data-rd-askwin="faq"] .rd-ask-read .ac-win { height: min(330px, 46vh); }
       .rd-ask-intro .ac-win { width: 104px; height: 130px; }
     }`;
   const ICON = { play: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.2v13.6a.8.8 0 0 0 1.2.7l10.9-6.8a.8.8 0 0 0 0-1.4L6.2 2.5A.8.8 0 0 0 5 3.200z"/></svg>', stop: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="2"/></svg>', none: "" };
@@ -72,7 +73,7 @@ const AskClaudia = (() => {
   const load = () => (code ??= new Promise((ok, no) => {
     if (typeof Claudia !== "undefined") return ok();
     window.CLAUDIA_FILES = new URL(FILES, location.href).href;
-    window.CLAUDIA_VOICE = new URL("test-files/speak15.js?v=t10", location.href).href;
+    window.CLAUDIA_VOICE = new URL("test-files/speak15.js?v=t11", location.href).href;
     const s = document.createElement("script");
     s.src = CODE;
     s.onload = ok;
