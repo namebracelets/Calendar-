@@ -8,10 +8,10 @@
 (() => {
   const P = "fmtest:", S = Storage.prototype, real = { get: S.getItem, set: S.setItem, del: S.removeItem };
   const mine = (st, k) => (st === localStorage && /^fm:/.test(k) ? P + String(k).slice(3) : k);
-  const OWN = ["asks", "claudia", "view"]; // kept from one visit to the test copy to the next
+  const OWN = ["asks", "claudia", "radio", "view"]; // kept from one visit to the test copy to the next
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith(P) && !OWN.includes(k.slice(P.length))) real.del.call(localStorage, k);
-    for (const k of Object.keys(localStorage)) if (k.startsWith("fm:") && !["fm:asks", "fm:claudia", "fm:outbox"].includes(k)) real.set.call(localStorage, P + k.slice(3), real.get.call(localStorage, k));
+    for (const k of Object.keys(localStorage)) if (k.startsWith("fm:") && !["fm:asks", "fm:claudia", "fm:outbox", "fm:radio"].includes(k)) real.set.call(localStorage, P + k.slice(3), real.get.call(localStorage, k));
   } catch { /* storage blocked */ }
   S.getItem = function (k) { return real.get.call(this, mine(this, k)); };
   S.setItem = function (k, v) { return real.set.call(this, mine(this, k), v); };
@@ -74,7 +74,9 @@
     panel.innerHTML = `<p>Nothing links to this page, so vendors won't run into it. Nothing you do here changes your real calendar, and reports you give here aren't sent.</p>
       <b>Show the calendar as it looks:</b><div class="tc-row"><button type="button" data-view="first">First five visits</button><button type="button" data-view="later">After five visits</button><button type="button" data-view="app">With the app installed</button></div>
       <p id="tc-her" style="margin-top:10px"></p>
+      <p id="tc-oz"></p>
       <button type="button" class="tc-wide" data-fresh>Forget Claudia's voice and my test questions</button>
+      <button type="button" class="tc-wide" data-oz>Start WWOZ over, as on a first visit</button>
       <button type="button" class="tc-wide" data-home>Go to the real calendar</button>`;
     document.body.append(panel, tab);
     const show = () => panel.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view())));
@@ -84,7 +86,14 @@
       const s = typeof AskClaudia === "undefined" ? {} : AskClaudia._status();
       panel.querySelector("#tc-her").textContent = (s.alive ? "Claudia is moving." : s.why ? `Claudia is holding still because ${s.why}.` : s.up ? "Claudia is resting, because nobody can see her right now." : "Claudia is still loading, or this month has no room for her.") + (s.times && s.times.length ? ` (${s.times.join(", ")})` : "");
     };
-    const open = (v) => { if (v) her(); panel.hidden = !v; tab.setAttribute("aria-expanded", String(v)); };
+    // Is WWOZ playing, and if not, why not?
+    const oz = () => {
+      const r = typeof Radio === "undefined" ? null : Radio._status();
+      if (r) panel.querySelector("#tc-oz").textContent = r.state === "on" ? "WWOZ is playing." : r.state === "wait" ? `WWOZ is connecting.${r.last ? ` (${r.last})` : ""}`
+        : r.chosen === 0 ? "WWOZ is off, because the music note was turned off here." : r.last === "waiting for a tap" ? "WWOZ starts with the first tap: browsers allow no sound before one."
+        : !r.wanted ? "WWOZ waits for a tap on the music note, because this phone's data saver is on." : `WWOZ is off${r.last ? `: ${r.last}` : ""}.`;
+    };
+    const open = (v) => { if (v) { her(); oz(); } panel.hidden = !v; tab.setAttribute("aria-expanded", String(v)); };
     tab.addEventListener("click", () => open(panel.hidden));
     document.addEventListener("click", (e) => { if (!panel.hidden && !e.target.closest("#tc-panel, #tc-tab")) open(false); }, true);
     panel.addEventListener("click", async (e) => {
@@ -97,6 +106,7 @@
         try { for (const k of await caches.keys()) if (k.startsWith("claudia-voice")) await caches.delete(k); } catch { /* none kept */ }
         return location.reload();
       }
+      if ("oz" in b.dataset) { localStorage.removeItem("fm:radio"); return location.reload(); }
       if ("home" in b.dataset) location.href = "./";
     });
     Floaters.place();
