@@ -1928,7 +1928,7 @@ const Redesign = (() => {
   // stands in it: beside the title while the vendor types, then with the answer, which she can read aloud
   // (assets/ask-claudia.js; Adam, 2026-12-26, 7:37 PM)
   const askHead = `<h2 class="pr-10"><span class="rd-serif rd-ask-title">Ask AI</span></h2>`;
-  const her = () => (typeof AskClaudia !== "undefined" ? AskClaudia : { stand() {}, thinking() {} }); // its file loads after this one
+  const her = () => (typeof AskClaudia !== "undefined" ? AskClaudia : { stand() {}, tapped() {}, thinking() {} }); // its file loads after this one
   const askNote = `<p class="mt-3 text-xs text-stone-500">Answers are written by Claude, an AI made by Anthropic, using what this calendar knows about your days and the events, past and coming (sent anonymously with your question). It can't search the internet, and answers can be wrong. Please don't include names or contact details.</p>`;
   // Her credits stay with her: the README of namebracelets/claudia
   const askCredits = `<details class="mt-1"><summary class="min-h-10 inline-flex items-center text-sm font-semibold text-emerald-800 underline cursor-pointer">About Claudia</summary><p class="text-xs text-stone-500">Claudia is an open character by anabology (claudia.gallery). This is fan work, not affiliated with Anthropic. She reads Claude's answers with a voice made on your own device, so nothing you hear is sent anywhere. Her voice is the original Claudia's, used with anabology's permission and made with Kyutai Pocket TTS (CC BY 4.0). A backup voice uses a sample from an open Piper voice trained on LibriTTS-R (CC BY 4.0). Face: LivePortrait (MIT) and EdTalk (Apache 2.0); mouth measurements from CREMA-D (ODbL). Pronunciation: eSpeak NG (GPL 3.0) and the CMU Pronouncing Dictionary.</p></details>`;
@@ -1986,15 +1986,16 @@ const Redesign = (() => {
     endFlow();
     C.showWindow(page(""));
     her().stand(C.box());
+    her().tapped(); // she'll read it out, and this is the tap that lets iPhones hear her
     let a = "";
     try { a = await Faq.answer(code); } catch (e) { console.warn("FAQ:", e && e.message); }
     if (me !== faqTurn || C.box().classList.contains("hidden") || !C.box().querySelector('[data-rd-askwin="faq"]')) return;
     a ||= "This one couldn't be worked out just now. Please check your connection and try again.";
     C.showWindow(page(a));
-    her().stand(C.box(), a, true);
+    her().stand(C.box(), a);
     Faq.count(code);
   }
-  function askWindow(keep = "", fresh = false) { // a question of their own; fresh: the answer has only just arrived
+  function askWindow(keep = "") { // a question of their own, or its answer
     endFlow();
     const today = askedToday(), more = askMore();
     if (today) {
@@ -2002,7 +2003,7 @@ const Redesign = (() => {
         <p class="mt-3 text-sm font-semibold text-stone-700">Your next question unlocks tomorrow. Until then, there's no limit on the FAQ's.</p></div></div>
         <div class="rd-two"><button type="button" data-rd="faqs">See FAQ's</button></div>${askNote}${more}
         <div class="mt-4">${C.btn('data-rd="done"', "Back to the calendar")}</div></div>`);
-      return her().stand(C.box(), today.a, fresh);
+      return her().stand(C.box(), today.a);
     }
     C.showWindow(`<div data-rd-askwin="ask"><div class="rd-ask-intro"><div data-claudia></div><div>${askHead}
       <p class="mt-1 text-sm text-stone-700">One question a day about the market, tourism, sales, or how this app works.</p></div></div>
@@ -2043,7 +2044,7 @@ const Redesign = (() => {
     if (r && r.ok) saveAsk(day, q, r.answer);
     if (r && r.limit && r.answer) saveAsk(day, r.question || q, r.answer);
     if (C.box().classList.contains("hidden") || !C.box().querySelector("[data-rd-askwin]")) return; // closed meanwhile: kept for next time
-    if (r && (r.ok || (r.limit && r.answer))) return askWindow("", true);
+    if (r && (r.ok || (r.limit && r.answer))) return askWindow();
     askWindow(q);
     say(!r ? "We couldn't reach Ask AI just now. Please check your connection and try again."
       : r.limit ? "You've already asked today's question. Your next question unlocks tomorrow."

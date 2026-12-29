@@ -34,8 +34,9 @@ const Guide = (() => {
     sales: `${T} a day to hear its estimated sales, or ${t} me again to ask a question.`,
     voice: mouse ? "I can read this day to you. Click the button to get my voice. You only need to do that once."
       : "I can read this day to you. Tap the button to get my voice. You only need to do that once, and Wi-Fi is best.",
+    moment: "Sure, let me look at that day. One moment.",
   };
-  const file = (name) => (name === "hello" ? name : `${name}-${t}`);
+  const file = (name) => (name === "hello" || name === "moment" ? name : `${name}-${t}`);
 
   const CSS = `
     .cl-says { position: fixed; z-index: 45; width: max-content; max-width: min(280px, calc(100vw - 20px)); padding: 9px 13px; border-radius: 14px; background: #fff; color: #1c1917; font-size: 14px; line-height: 1.4; box-shadow: 0 8px 26px rgba(0,0,0,.32), 0 0 0 2px #ffc72c; pointer-events: none; opacity: 0; transition: opacity .25s; }
@@ -47,9 +48,15 @@ const Guide = (() => {
     .cl-day.glide { transition: transform .75s cubic-bezier(.3,.7,.3,1); }
     .cl-day-win { position: relative; display: block; width: 100%; height: calc(var(--cw) * 1.22); padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: #0b0c11; box-shadow: 0 0 0 2px #ffc72c, 0 4px 14px rgba(0,0,0,.35); cursor: pointer; -webkit-tap-highlight-color: transparent; }
     .cl-day-win > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; -webkit-user-drag: none; }
-    .cl-mute { position: absolute; z-index: 2; top: -12px; right: -12px; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #581c87; box-shadow: 0 0 0 1.5px #581c87, 0 2px 6px rgba(0,0,0,.3); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-    .cl-mute::before { content: ""; position: absolute; inset: -7px; }
-    .cl-mute svg { width: 19px; height: 19px; display: block; }
+    .cl-mute { position: absolute; z-index: 3; top: -13px; right: -11px; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: #581c87; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .cl-mute::before { content: ""; position: absolute; inset: -6px; }
+    .cl-mute svg { position: relative; width: 36px; height: 36px; display: block; overflow: visible; filter: drop-shadow(0 2px 1.5px rgba(40,10,0,.42)); transition: transform .15s; }
+    .cl-mute:active svg { transform: translateY(1px) scale(.95); }
+    .cl-mute .line { opacity: 0; transition: opacity .15s; }
+    .cl-mute.on .line { opacity: 1; }
+    /* What's going on, along the bottom of her picture */
+    .cl-note { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; padding: 14px 1px 5px; background: linear-gradient(transparent, rgba(0,0,0,.82) 45%); color: #fff; font-size: calc(var(--cw) * .15); font-weight: 700; line-height: 1.15; text-align: center; opacity: 0; transition: opacity .25s; pointer-events: none; }
+    .cl-note.in { opacity: 1; }
     .cl-get { position: absolute; left: -9px; right: -9px; top: calc(var(--cw) * 1.22 + 6px); min-height: 34px; padding: 3px 2px; border: 0; border-radius: 9px; background: #581c87; color: #fff; font-size: 11px; line-height: 1.2; font-weight: 700; text-align: center; white-space: nowrap; cursor: pointer; }
     .cl-get small { display: block; font-size: 10px; font-weight: 500; }
     .cl-get[disabled] { cursor: default; opacity: .85; }
@@ -67,7 +74,13 @@ const Guide = (() => {
     @media (prefers-reduced-motion: reduce) { .cl-day.glide { transition: none; } }`;
   const SPEAKER = '<path d="M3.5 9.5h3.7L12 5.3v13.4l-4.8-4.2H3.5z" fill="currentColor"/>';
   const ICON = {
-    mute: `<svg viewBox="0 0 24 24" aria-hidden="true">${SPEAKER}<path d="M4 3.5 20.5 20" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M4 3.5 20.5 20" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>`,
+    // The music note's sign, with a speaker (Adam, 2026-12-29, 6:33 AM: "make the speaker icon larger, almost filling the circle; and
+    // please make the circle red, along with the diagonal line, like we did before")
+    sign: `<svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="cl-red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2463c"/><stop offset="1" stop-color="#c31818"/></linearGradient>
+      <radialGradient id="cl-in" cx=".42" cy=".28" r=".8"><stop offset="0" stop-color="#fffdf5"/><stop offset=".55" stop-color="#ffefb8"/><stop offset="1" stop-color="#ffd566"/></radialGradient></defs>
+      <circle cx="20" cy="20" r="17" fill="url(#cl-in)" stroke="url(#cl-red)" stroke-width="4.2"/><path d="M5.6 13.6A15.8 15.8 0 0 1 34.4 13.6" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.1" stroke-linecap="round"/>
+      <g transform="translate(-2.2 -2) scale(1.1)"><path d="M8.2 15.7h5.2L20.6 9.6v20.8l-7.2-6.1H8.2z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M24.3 15.4a6.6 6.6 0 0 1 0 9.2M27.7 11.7a11.8 11.8 0 0 1 0 16.6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></g>
+      <path class="line" d="M8.6 8.6 31.4 31.4" fill="none" stroke="url(#cl-red)" stroke-width="4.2"/></svg>`,
     hear: `<svg viewBox="0 0 24 24" aria-hidden="true">${SPEAKER}<path d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
   };
   function style() {
@@ -92,6 +105,7 @@ const Guide = (() => {
     talking = "guide";
     const mine = says(text);
     if (typeof Floaters !== "undefined") Floaters.hold(true); // she stays where she was tapped while she talks
+    h.warm(); // the next tap is probably a day
     h.tell(text, { files: names.map(file) }).then(async (how) => {
       if (how === "stopped") return;
       if (how !== "spoken") await new Promise((ok) => setTimeout(ok, 1500 + text.length * 45)); // no sound here: time to read it
@@ -137,8 +151,8 @@ const Guide = (() => {
   let day = null, muted = false; // muted: until the speaker is tapped again
   const box = () => day && day.box;
   // key: the day; sales: the Estimated Sales calendar's window. Called when either window has just been drawn
-  // hello: she was called from this window, for the first time ever
-  function open(key, sales, hello) {
+  // asked: with the button in this window; hello: and that for the first time ever
+  function open(key, sales, asked, hello) {
     leave();
     document.querySelectorAll(".cl-ask").forEach((b) => b.remove());
     if (!her() || !her().can()) return;
@@ -152,7 +166,7 @@ const Guide = (() => {
     const slot = document.createElement("div"), b = document.createElement("div");
     slot.className = "cl-slot";
     b.className = "cl-day";
-    b.innerHTML = `<button type="button" class="cl-day-win" aria-label="Claudia: ask a question"><img src="icons/claudia.webp" alt="" draggable="false"></button><button type="button" class="cl-mute"></button>`;
+    b.innerHTML = `<button type="button" class="cl-day-win" aria-label="Claudia: ask a question"><img src="icons/claudia.webp" alt="" draggable="false"><span class="cl-note" role="status"></span></button><button type="button" class="cl-mute">${ICON.sign}</button>`;
     slot.appendChild(b);
     title.after(slot);
     head.classList.add("cl-in");
@@ -169,7 +183,7 @@ const Guide = (() => {
     if (!sales) for (const ms of [120, 420]) setTimeout(() => { if (day && day.box === b && !day.out) size(!!b.querySelector(".cl-get")); }, ms); // after the window's own last fitting
     draw();
     her().settle();
-    if (!muted) read(false, hello);
+    if (!muted) read(asked, hello, asked);
   }
   // For somebody who hasn't called her yet: a button near the top of the day's details
   function button(key, sales) {
@@ -185,8 +199,16 @@ const Guide = (() => {
       const first = !saved().hi;
       if (first) save({ hi: 1 });
       on = true; muted = false;
-      open(key, sales, first);
+      open(key, sales, true, first);
     });
+    // They may tap it, so she gets ready: her voice, or how she'll ask for it
+    const net = navigator.connection, around = $(sales ? "checkin-modal" : "modal");
+    setTimeout(async () => {
+      if (!b.isConnected || around.classList.contains("hidden")) return;
+      const have = await her().onDevice();
+      her().fetch([...(saved().hi ? [] : ["hello"]), have ? "moment" : file("voice")]);
+      if (have && !(net && net.saveData)) her().warm();
+    }, 350);
     if (sales) at.after(b); else { at.append(b); if (typeof fitModal === "function") fitModal(); }
   }
   const busy = () => day && (day.state === "loading" || day.state === "speaking");
@@ -222,37 +244,66 @@ const Guide = (() => {
   }
   function draw() {
     if (!day) return;
-    const m = day.box.querySelector(".cl-mute"), quietNow = !busy(), icon = quietNow ? "hear" : "mute";
-    if (m.dataset.shows !== icon) { m.dataset.shows = icon; m.innerHTML = ICON[icon]; }
-    const label = quietNow ? "Hear Claudia read this day" : "Mute Claudia";
+    const d = day, m = d.box.querySelector(".cl-mute"), quietNow = !busy(), label = quietNow ? "Hear Claudia read this day" : "Mute Claudia";
+    m.classList.toggle("on", !quietNow); // the line across it
     m.setAttribute("aria-label", label);
     m.title = label;
+    // Nobody's left to wonder: while she gets ready it says so
+    clearTimeout(d.soon);
+    if (d.state === "loading" && !d.box.querySelector(".cl-get")) d.soon = setTimeout(() => { if (d === day && d.state === "loading") note("One moment…"); }, 350);
+    else if (d.noted === "One moment…") note("");
   }
-  async function read(tapped, hello) {
+  function note(text, ms) { // along the bottom of her picture
+    const d = day, n = d && d.box.querySelector(".cl-note");
+    if (!n) return;
+    clearTimeout(d.unsay);
+    d.noted = text;
+    if (text) n.textContent = text;
+    n.classList.toggle("in", !!text);
+    if (ms) d.unsay = setTimeout(() => { if (d === day && d.noted === text) note(""); }, ms);
+  }
+  // asked: with a tap on her button (fresh) or her speaker, just now; otherwise because this day was tapped
+  async function read(asked, hello, fresh) {
     const d = day, h = her();
     if (!d) return;
+    const from = performance.now(), mine = () => d === day && talking === "day", hears = { on: (s) => { if (mine()) { d.state = s === "speaking" ? "speaking" : "loading"; draw(); } } };
+    const words = () => (d.sales ? readSales(d.key) : readEvents(d.key));
     talking = "day";
     d.state = "loading";
     draw();
     h.wake(); // while this still is their tap
-    if (hello) {
-      await h.tell(LINES.hello, { files: ["hello"], on: (s) => { if (d === day && talking === "day") { d.state = s === "speaking" ? "speaking" : "loading"; draw(); } } });
-      if (d !== day || talking !== "day") return; // closed or muted meanwhile
-    }
     const have = await h.onDevice();
-    if (d !== day) return;
-    if (!have) return offer(tapped);
-    const say = d.sales ? readSales(d.key) : readEvents(d.key);
-    if (Redesign.figuresReady) await Redesign.figuresReady();
-    if (d !== day || talking !== "day") return;
-    const how = await h.tell(h.spoken((d.sales ? readSales(d.key) : readEvents(d.key)) || say), { on: (s) => { if (d === day && talking === "day") { d.state = s === "speaking" || s === "breathing" ? "speaking" : "loading"; draw(); } } });
+    if (!mine()) return;
+    if (have) h.warm();
+    // Her first words can take a phone several seconds. So a tap on her button gets an answer at once, a recorded one, and they're
+    // made meanwhile; and so does the first day of a visit, while her voice gets going
+    if (hello) { await h.tell(LINES.hello, { files: ["hello"], ...hears }); if (!mine()) return; } // closed or muted meanwhile
+    if (!have) return offer(asked);
+    const figures = Promise.race([Redesign.figuresReady ? Redesign.figuresReady() : null, new Promise((ok) => setTimeout(ok, 2500))]);
+    if ((asked && fresh) || !h.warmed()) {
+      const made = figures.then(() => h.prepare(h.spoken(words()), "warm", 1));
+      await h.tell(LINES.moment, { files: ["moment"], ...hears });
+      if (!mine()) return;
+      d.state = "loading";
+      draw();
+      await made;
+    } else await figures;
+    if (!mine()) return;
+    took = 0;
+    const how = await h.tell(h.spoken(words()), { on: (s) => { if (s === "speaking" && !took) took = Math.round(performance.now() - from); hears.on(s); } });
+    done(d, how);
+  }
+  let took = 0, ended = ""; // from the tap to the first word of the day's details, and how the reading ended: for the test copy
+  function done(d, how) {
+    ended = how;
     if (d !== day || how === "stopped") return;
     if (talking === "day") talking = null;
     d.state = "idle";
     draw();
+    if (how !== "spoken") note(how === "blocked" ? "Tap the speaker" : how === "captions" ? "No sound on this device" : "Couldn't load. Try again", 7000);
   }
-  // Her voice isn't on this device yet: she says so (recorded), and a button gets it
-  function offer() {
+  // Her voice isn't on this device yet: she says so (recorded; once, and whenever she's asked), and a button gets it
+  function offer(asked) {
     const d = day, h = her();
     let get = d.box.querySelector(".cl-get");
     if (!get) {
@@ -279,7 +330,7 @@ const Guide = (() => {
       d.box.appendChild(get);
       size(true);
     }
-    if (saved().voice) { talking = null; d.state = "idle"; return draw(); } // said once
+    if (saved().voice && !asked) { talking = null; d.state = "idle"; return draw(); }
     save({ voice: 1 });
     h.tell(LINES.voice, { files: [file("voice")], on: (s) => { if (d === day && s === "speaking") { d.state = "speaking"; draw(); } } }).then((how) => { if (d !== day || how === "stopped") return; if (talking === "day") talking = null; d.state = "idle"; draw(); });
   }
@@ -420,6 +471,6 @@ const Guide = (() => {
   }
 
   document.addEventListener("day-window", (e) => { if (e.detail) open(e.detail.key, !!e.detail.sales); else leave(); });
-  const next = () => { const s = saved(); return [...(s.hi ? [] : ["hello"]), ...["events", "sales"].map((w) => file(s[w] ? w : `${w}-first`))]; }; // what a tap would bring
-  return { tap, hello, quiet, leave, next, LINES, _status: () => ({ on, told: { ...told }, muted, talking, bubble: bubble ? bubble.textContent : "", day: day && { key: day.key, sales: day.sales, state: day.state, out: day.out, at: day.at } }), _read: (key, sales) => (sales ? readSales(key) : readEvents(key)), _forget: () => { on = false; told = {}; muted = false; } };
+  const next = () => { const s = saved(); return [...(s.hi ? [] : ["hello"]), ...["events", "sales"].map((w) => file(s[w] ? w : `${w}-first`)), "moment"]; }; // what a tap would bring
+  return { tap, hello, quiet, leave, next, LINES, _status: () => ({ on, told: { ...told }, muted, talking, took, ended, bubble: bubble ? bubble.textContent : "", day: day && { key: day.key, sales: day.sales, state: day.state, out: day.out, at: day.at } }), _read: (key, sales) => (sales ? readSales(key) : readEvents(key)), _forget: () => { on = false; told = {}; muted = false; } };
 })();

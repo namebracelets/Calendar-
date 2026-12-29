@@ -17,8 +17,9 @@
 //    saver on she comes with the first tap on her, and stays from then on.
 //  - A device that's too slow for her gets half the pictures, and only then the still picture, for that visit. (Until
 //    2026-12-28 one slow moment, hers or not, kept her still for 30 days: Adam's phone, "Claudia is frozen".)
-//  - Her voice (69 MB, once on each device) loads only after a tap on "Hear Claudia read it". After that she reads each new
-//    answer by herself, until the vendor turns that off (fm:claudia {auto: 1 or 0}).
+//  - She answers aloud (Adam, 2026-12-29, 6:19 AM: "I would like Claudia, by default, to answer any FAQ or a user's own question
+//    aloud"): every answer that's opened, until the vendor turns that off (fm:claudia {aloud: 0}). The one thing she needs first
+//    is her voice on the device (69 MB, once), which loads only after a tap on "Hear Claudia read it".
 //  - Closing the window, leaving the page or tapping Stop quiets her.
 //  - What she says outside that window (her hello, her instructions, a day's details: Adam, 2026-12-28, 4:11 PM) is assets/guide.js,
 //    through tell() here. Her fixed lines are recordings (assets/lines/), so they need no voice on the device. The mouths she
@@ -37,7 +38,7 @@ const AskClaudia = (() => {
     .ac-go[disabled] { cursor: default; background-color: #581c87; }
     .ac-go svg { flex: none; width: 18px; height: 18px; fill: currentColor; }
     .ac-note { margin-top: 6px; font-size: 13px; line-height: 1.35; color: #57534e; text-align: center; }
-    .ac-auto { margin-top: 2px; font-size: 13px; line-height: 1.35; color: #57534e; text-align: center; }
+    .ac-auto { margin-top: 2px; font-size: min(13px, 3.65vw); line-height: 1.35; color: #57534e; text-align: center; }
     .ac-auto button { min-height: 36px; padding: 0 2px; border: 0; background: none; color: #065f46; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
     .ac [hidden] { display: none !important; }
     /* While a vendor types: beside the title, small, so the keyboard leaves room for the question */
@@ -70,7 +71,7 @@ const AskClaudia = (() => {
   const $ = (id) => document.getElementById(id);
   const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...o })); } catch { /* storage blocked */ } };
-  const auto = () => saved().auto;
+  const aloud = () => saved().aloud !== 0;
   const can = () => "WebAssembly" in window && "Worker" in window && !!(window.AudioContext || window.webkitAudioContext);
 
   // The picture until she comes alive, framed as she'll be: across the window with the answer on phones, upright otherwise
@@ -81,22 +82,50 @@ const AskClaudia = (() => {
   // kept: her voice is on this device. status: idle, loading, speaking, said; failed (her code didn't load), lost (her voice
   // didn't: only reopening the page tries again) or silent (no sound in this browser)
   let status = "idle", done = 0, kept = false;
+  // iPhones let a page make sound only once it has started some in a tap, so nothing is read by itself there before that
+  const APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  let woken = false;
+  const wake = () => { her.wake(); if (!navigator.userActivation || navigator.userActivation.isActive) woken = true; };
 
   const load = () => (code ??= new Promise((ok, no) => {
     if (typeof Claudia !== "undefined") return ok();
     window.CLAUDIA_FILES = new URL(FILES, location.href).href;
     const s = document.createElement("script");
     s.src = CODE;
-    s.onload = ok;
+    s.onload = () => { eager(); ok(); };
     s.onerror = () => { code = null; s.remove(); no(new Error("Claudia's files can't be reached")); };
     document.head.appendChild(s);
   }));
+  // So that nobody's left waiting in silence (Adam, 2026-12-29, 6:33 AM: "Claudia's box appeared, but she didn't say anything"; on a
+  // slow phone that was 24 seconds). Left to herself she holds her first word back for up to 12 seconds, to read on without a pause,
+  // and waits for every mouth she talks with (4 MB) however weak the signal: now 2.5 and 3 seconds at most, and the rest joins in
+  function eager() {
+    const { Voice: V, Face: F } = Claudia.parts, read = V.read, mouths = F.lips;
+    V.read = (...a) => { const job = read(...a), P = Object.getPrototypeOf(job), lead = P.lead; if (!P.eager) { P.eager = true; P.lead = function (i) { return Math.min(2.5, lead.call(this, i)); }; } return job; };
+    F.lips = () => Promise.race([mouths(), new Promise((ok) => setTimeout(ok, 3000))]);
+  }
   // Her voice files stay in the browser's storage for this site; her own code names the shelf and fills it
   async function onDevice() {
     try {
       const shelf = (await caches.keys()).find((k) => k.startsWith("claudia-voice"));
       return !!shelf && (await (await caches.open(shelf)).keys()).filter((r) => /\.wasm$/.test(new URL(r.url).pathname)).length >= 6;
     } catch { return false; }
+  }
+
+  // Her voice takes a phone several seconds to get going, so that starts as soon as she may be wanted: when a window with her, or
+  // her button, opens. Only where her voice is on the device already
+  let going = null;
+  const warm = () => (going ??= onDevice().then(async (v) => { if (!v || !can()) throw 0; await load(); voiceFiles(true); await Claudia.parts.Voice.Own.load(); }).then(() => true, () => { going = null; return false; }));
+  const warmed = () => typeof Claudia !== "undefined" && Claudia.parts.Voice.Own.pct === 100;
+  // Her first words, made ahead while she says something recorded
+  async function prepare(text, mood = "warm", n = 2) {
+    if (!(await warm())) return;
+    const V = Claudia.parts.Voice, all = `[${mood}] ${text}`, shelf = await V.Own.keep();
+    for (const raw of V.chunk(all, true).slice(0, n)) {
+      const L = V.line(raw, all), t = V.spell(L.say || L.text).trim(), r = shelf.has(t) ? null : await V.Own.say(t, L.cues);
+      if (r && r.fail) return;
+      if (r) { shelf.set(t, r); setTimeout(() => shelf.delete(t), 60000); }
+    }
   }
 
   // ---------------------------------------------------------------- her live face: one of her, in whichever box she's in
@@ -253,7 +282,7 @@ const AskClaudia = (() => {
     return tapes.get(name);
   }
   // She says something: files are its recordings, if it has any; on hears how it goes. Gives "spoken", "captions" (no sound here), "failed" or "stopped"
-  async function tell(text, { files = null, on = () => {}, mood = "warm" } = {}) {
+  async function tell(text, { files = null, on = () => {}, mood = "warm" } = {}) { // "blocked": an iPhone wants another tap first
     const me = ++turn;
     if (her) her.stop();
     outside = on;
@@ -264,11 +293,14 @@ const AskClaudia = (() => {
       if (typeof Claudia === "undefined") await load();
       if (me !== turn) return "stopped";
       appear();
-      her.wake(); // in the tap whenever possible: iPhones allow sound only from there
-      voiceFiles(!files);
-      if (files) await Promise.all(files.map(recorded));
-      if (me !== turn) return "stopped";
-      how = await her.say(text, mood);
+      wake(); // in the tap whenever possible: iPhones allow sound only from there
+      if (APPLE && !woken) how = "blocked";
+      else {
+        voiceFiles(!files);
+        if (files) await Promise.all(files.map(recorded));
+        if (me !== turn) return "stopped";
+        how = await her.say(text, mood);
+      }
     } catch (e) { console.warn("Claudia:", e && e.message); }
     if (me !== turn) return "stopped";
     outside = null;
@@ -309,62 +341,65 @@ const AskClaudia = (() => {
     el.innerHTML = `<div class="ac-win"><img class="ac-still" alt="Claudia" draggable="false"></div>
       <div class="ac-side"><button type="button" class="ac-go"></button><p class="ac-note" aria-live="polite"></p><p class="ac-auto"><span></span> <button type="button"></button></p></div>`;
     el.querySelector(".ac-go").addEventListener("click", () => (status === "speaking" ? stop() : read(true)));
-    el.querySelector(".ac-auto button").addEventListener("click", () => { save({ auto: auto() === 1 ? 0 : 1 }); draw(); });
+    el.querySelector(".ac-auto button").addEventListener("click", () => { save({ aloud: aloud() ? 0 : 1 }); if (!aloud() && busy()) stop(); else draw(); }); // turned off, she's quiet at once
     // The window closed, or another one took its place
     const m = $("checkin-modal");
     if (m) m.addEventListener("scroll", backUp, { passive: true });
     if (m) new MutationObserver(() => { if (open && (m.classList.contains("hidden") || !el.isConnected)) leave(); }).observe(m, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") stop(); });
   }
+  const busy = () => status === "loading" || status === "speaking";
   const radio = (v) => document.dispatchEvent(new CustomEvent("claudia", { detail: v })); // it gets quiet while she speaks (assets/radio.js)
-  // late: the line under her waits until they've scrolled back up to her, because it would push down the text they're reading
+  // late: what's under her keeps its height until they've scrolled back up to her, because the text they're reading would move
   let gone = 0, late = false;
+  const early = () => { late = false; el.style.height = ""; };
   function follow(v) {
     clearTimeout(gone);
-    if (v) { late = false; el.classList.remove("goes"); el.classList.add("reads"); return; }
+    if (v) { early(); el.classList.remove("goes"); el.classList.add("reads"); return; }
     if (!el.classList.contains("reads")) return;
     const now = el.getBoundingClientRect().top;
     el.classList.remove("reads", "goes");
     const by = el.getBoundingClientRect().top - now; // how far up her own place is by now
     if (by > -2) return;
     late = true;
+    el.style.height = `${el.offsetHeight}px`;
     el.classList.add("reads");
     if (!calm.matches) { el.style.setProperty("--up", `${Math.round(Math.max(by, -1.04 * el.offsetHeight))}px`); el.offsetWidth; el.classList.add("goes"); }
     gone = setTimeout(() => el.classList.remove("reads", "goes"), calm.matches ? 0 : 420);
   }
-  function backUp() { if (late && el.getBoundingClientRect().top >= 0 && !el.classList.contains("reads")) { late = false; draw(); } }
+  function backUp() { if (late && el.getBoundingClientRect().top >= 0 && !el.classList.contains("reads")) { early(); draw(); } }
   function draw() {
     if (!outside) radio(status);
     if (!el) return;
-    follow(open && !!words && (status === "loading" || status === "speaking"));
-    const go = el.querySelector(".ac-go"), note = el.querySelector(".ac-note"), line = el.querySelector(".ac-auto"), busy = status === "loading", first = !kept && !busy;
-    const text = busy ? (kept || !done ? "One moment…" : `Getting Claudia's voice… ${done}%`) : status === "speaking" ? "Stop" : status === "said" ? "Hear it again" : "Hear Claudia read it";
-    const icon = busy ? "none" : status === "speaking" ? "stop" : "play";
+    follow(open && !!words && busy());
+    const go = el.querySelector(".ac-go"), note = el.querySelector(".ac-note"), line = el.querySelector(".ac-auto"), starts = status === "loading", first = !kept && !starts;
+    const text = starts ? (kept || !done ? "One moment…" : `Getting Claudia's voice… ${done}%`) : status === "speaking" ? "Stop" : status === "said" ? "Hear it again" : "Hear Claudia read it";
+    const icon = starts ? "none" : status === "speaking" ? "stop" : "play";
     if (go.dataset.shows !== text) { go.dataset.shows = text; go.innerHTML = `${ICON[icon]}<span>${text}</span>`; }
-    go.disabled = busy;
-    go.style.setProperty("--done", busy && !kept ? `${done}%` : "0%");
+    go.disabled = starts;
+    go.style.setProperty("--done", starts && !kept ? `${done}%` : "0%");
     go.hidden = !can() || status === "lost" || status === "silent";
     const says = status === "failed" ? "Claudia's voice couldn't load just now. Please check your connection and try again."
       : status === "lost" ? "Claudia's voice didn't finish loading. Please check your connection, then close the calendar and open it again."
       : status === "silent" ? "This browser can't play her voice."
-      : busy && !kept ? "This is only for the first time."
+      : starts && !kept ? "This is only for the first time."
       : first && can() ? `First time only: a ${SIZE} download.${wide() ? "" : " Wi-Fi is best."}` : "";
     if (note.textContent !== says) note.textContent = says;
     note.hidden = !says;
-    const a = auto();
-    line.hidden = a === undefined || !can() || busy || status === "speaking" || late;
-    line.firstElementChild.textContent = a === 1 ? "Claudia reads each new answer aloud." : "";
-    line.lastElementChild.textContent = a === 1 ? "Turn that off" : "Have her read each new answer";
+    const on = aloud(); // on: there from the first word she reads, so it can be turned off right then
+    line.hidden = !can() || status === "lost" || status === "silent" || (on ? !kept : busy() || late);
+    line.firstElementChild.textContent = on ? "Claudia reads each answer aloud." : "";
+    line.lastElementChild.textContent = on ? "Turn that off" : "Have her read each new answer";
   }
 
-  // Put her in the window that was just drawn. answer: today's answer, or nothing while the vendor types; fresh: it has
-  // only just arrived
-  function stand(win, answer, fresh) {
+  // Put her in the window that was just drawn. answer: what it says, which she reads aloud; or nothing while the vendor
+  // types or picks a question
+  function stand(win, answer) {
     const place = win.querySelector("[data-claudia]");
     if (!place) return;
     if (!el) build();
     el.querySelector(".ac-still").src = picture(answer);
-    late = false;
+    early();
     place.replaceWith(el);
     open = true;
     document.body.classList.add("ac-open");
@@ -373,42 +408,47 @@ const AskClaudia = (() => {
     if (her) her.think(false);
     load().catch(() => {});
     settle();
-    onDevice().then((v) => { kept = v; draw(); });
+    if (answer) tapped(); // while this may still be their tap
+    const sure = onDevice().then((v) => { kept = v; draw(); return v; }), me = turn;
     draw();
     if (answer) { // the top of the window, where she is
       win.scrollTop = 0;
       const go = el.querySelector(".ac-go");
       if (!go.hidden) go.focus({ preventScroll: true });
-      if (fresh && auto() === 1) read(false);
-    }
+      sure.then((v) => { if (v && me === turn && open && words === answer && aloud() && can() && !busy()) load().then(() => { if (me === turn && open && (woken || !APPLE)) read(false); }, () => {}); });
+    } else sure.then((v) => { if (v && open && !words && aloud()) warm(); });
   }
-  // The vendor has just tapped Ask: she thinks too, and gets her voice ready if she reads the answers here
+  // They've tapped for something she'll read out: the sound is let go in that tap
+  function tapped() {
+    if (!aloud() || !kept || !can() || typeof Claudia === "undefined") return;
+    try { appear(); voiceFiles(true); wake(); her.load().catch(() => {}); } catch { /* she can still try when the answer comes */ }
+  }
+  // The vendor has just tapped Ask: she thinks too
   function thinking() {
-    if (!el || !open || typeof Claudia === "undefined") return;
-    try {
-      if (auto() === 1 && can()) { appear(); voiceFiles(true); her.wake(); her.load().catch(() => {}); }
-      if (her) her.think(true);
-    } catch { /* she can still try when the answer comes */ }
+    if (!el || !open) return;
+    tapped();
+    if (her) her.think(true);
   }
-  async function read(tapped) {
+  async function read(asked) { // asked to, by a tap on her button; or by herself
     if (!words) return;
     const me = ++turn;
     outside = null;
-    called = true;
+    if (asked) called = true; // by herself, she stays the still picture where that's the rule
     status = "loading"; done = 0;
     draw();
-    session(tapped ? "playback" : "auto"); // reading by herself, she respects the switch
+    session("playback");
     let how = "failed";
     try {
       if (typeof Claudia === "undefined") await load();
       if (me !== turn) return;
       appear();
       voiceFiles(true);
-      her.wake(); // in the tap whenever possible: iPhones allow sound only from there
-      if (!roam.isConnected && spot) { spot.at.append(roam); if (up) her.fit(); } // a tap asks for her live, even where her still picture is the rule
-      if (up) { off = false; Claudia.parts.Face.size({ off: false }); }
+      wake(); // in the tap whenever possible: iPhones allow sound only from there
+      if (live()) { // a tap asks for her live, even where her still picture is the rule
+        if (!roam.isConnected && spot) { spot.at.append(roam); if (up) her.fit(); }
+        if (up) { off = false; Claudia.parts.Face.size({ off: false }); }
+      }
       her.think(false);
-      if (tapped && auto() === undefined) save({ auto: 1 });
       how = await her.say(spoken(words));
     } catch (e) { console.warn("Claudia:", e && e.message); }
     if (me !== turn) return;
@@ -417,7 +457,7 @@ const AskClaudia = (() => {
     draw();
   }
   function stop() {
-    if (status !== "loading" && status !== "speaking") return;
+    if (!busy()) return;
     turn++;
     status = "idle";
     if (her) her.stop();
@@ -496,5 +536,6 @@ const AskClaudia = (() => {
     return t.replace(/\band\/or\b/g, "and or").replace(/([A-Za-z])\/(?=[A-Za-z])/g, "$1 and ").replace(/ {2,}/g, " ").trim();
   }
 
-  return { stand, thinking, settle, spoken, can, tell, hush, onDevice, wake: () => { if (her) her.wake(); }, _status: () => ({ status, done, kept, words, up, off, in: spot && (spot.at.closest("button, .ac-win") || spot.at).className, alive: up && !off && !!roam && roam.isConnected, why: why(), times, outside: !!outside }) };
+  onDevice().then((v) => { kept = kept || v; }); // known by the first tap
+  return { stand, tapped, thinking, settle, spoken, can, tell, hush, onDevice, warm, warmed, prepare, fetch: (names) => load().then(() => names.forEach((n) => recorded(n).catch(() => {})), () => {}), wake: () => { if (typeof Claudia !== "undefined") { appear(); wake(); } }, _status: () => ({ status, done, kept, words, up, off, in: spot && (spot.at.closest("button, .ac-win") || spot.at).className, alive: up && !off && !!roam && roam.isConnected, why: why(), times, outside: !!outside, voice: typeof Claudia === "undefined" ? null : { pct: Claudia.parts.Voice.Own.pct, speed: Claudia.parts.Voice.Own.speed, simple: Claudia.parts.Voice.Own.simple, ok: Claudia.parts.Voice.ownOk } }) };
 })();
