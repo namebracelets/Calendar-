@@ -9,9 +9,11 @@
 //  - The icon (same message): "a small red circle around the music note, and a different color inside than the background between
 //    the two tabs, and maybe a little shadow/shading to help it appear to pop off the page.  When the music is off, the line/slash
 //    could be the same red color, completing the traditional [no] symbol."
-//  - A first visit (Adam, Dec 28, 4:11 PM: "how ... in a limited space, we can make it clear that the user would click that icon to
-//    toggle the music on and off"): a small bubble under the note says so, over the names of the days, which it covers for a few
-//    seconds, on up to three visits. After their first tap it says how to undo it, once, and never comes back.
+//  - Until the note is tapped (Adam, Dec 28, 4:11 PM: "how ... in a limited space, we can make it clear that the user would click
+//    that icon to toggle the music on and off"; Dec 29, 8:32 AM: "continue to briefly appear every time a user opens the
+//    app/webpage until they tap/click it the first time"): a small bubble under it says so for a few seconds, over the names of the
+//    days, each time the calendar is opened, or opened again after a while in the background. After their first tap it says how to
+//    undo it, once, and never comes back.
 //  - While it's off, nothing is downloaded; on, it takes about 1 MB a minute.
 //  - Only while the calendar is on screen (Adam, 4:23 PM: "when a user closes the app or webpage, or even if they just navigate to
 //    a different app or webpage, leaving our calendar open in the background, I would like WWOZ broadcast to pause, and only
@@ -46,7 +48,7 @@ const Radio = (() => {
     <radialGradient id="wz-in" cx=".42" cy=".28" r=".8"><stop offset="0" stop-color="#fffdf5"/><stop offset=".55" stop-color="#ffefb8"/><stop offset="1" stop-color="#ffd566"/></radialGradient></defs>
     <circle cx="20" cy="20" r="17" fill="url(#wz-in)" stroke="url(#wz-red)" stroke-width="4.2"/>
     <path d="M5.6 13.6A15.8 15.8 0 0 1 34.4 13.6" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.1" stroke-linecap="round"/>
-    <g fill="currentColor" transform="translate(8.6 8) scale(.96)"><ellipse cx="8.4" cy="18.2" rx="4.4" ry="3.4" transform="rotate(-20 8.4 18.2)"/><path d="M10.6 18V2.6h2.2c.4 3.3 6 4.3 6 9.3 0 1.7-.7 3.1-1.5 4.1.4-3.7-2.1-5.1-4.5-5.7V18z"/></g>
+    <g fill="currentColor" transform="translate(5 3) scale(1.36)"><ellipse cx="8.4" cy="18.2" rx="4.4" ry="3.4" transform="rotate(-20 8.4 18.2)"/><path d="M10.6 18V2.6h2.2c.4 3.3 6 4.3 6 9.3 0 1.7-.7 3.1-1.5 4.1.4-3.7-2.1-5.1-4.5-5.7V18z"/></g>
     <path class="line" d="M8.6 8.6 31.4 31.4" fill="none" stroke="url(#wz-red)" stroke-width="4.2"/></svg>`;
 
   const here = {}; // the same for this visit, where the browser keeps nothing
@@ -71,8 +73,7 @@ const Radio = (() => {
     button.setAttribute("aria-label", text);
     if (navigator.mediaSession) navigator.mediaSession.playbackState = state === "on" ? "playing" : "none";
   }
-  // ---------------------------------------------------------------- the first visits: what the note is for
-  const TIPS = 3; // visits it may come on, until somebody taps the note
+  // ---------------------------------------------------------------- until it's tapped: what the note is for
   let tip = null, tipEnd = 0;
   const word = () => (window.matchMedia && matchMedia("(hover: hover) and (pointer: fine)").matches ? "Click" : "Tap");
   function hush() { clearTimeout(tipEnd); if (!tip) return; const t = tip; tip = null; t.classList.remove("in"); setTimeout(() => { t.remove(); if (!tip) button.parentElement.classList.remove("tipped"); }, 350); draw(); }
@@ -93,14 +94,17 @@ const Radio = (() => {
     tipEnd = setTimeout(hush, ms);
     draw();
   }
-  const busy = () => document.body.style.overflow === "hidden" || !!document.getElementById("tour-layer"); // another window or the tour is open
-  const newHere = () => chosen() === undefined && (saved().tips || 0) < TIPS;
+  const busy = () => document.body.style.overflow === "hidden" || (typeof Tour !== "undefined" && Tour.on()); // another window or the tour is open
+  let asking = 0; // the wait for a moment to say it
   function invite(tries = 0) {
-    if (!newHere() || !button) return;
-    if (busy() || document.hidden) { if (tries < 40) setTimeout(() => invite(tries + 1), 3000); return; }
-    save({ tips: (saved().tips || 0) + 1 });
+    clearTimeout(asking);
+    if (chosen() !== undefined || !button || tip) return;
+    if (busy() || document.hidden) { if (tries < 40) asking = setTimeout(() => invite(tries + 1), 3000); return; }
     show(`${word()} for live New Orleans music`, 9000);
   }
+  // Phones keep an app in the background for hours: opened again after five minutes, that counts as opening it
+  let left = 0;
+  document.addEventListener("visibilitychange", () => { if (document.hidden) left = Date.now(); else if (left && Date.now() - left > 3e5) asking = setTimeout(invite, 1500); });
 
   const say = (text) => { if (typeof Redesign !== "undefined" && Redesign.toast) Redesign.toast(text); };
 

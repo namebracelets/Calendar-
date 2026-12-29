@@ -153,6 +153,7 @@ const Tour = (() => {
     };
     const me = { abort: () => ctl.abort(), cleanup };
     current = me;
+    if (typeof Guide !== "undefined") Guide.over(); // Claudia is quiet meanwhile, and starts over after it
     // Listen after a moment so the tap that started a replay doesn't end it
     setTimeout(() => { if (current === me) events.forEach((t) => window.addEventListener(t, interrupt, true)); }, 250);
     try {
@@ -321,5 +322,5 @@ const Tour = (() => {
     } });
   }
 
-  return { hasSeen, playTutorial, extend, pointTo, showCaption, moveCaptionDown, hideCaption, clearLayer, run, stop, sleep, isTouch, reducedMotion };
+  return { on: () => !!current || !!document.getElementById("tour-end"), hasSeen, playTutorial, extend, pointTo, showCaption, moveCaptionDown, hideCaption, clearLayer, run, stop, sleep, isTouch, reducedMotion };
 })();
