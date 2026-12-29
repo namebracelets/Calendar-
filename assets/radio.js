@@ -128,7 +128,8 @@ const Radio = (() => {
     sound.addEventListener("playing", () => {
       if (!live() || state === "off") return;
       clearTimeout(stuck); tries = 0; gaveUp = false; last = ""; state = "on"; draw(); session();
-      if (!hushed && !sound.muted && dial && sound.volume < 1) level(1, 1500);
+      if (hushed) level(LOW, 0); // she began while it was still loading
+      else if (!sound.muted && dial && sound.volume < 1) level(1, 1500);
     });
     sound.addEventListener("waiting", patience);
     sound.addEventListener("loadstart", () => { if (live()) patience(); });
@@ -202,7 +203,8 @@ const Radio = (() => {
     hushed = v;
     clearTimeout(unhush);
     if (state !== "on") return;
-    if (v) level(LOW, 250); else unhush = setTimeout(() => { if (state === "on" && !hushed) level(1, 1200); }, 500);
+    // Most of the way down at once: her first word is also when a phone is busiest, and the rest of the fade can come late
+    if (v) { if (dial) sound.volume = Math.max(LOW, sound.volume * 0.3); level(LOW, 250); } else unhush = setTimeout(() => { if (state === "on" && !hushed) level(1, 1200); }, 500);
   });
 
   function place() {
