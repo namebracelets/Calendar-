@@ -75,6 +75,7 @@
     panel.innerHTML = `<p>Nothing links to this page, so vendors won't run into it. Nothing you do here changes your real calendar, and reports you give here aren't sent.</p>
       <b>Show the calendar as it looks:</b><div class="tc-row"><button type="button" data-view="first">First five visits</button><button type="button" data-view="later">After five visits</button><button type="button" data-view="app">With the app installed</button></div>
       <p id="tc-her" style="margin-top:10px"></p>
+      <p id="tc-voice"></p>
       <p id="tc-oz"></p>
       <button type="button" class="tc-wide" data-meet>Meet Claudia over, as on a first visit</button>
       <button type="button" class="tc-wide" data-fresh>Forget Claudia's voice and my test questions</button>
@@ -88,6 +89,13 @@
       const s = typeof AskClaudia === "undefined" ? {} : AskClaudia._status();
       panel.querySelector("#tc-her").textContent = (s.alive ? "Claudia is moving." : s.why ? `Claudia is holding still because ${s.why}.` : s.up ? "Claudia is resting, because nobody can see her right now." : "Claudia is still loading, or this month has no room for her.") + (s.times && s.times.length ? ` (${s.times.join(", ")})` : "");
     };
+    // Is her voice here, and how long did it take her to start? (Adam, 2026-12-29: "she didn't say anything")
+    const voice = async () => {
+      if (typeof AskClaudia === "undefined") return;
+      const here = await AskClaudia.onDevice(), g = typeof Guide === "undefined" ? {} : Guide._status(), v = AskClaudia._status().voice || {};
+      panel.querySelector("#tc-voice").textContent = (v.ok === false ? "Her voice doesn't run in this browser." : here ? "Her voice is on this device." : "Her voice isn't on this device yet, so she can say only a few lines.") + (v.simple ? " It's the simpler one, because this device can't run the other." : "")
+        + (g.took ? ` The last day she read, her first word came ${(g.took / 1000).toFixed(1)} seconds after the tap.` : "") + (g.ended && !["spoken", "stopped"].includes(g.ended) ? ` The last reading ended with: ${g.ended}.` : "") + (v.speed ? ` (${v.speed.toFixed(2)})` : "");
+    };
     // Is WWOZ playing, and if not, why not?
     const oz = () => {
       const r = typeof Radio === "undefined" ? null : Radio._status();
@@ -96,7 +104,7 @@
         : r.last === "waiting for a tap" ? "WWOZ was on last time, so it starts with the first tap: browsers allow no sound before one."
         : !r.wanted ? "WWOZ waits for a tap on the music note, because this phone's data saver is on." : `WWOZ is off${r.last ? `: ${r.last}` : ""}.`;
     };
-    const open = (v) => { if (v) { her(); oz(); } panel.hidden = !v; tab.setAttribute("aria-expanded", String(v)); };
+    const open = (v) => { if (v) { her(); voice(); oz(); } panel.hidden = !v; tab.setAttribute("aria-expanded", String(v)); };
     tab.addEventListener("click", () => open(panel.hidden));
     document.addEventListener("click", (e) => { if (!panel.hidden && !e.target.closest("#tc-panel, #tc-tab")) open(false); }, true);
     panel.addEventListener("click", async (e) => {
@@ -105,7 +113,7 @@
       if (b.dataset.view) { localStorage.setItem("fm:view", b.dataset.view); visits(); show(); open(false); return Floaters.place(); }
       if ("meet" in b.dataset) { // what she has said here before is forgotten; her voice stays on the device
         const c = JSON.parse(localStorage.getItem("fm:claudia") || "{}");
-        for (const k of ["hi", "events", "sales", "voice"]) delete c[k];
+        for (const k of ["hi", "events", "sales", "voice", "aloud", "auto"]) delete c[k];
         localStorage.setItem("fm:claudia", JSON.stringify(c));
         return location.reload();
       }
