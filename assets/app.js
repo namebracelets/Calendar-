@@ -613,8 +613,11 @@ let modalViews = { separate: "", combined: "" }; // the open day's event cards: 
 
 // "Who's coming": the crowd profile (age, gender, income, stage of life, where from, been here before).
 // Shown first in the unfolded card, right under the estimate, in regular print. Groups are separated by " • ".
-function whosComingHtml(text) {
-  const parts = String(text || "").split(/\s+•\s+/).map((s) => s.trim()).filter(Boolean);
+// Each group's own number moves with the day's weather like the card's (it: with mv, and usual before the weather).
+function whosComingHtml(text, it) {
+  const f = it && it.usual ? it.mv / it.usual : 1;
+  const parts = String(text || "").split(/\s+•\s+/).map((s) => s.trim()).filter(Boolean)
+    .map((s) => (f === 1 ? s : s.replace(/About ([\d,]+)(?= (?:of (?:its people|them) )?expected through the market today)/, (m, n) => `About ${Math.max(1, Math.round(Number(n.replace(/,/g, "")) * f)).toLocaleString("en-US")}`)));
   if (!parts.length) return "";
   return `<div class="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2">
       <p class="text-[11px] font-bold uppercase tracking-wide text-amber-800">Who's coming</p>
@@ -653,7 +656,7 @@ function eventDetailsHtml(ev, att, it = null) {
           ? `<a class="underline" href="${escapeHtml(s)}" target="_blank" rel="noopener noreferrer">${escapeHtml(sourceHost(s))}</a>`
           : escapeHtml(s)).join(", ")}</p>` : ""}
       </details>` : "";
-  return `${whosComingHtml(ev.whosComing)}<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+  return `${whosComingHtml(ev.whosComing, it)}<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         ${rows}
         ${ev.impactWindow ? `<dt class="text-stone-500">Market impact</dt><dd class="font-semibold text-emerald-800">${escapeHtml(ev.impactWindow)}</dd>` : ""}
         ${ev.location ? `<dt class="text-stone-500">Location</dt><dd>${escapeHtml(ev.location)}</dd>` : ""}
