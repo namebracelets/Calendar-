@@ -10,7 +10,9 @@
 // she can go back up towards the empty space she landed originally.")
 //  - Each visit, her first tap on a calendar gets what that calendar's days hold (the long version once, then a short one), with
 //    the words in a bubble too, for a phone without sound. The next tap on her opens the Ask AI window.
-//  - From then on, for this visit, she reads the days that are tapped. Nobody who hasn't tapped her hears a word.
+//  - From then on, for this visit, she reads the days that are tapped. Nobody who hasn't called her hears a word: in their
+//    days' windows there's a button instead (Adam, 2026-12-29, 1:12 AM: "if someone just navigates straight to a day's details
+//    without tapping Claudia first, we should still have a button to allow the user to have Claudia read or summarize the details").
 //  - What she says when tapped is recorded (assets/lines/), so it comes at once. A day is read in her own voice, made on the
 //    device: the first time, a button asks before it downloads that (75 MB).
 //  - What she reads is worked out here from the calendar's figures, so it costs nothing (a first try: Adam will say how he wants it).
@@ -51,6 +53,17 @@ const Guide = (() => {
     .cl-get { position: absolute; left: -9px; right: -9px; top: calc(var(--cw) * 1.22 + 6px); min-height: 34px; padding: 3px 2px; border: 0; border-radius: 9px; background: #581c87; color: #fff; font-size: 11px; line-height: 1.2; font-weight: 700; text-align: center; white-space: nowrap; cursor: pointer; }
     .cl-get small { display: block; font-size: 10px; font-weight: 500; }
     .cl-get[disabled] { cursor: default; opacity: .85; }
+    .cl-ask { display: flex; align-items: center; gap: 10px; max-width: 100%; min-height: 44px; margin: 10px 0 2px; padding: 4px 15px 4px 5px; border: 0; border-radius: 999px; background: #581c87; color: #fff; font-family: inherit; font-size: min(15px, 4.3vw); font-weight: 700; line-height: 1.2; text-align: left; white-space: nowrap; cursor: pointer; zoom: calc(1 / var(--dd, 1)); -webkit-tap-highlight-color: transparent; }
+    .cl-ask:hover { background: #6b21a8; }
+    .cl-ask img { flex: none; width: 35px; height: 35px; border-radius: 50%; object-fit: cover; object-position: 50% 24%; box-shadow: 0 0 0 2px #ffc72c; }
+    .cl-ask svg { flex: none; width: 21px; height: 21px; }
+    /* In the Event Calendar's window it shares the weather's line, so the day's events keep their room on small screens */
+    #modal-row:has(.cl-ask) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 8px; margin-right: -44px; }
+    #modal-row > .cl-ask { position: relative; min-height: 30px; margin: -5px 0 -8px auto; padding: 3px 10px 3px 3px; gap: 7px; font-size: 13px; }
+    #modal-row > .cl-ask img { width: 24px; height: 24px; box-shadow: 0 0 0 1.5px #ffc72c; }
+    #modal-row > .cl-ask svg { width: 17px; height: 17px; }
+    @media (max-width: 359.98px) { #modal-row > .cl-ask { font-size: 12.5px; } #modal-row > .cl-ask svg { display: none; } }
+    #modal-row > .cl-ask::before { content: ""; position: absolute; inset: -7px 0; } /* easier to hit */
     @media (prefers-reduced-motion: reduce) { .cl-day.glide { transition: none; } }`;
   const SPEAKER = '<path d="M3.5 9.5h3.7L12 5.3v13.4l-4.8-4.2H3.5z" fill="currentColor"/>';
   const ICON = {
@@ -124,11 +137,14 @@ const Guide = (() => {
   let day = null, muted = false; // muted: until the speaker is tapped again
   const box = () => day && day.box;
   // key: the day; sales: the Estimated Sales calendar's window. Called when either window has just been drawn
-  function open(key, sales) {
+  // hello: she was called from this window, for the first time ever
+  function open(key, sales, hello) {
     leave();
-    if (!on || !her() || !her().can()) return;
-    quiet();
+    document.querySelectorAll(".cl-ask").forEach((b) => b.remove());
+    if (!her() || !her().can()) return;
     style();
+    if (!on) return button(key, sales);
+    quiet();
     const modal = $(sales ? "checkin-modal" : "modal"), head = sales ? modal.querySelector("[data-checkin-body]") : $("modal-title").parentElement, title = sales ? head.querySelector("h2") : $("modal-title");
     if (!title) return;
     const phone = innerWidth < 640, cw = phone ? Math.round(Math.max(60, Math.min(78, innerWidth * 0.18))) : 104;
@@ -153,7 +169,25 @@ const Guide = (() => {
     if (!sales) for (const ms of [120, 420]) setTimeout(() => { if (day && day.box === b && !day.out) size(!!b.querySelector(".cl-get")); }, ms); // after the window's own last fitting
     draw();
     her().settle();
-    if (!muted) read(false);
+    if (!muted) read(false, hello);
+  }
+  // For somebody who hasn't called her yet: a button near the top of the day's details
+  function button(key, sales) {
+    const at = sales ? $("checkin-modal").querySelector("[data-checkin-body] h2") : $("modal-row");
+    if (!at || $("tour-layer")) return; // the tutorial shows this window its own way
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "cl-ask";
+    b.innerHTML = `<img src="icons/claudia.webp" alt="" draggable="false"><span>Hear a summary</span>${ICON.hear}`;
+    b.setAttribute("aria-label", "Hear a summary from Claudia");
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const first = !saved().hi;
+      if (first) save({ hi: 1 });
+      on = true; muted = false;
+      open(key, sales, first);
+    });
+    if (sales) at.after(b); else { at.append(b); if (typeof fitModal === "function") fitModal(); }
   }
   const busy = () => day && (day.state === "loading" || day.state === "speaking");
   // Room for her, and under her for the button that gets her voice
@@ -194,13 +228,17 @@ const Guide = (() => {
     m.setAttribute("aria-label", label);
     m.title = label;
   }
-  async function read(tapped) {
+  async function read(tapped, hello) {
     const d = day, h = her();
     if (!d) return;
     talking = "day";
     d.state = "loading";
     draw();
     h.wake(); // while this still is their tap
+    if (hello) {
+      await h.tell(LINES.hello, { files: ["hello"], on: (s) => { if (d === day && talking === "day") { d.state = s === "speaking" ? "speaking" : "loading"; draw(); } } });
+      if (d !== day || talking !== "day") return; // closed or muted meanwhile
+    }
     const have = await h.onDevice();
     if (d !== day) return;
     if (!have) return offer(tapped);

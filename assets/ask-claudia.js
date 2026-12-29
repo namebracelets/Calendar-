@@ -47,15 +47,23 @@ const AskClaudia = (() => {
     .rd-ask-intro .ac-side { grid-column: 1 / -1; grid-row: 2; }
     .rd-ask-intro .ac-go, .rd-ask-intro .ac-note { display: none; }
     .rd-ask-intro .ac-auto { text-align: left; margin-top: 6px; }
-    /* With the answer: across the window on phones, beside it where there's room */
-    .rd-ask-read .ac { margin-top: 10px; }
+    /* With the answer: across the window on phones, beside it where there's room. The same on the FAQ's (Adam, 2026-12-29, 1:24
+       AM: "please give Claudia her same full box on the FAQ answer page") */
+    .rd-ask-read .ac { padding: 10px 0 8px; }
     .rd-ask-read .ac-win { height: clamp(170px, 34vh, 300px); }
-    [data-rd-askwin="faq"] .rd-ask-read .ac-win { height: clamp(112px, 20vh, 190px); } /* the FAQ's: the answer shows without scrolling */
+    /* While she reads, she stays in her place at the top as the answer scrolls under her, so they can follow along. Turned off,
+       or done, she slides up and away, and the page is theirs (Adam, 2026-12-29: "if someone clicks to turn her off, she can
+       scroll up and off the screen as the user scrolls down to read on their own, but if they are listening to her speak and
+       scrolling down to follow along with the text, she should stay visible in her spot at the top of the page") */
+    .rd-ask-read .ac.reads { position: sticky; top: 0; z-index: 3; background: #fff; transition: transform .4s ease-in; }
+    .rd-ask-read .ac.reads::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 12px; background: linear-gradient(#fff, rgba(255,255,255,0)); pointer-events: none; }
+    .rd-ask-read .ac.goes { transform: translateY(var(--up)); }
+    @media (max-width: 719.98px) { .rd-ask-read { display: contents; } } /* for as long as the window is, not just the answer */
     @media (max-height: 520px) and (max-width: 719.98px) { .rd-ask-intro .ac-win { width: 60px; height: 75px; } #rd-askq { height: 58px; } } /* the smallest phones: the question stays above the keyboard */
     @media (min-width: 720px) {
       #checkin-modal:has([data-rd-askwin="answer"], [data-rd-askwin="faq"]) > .relative > .relative { max-width: 760px; }
       .rd-ask-read { display: grid; grid-template-columns: 264px minmax(0, 1fr); column-gap: 20px; align-items: start; }
-      .rd-ask-read .ac-win, [data-rd-askwin="faq"] .rd-ask-read .ac-win { height: min(330px, 46vh); }
+      .rd-ask-read .ac-win { height: min(330px, 46vh); }
       .rd-ask-intro .ac-win { width: 104px; height: 130px; }
     }`;
   const ICON = { play: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.2v13.6a.8.8 0 0 0 1.2.7l10.9-6.8a.8.8 0 0 0 0-1.4L6.2 2.5A.8.8 0 0 0 5 3.200z"/></svg>', stop: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="2"/></svg>', none: "" };
@@ -304,13 +312,31 @@ const AskClaudia = (() => {
     el.querySelector(".ac-auto button").addEventListener("click", () => { save({ auto: auto() === 1 ? 0 : 1 }); draw(); });
     // The window closed, or another one took its place
     const m = $("checkin-modal");
+    if (m) m.addEventListener("scroll", backUp, { passive: true });
     if (m) new MutationObserver(() => { if (open && (m.classList.contains("hidden") || !el.isConnected)) leave(); }).observe(m, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") stop(); });
   }
   const radio = (v) => document.dispatchEvent(new CustomEvent("claudia", { detail: v })); // it gets quiet while she speaks (assets/radio.js)
+  // late: the line under her waits until they've scrolled back up to her, because it would push down the text they're reading
+  let gone = 0, late = false;
+  function follow(v) {
+    clearTimeout(gone);
+    if (v) { late = false; el.classList.remove("goes"); el.classList.add("reads"); return; }
+    if (!el.classList.contains("reads")) return;
+    const now = el.getBoundingClientRect().top;
+    el.classList.remove("reads", "goes");
+    const by = el.getBoundingClientRect().top - now; // how far up her own place is by now
+    if (by > -2) return;
+    late = true;
+    el.classList.add("reads");
+    if (!calm.matches) { el.style.setProperty("--up", `${Math.round(Math.max(by, -1.04 * el.offsetHeight))}px`); el.offsetWidth; el.classList.add("goes"); }
+    gone = setTimeout(() => el.classList.remove("reads", "goes"), calm.matches ? 0 : 420);
+  }
+  function backUp() { if (late && el.getBoundingClientRect().top >= 0 && !el.classList.contains("reads")) { late = false; draw(); } }
   function draw() {
     if (!outside) radio(status);
     if (!el) return;
+    follow(open && !!words && (status === "loading" || status === "speaking"));
     const go = el.querySelector(".ac-go"), note = el.querySelector(".ac-note"), line = el.querySelector(".ac-auto"), busy = status === "loading", first = !kept && !busy;
     const text = busy ? (kept || !done ? "One moment…" : `Getting Claudia's voice… ${done}%`) : status === "speaking" ? "Stop" : status === "said" ? "Hear it again" : "Hear Claudia read it";
     const icon = busy ? "none" : status === "speaking" ? "stop" : "play";
@@ -326,7 +352,7 @@ const AskClaudia = (() => {
     if (note.textContent !== says) note.textContent = says;
     note.hidden = !says;
     const a = auto();
-    line.hidden = a === undefined || !can() || busy;
+    line.hidden = a === undefined || !can() || busy || status === "speaking" || late;
     line.firstElementChild.textContent = a === 1 ? "Claudia reads each new answer aloud." : "";
     line.lastElementChild.textContent = a === 1 ? "Turn that off" : "Have her read each new answer";
   }
@@ -338,6 +364,7 @@ const AskClaudia = (() => {
     if (!place) return;
     if (!el) build();
     el.querySelector(".ac-still").src = picture(answer);
+    late = false;
     place.replaceWith(el);
     open = true;
     document.body.classList.add("ac-open");

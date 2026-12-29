@@ -1,18 +1,18 @@
 // WWOZ 90.7 FM, New Orleans' community radio station, in the calendar: the music note between the two tabs.
 //  - Adam, 2026-12-28, 2:51 PM: "I think I might like a music-note icon in the little area of empty space between the two tabs
-//    on the calendar.  The station can be playing by default, but have a diagonal line/slash across it; then if the user taps
-//    it, the broadcast can be muted and the little line can disappear from the icon, and if it is tapped again, the feed can be
-//    un[m]used and the line can reappear.  Whenever Claudia is speaking, the WWOZ volume should either be muted or lowered to
-//    such a low level that it would not distract from what she's saying."
-//    An hour later, once he'd heard that a line through an icon usually means "off": "go ahead and flip it". So the line now means
-//    muted: playing, the note is plain; a tap mutes it, and the line comes.
-//  - A first visit (Adam, 4:11 PM: "how ... in a limited space, we can make it clear that the user would click that icon to toggle
-//    the music on and off"): a small bubble under the note says so, over the names of the days, which it covers for a few seconds.
-//    After their first tap it says how to undo it, once, and never comes back.
-//  - Browsers let a page make sound only after somebody has tapped or typed on it, so "by default" means with the first tap
-//    anywhere, fading in. In the installed app on Android it can start by itself.
-//  - The choice is kept on the device (fm:radio). While it's off, nothing is downloaded; on, it takes about 1 MB a minute.
-//    With data saver on, it waits for a tap on the note.
+//    on the calendar ... Whenever Claudia is speaking, the WWOZ volume should either be muted or lowered to such a low level that
+//    it would not distract from what she's saying."
+//  - It's off until somebody taps the note (Adam, 2026-12-29, 1:12 AM: "Let's start with that and change if necessary"; for a
+//    day it began by itself): on most phones it would cut off a vendor's own music. Their choice is kept on the device
+//    (fm:radio), so once it's on, it comes back on the next visit. Browsers let a page make sound only after somebody has tapped
+//    or typed on it, so then it starts with the first tap anywhere, fading in (with data saver on, only with a tap on the note).
+//  - The icon (same message): "a small red circle around the music note, and a different color inside than the background between
+//    the two tabs, and maybe a little shadow/shading to help it appear to pop off the page.  When the music is off, the line/slash
+//    could be the same red color, completing the traditional [no] symbol."
+//  - A first visit (Adam, Dec 28, 4:11 PM: "how ... in a limited space, we can make it clear that the user would click that icon to
+//    toggle the music on and off"): a small bubble under the note says so, over the names of the days, which it covers for a few
+//    seconds, on up to three visits. After their first tap it says how to undo it, once, and never comes back.
+//  - While it's off, nothing is downloaded; on, it takes about 1 MB a minute.
 //  - Only while the calendar is on screen (Adam, 4:23 PM: "when a user closes the app or webpage, or even if they just navigate to
 //    a different app or webpage, leaving our calendar open in the background, I would like WWOZ broadcast to pause, and only
 //    continue when they bring our app/webpage back on-screen again"). The connection closes meanwhile, so nothing is downloaded.
@@ -23,10 +23,11 @@ const Radio = (() => {
   const FROM = ["https://wwoz.org/listen/hi", "https://wwoz-sc.streamguys1.com/wwoz-hi.mp3", "https://wwoz-sc.streamguys.com/wwoz-hi.mp3"];
   const KEY = "fm:radio", LOW = 0.04, NAME = "WWOZ 90.7 FM";
   const CSS = `
-    #radio { position: absolute; z-index: 4; left: 43%; top: -5px; width: 14%; height: calc(100% + 5px); display: flex; align-items: flex-end; justify-content: center; padding: 0 0 11px; border: 0; background: none; color: #581c87; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-    body.fit #radio { padding-bottom: 9px; }
-    #radio svg { width: 21px; height: 21px; display: block; overflow: visible; transition: transform .15s; }
-    #radio:active svg { transform: scale(.88); }
+    #radio { position: absolute; z-index: 4; left: 43%; top: -5px; width: 14%; height: calc(100% + 5px); display: flex; align-items: flex-end; justify-content: center; padding: 0 0 7px; border: 0; background: none; color: #581c87; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+    body.fit #radio { padding-bottom: 5px; }
+    #radio svg { width: 32px; height: 32px; display: block; overflow: visible; filter: drop-shadow(0 2px 1.5px rgba(40,10,0,.42)); transition: transform .15s, filter .15s; }
+    body.fit #radio svg { width: 28px; height: 28px; }
+    #radio:active svg { transform: translateY(1.5px) scale(.94); filter: drop-shadow(0 .5px .5px rgba(40,10,0,.5)); }
     #radio:hover { color: #7e22ce; }
     #radio:focus-visible { outline: 2px solid #1e3a8a; outline-offset: -2px; border-radius: 8px; }
     #radio .line { opacity: 1; transition: opacity .15s; }
@@ -40,18 +41,24 @@ const Radio = (() => {
     #radio.wait svg { animation: radio-wait 1s ease-in-out infinite alternate; }
     @keyframes radio-wait { to { opacity: .35; } }
     @media (prefers-reduced-motion: reduce) { #radio.wait svg { animation: none; opacity: .6; } #radio.tip svg { animation: none; } }`;
-  const NOTE = `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><ellipse cx="8.4" cy="18.2" rx="4.4" ry="3.4" transform="rotate(-20 8.4 18.2)"/><path d="M10.6 18V2.6h2.2c.4 3.3 6 4.3 6 9.3 0 1.7-.7 3.1-1.5 4.1.4-3.7-2.1-5.1-4.5-5.7V18z"/></g>
-    <g class="line" fill="none" stroke-linecap="round"><path d="M3.2 3.4 21 21.2" stroke="#f5f5f4" stroke-width="5.4"/><path d="M3.2 3.4 21 21.2" stroke="currentColor" stroke-width="2.5"/></g></svg>`;
+  // Lit from above: a lighter top on the red ring, a shine on the disc. The slash runs the way it does on a no-entry sign
+  const NOTE = `<svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="wz-red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2463c"/><stop offset="1" stop-color="#c31818"/></linearGradient>
+    <radialGradient id="wz-in" cx=".42" cy=".28" r=".8"><stop offset="0" stop-color="#fffdf5"/><stop offset=".55" stop-color="#ffefb8"/><stop offset="1" stop-color="#ffd566"/></radialGradient></defs>
+    <circle cx="20" cy="20" r="17" fill="url(#wz-in)" stroke="url(#wz-red)" stroke-width="4.2"/>
+    <path d="M5.6 13.6A15.8 15.8 0 0 1 34.4 13.6" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.1" stroke-linecap="round"/>
+    <g fill="currentColor" transform="translate(8.6 8) scale(.96)"><ellipse cx="8.4" cy="18.2" rx="4.4" ry="3.4" transform="rotate(-20 8.4 18.2)"/><path d="M10.6 18V2.6h2.2c.4 3.3 6 4.3 6 9.3 0 1.7-.7 3.1-1.5 4.1.4-3.7-2.1-5.1-4.5-5.7V18z"/></g>
+    <path class="line" d="M8.6 8.6 31.4 31.4" fill="none" stroke="url(#wz-red)" stroke-width="4.2"/></svg>`;
 
   const here = {}; // the same for this visit, where the browser keeps nothing
   const saved = () => { try { return { ...here, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return here; } };
   const save = (o) => { Object.assign(here, o); try { localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...o })); } catch { /* storage blocked */ } };
   let button = null, sound = null, state = "off"; // off, wait (connecting) or on
+  let asked = false; // tapped on, this visit
   let from = 0, turn = 0, tries = 0, away = false, gaveUp = false, hushed = false, last = ""; // last: what went wrong, for the test copy
   let grace = 0, stuck = 0, ramp = 0, unhush = 0;
   const chosen = () => saved().on; // 1 or 0 once somebody has tapped the note, else undefined
   const thrifty = () => !!(navigator.connection && navigator.connection.saveData);
-  const wanted = () => (chosen() === undefined ? !thrifty() : chosen() === 1);
+  const wanted = () => asked || (chosen() === 1 && !thrifty());
   // iPhones and iPads don't let a page set the volume: there it's muted while Claudia speaks
   const dial = (() => { try { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5; } catch { return false; } })();
 
@@ -92,7 +99,7 @@ const Radio = (() => {
     if (!newHere() || !button) return;
     if (busy() || document.hidden) { if (tries < 40) setTimeout(() => invite(tries + 1), 3000); return; }
     save({ tips: (saved().tips || 0) + 1 });
-    show(state === "off" ? `${word()} for live New Orleans music` : `${NAME} is playing. ${word()} the note to mute it`, 9000);
+    show(`${word()} for live New Orleans music`, 9000);
   }
 
   const say = (text) => { if (typeof Redesign !== "undefined" && Redesign.toast) Redesign.toast(text); };
@@ -122,7 +129,6 @@ const Radio = (() => {
       if (!live() || state === "off") return;
       clearTimeout(stuck); tries = 0; gaveUp = false; last = ""; state = "on"; draw(); session();
       if (!hushed && !sound.muted && dial && sound.volume < 1) level(1, 1500);
-      if (chosen() === undefined && !saved().told) { save({ told: 1 }); show(`${NAME} is playing. ${word()} the note to mute it`, 7000); }
     });
     sound.addEventListener("waiting", patience);
     sound.addEventListener("loadstart", () => { if (live()) patience(); });
@@ -166,7 +172,8 @@ const Radio = (() => {
     gaveUp = false; tries = 0;
     const first = chosen() === undefined;
     if (first) setTimeout(() => show(state === "off" ? `Muted. ${word()} again for music` : `${NAME}. ${word()} again to mute`, 3800), 0); else hush();
-    if (state !== "off") { save({ on: 0 }); return stop(); }
+    if (state !== "off") { asked = false; save({ on: 0 }); return stop(); }
+    asked = true;
     save({ on: 1 });
     if (sound && sound.getAttribute("src") && !sound.paused) { clearTimeout(grace); state = sound.readyState > 2 ? "on" : "wait"; sound.muted = false; level(hushed ? LOW : 1, 0); draw(); return; }
     start(true);
@@ -212,7 +219,7 @@ const Radio = (() => {
     next.before(button); // between the two, for the keyboard too
     draw();
     setTimeout(invite, 2600);
-    if (!wanted()) return;
+    if (!wanted()) return; // nothing plays until the note is tapped, or was on their last visit
     const go = () => setTimeout(() => { if (state === "off" && wanted() && !document.hidden) start(); }, 800); // the calendar first
     if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true });
     firstTap();
