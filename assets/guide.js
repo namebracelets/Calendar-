@@ -434,7 +434,9 @@ const Guide = (() => {
   // In view, with its card's name and number above it where there's room
   function see(d, e) {
     if (d.free) return;
-    const roof = d.sales ? 14 : d.head.getBoundingClientRect().bottom + 10, floor = innerHeight - 14, r = e.getBoundingClientRect(), card = e.closest("section, details"), top = card ? card.getBoundingClientRect().top : r.top;
+    const roof = d.sales ? 14 : d.head.getBoundingClientRect().bottom + 10, floor = innerHeight - 14, r = e.getBoundingClientRect(), card = e.closest("section, details");
+    if (!r.height) return; // its card has been folded again
+    const top = card ? card.getBoundingClientRect().top : r.top;
     const from = r.bottom - top <= floor - roof ? top : r.top;
     if (from < roof - 4 || r.bottom > floor) d.modal.scrollBy({ top: from - roof, behavior: calm() ? "auto" : "smooth" });
   }
@@ -443,7 +445,7 @@ const Guide = (() => {
     const e = d.rows.flatMap((r) => r.els || []).pop(), box = e && (e.closest("section, details")), l = box && [...box.querySelectorAll("details > summary")].find((x) => /Methodology/.test(x.textContent));
     if (!l) return;
     l.classList.add("cl-link");
-    if (!d.free) { const r = l.getBoundingClientRect(); if (r.bottom > innerHeight - 30 || r.top < 60) d.modal.scrollBy({ top: r.top - innerHeight * 0.55, behavior: calm() ? "auto" : "smooth" }); }
+    if (!d.free) { const r = l.getBoundingClientRect(); if (!r.height) return; if (r.bottom > innerHeight - 30 || r.top < 60) d.modal.scrollBy({ top: r.top - innerHeight * 0.55, behavior: calm() ? "auto" : "smooth" }); }
   }
   function unpoint(d) {
     d.modal.querySelectorAll(".cl-now, .cl-link").forEach((e) => e.classList.remove("cl-now", "cl-link"));
