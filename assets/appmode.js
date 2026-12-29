@@ -16,10 +16,11 @@ const AppMode = (() => {
 
   // ---------------------------------------------------------------- carrying saved days into the iPhone app
   // What's carried: the vendor's ID, answers, sales details, recovery code and where they are in the setup and the
-  // tutorial; not caches (weather, summaries) or Ask AI's history. Answers go in a compact form (about 20 characters
-  // each), the rest as saved. Everything here is anonymous.
+  // tutorial, and that they've used the music note, so its bubble stays gone (Adam, 2026-12-29: "As long as it goes away
+  // permanently for a user after tapping it once"); not caches (weather, summaries) or Ask AI's history. Answers go in a
+  // compact form (about 20 characters each), the rest as saved. Everything here is anonymous.
   const KEEP = ["fm:vendorId", "fm:details", "fm:detailsSent", "fm:code", "fm:codeAsked", "fm:setup", "fm:setupDay", "fm:tutorialSeen",
-    "fm:tourCalendarsSeen", "fm:visits", "fm:checkinDay", "fm:caughtUp", "fm:outbox"];
+    "fm:tourCalendarsSeen", "fm:visits", "fm:checkinDay", "fm:caughtUp", "fm:outbox", "fm:radio"];
   const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const CHUNK = 3800, DAY = 86400;
