@@ -203,11 +203,11 @@ const Guide = (() => {
     });
     // They may tap it, so she gets ready: her voice, or how she'll ask for it
     const net = navigator.connection, around = $(sales ? "checkin-modal" : "modal");
-    setTimeout(async () => {
+    if (!(net && net.saveData)) setTimeout(async () => {
       if (!b.isConnected || around.classList.contains("hidden")) return;
       const have = await her().onDevice();
       her().fetch([...(saved().hi ? [] : ["hello"]), have ? "moment" : file("voice")]);
-      if (have && !(net && net.saveData)) her().warm();
+      if (have) her().warm();
     }, 350);
     if (sales) at.after(b); else { at.append(b); if (typeof fitModal === "function") fitModal(); }
   }
