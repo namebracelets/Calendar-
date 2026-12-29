@@ -616,14 +616,19 @@ let modalViews = { separate: "", combined: "" }; // the open day's event cards: 
 
 // "Who's coming": the crowd profile (age, gender, income, stage of life, where from, been here before).
 // Shown first in the unfolded card, right under the estimate, in regular print. Groups are separated by " • ".
-function whosComingHtml(text) {
-  const parts = String(text || "").split(/\s+•\s+/).map((s) => s.trim()).filter(Boolean);
+// Each group's own number moves with the day's weather like the card's (it: with mv, and usual before the weather).
+// data-who-of and data-who: Claudia finds the group she's describing (assets/guide.js)
+const listingNo = ((seen, n) => (ev) => { if (!seen.has(ev)) seen.set(ev, String(++n)); return seen.get(ev); })(new WeakMap(), 0); // the files give listings no names of their own
+function whosComingHtml(ev, it) {
+  const f = it && it.usual ? it.mv / it.usual : 1;
+  const parts = String(ev.whosComing || "").split(/\s+•\s+/).map((s) => s.trim()).filter(Boolean)
+    .map((s) => (f === 1 ? s : s.replace(/About ([\d,]+)(?= (?:of (?:its people|them) )?expected through the market today)/, (m, n) => `About ${Math.max(1, Math.round(Number(n.replace(/,/g, "")) * f)).toLocaleString("en-US")}`)));
   if (!parts.length) return "";
-  return `<div class="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2">
+  return `<div data-who-of="${listingNo(ev)}" class="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2">
       <p class="text-[11px] font-bold uppercase tracking-wide text-amber-800">Who's coming</p>
       ${parts.length > 1
-        ? `<ul class="mt-1 space-y-1.5 text-sm leading-snug text-stone-800">${parts.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul>`
-        : `<p class="mt-1 text-sm leading-snug text-stone-800">${escapeHtml(parts[0])}</p>`}
+        ? `<ul class="mt-1 space-y-1.5 text-sm leading-snug text-stone-800">${parts.map((p, i) => `<li data-who="${i}">${escapeHtml(p)}</li>`).join("")}</ul>`
+        : `<p data-who="0" class="mt-1 text-sm leading-snug text-stone-800">${escapeHtml(parts[0])}</p>`}
     </div>`;
 }
 
@@ -656,7 +661,7 @@ function eventDetailsHtml(ev, att, it = null) {
           ? `<a class="underline" href="${escapeHtml(s)}" target="_blank" rel="noopener noreferrer">${escapeHtml(sourceHost(s))}</a>`
           : escapeHtml(s)).join(", ")}</p>` : ""}
       </details>` : "";
-  return `${whosComingHtml(ev.whosComing)}<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+  return `${whosComingHtml(ev, it)}<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         ${rows}
         ${ev.impactWindow ? `<dt class="text-stone-500">Market impact</dt><dd class="font-semibold text-emerald-800">${escapeHtml(ev.impactWindow)}</dd>` : ""}
         ${ev.location ? `<dt class="text-stone-500">Location</dt><dd>${escapeHtml(ev.location)}</dd>` : ""}
@@ -693,6 +698,15 @@ function eventCardHtml(title, c, list) {
     </details>`;
 }
 
+// A day's events, largest first: by estimated market visitors (by attendance in months without them). Any tap on a day opens it
+// this way, on phones and computers alike (Adam, 2026-12-10); before, a tapped badge's category came first, outlined.
+const largestFirst = (items) => [...items].sort((a, b) => state.market ? (b.mv ?? -1) - (a.mv ?? -1) || b.att - a.att : b.att - a.att);
+// The same cards for another window: Estimated Sales, when Claudia is asked for the details there (assets/guide.js)
+function dayCardsHtml(key) {
+  const day = withWeather(key, state.days[key]);
+  return day ? largestFirst(day.items).map((it) => eventCardHtml(it.ev.title, it.ev._cat, [it])).join("") : "";
+}
+
 // A source's site name, for a web address that can be read; anything else shows as plain text, never as a link
 function sourceHost(s) {
   try { const u = new URL(s); return /^https?:$/.test(u.protocol) ? u.hostname : ""; } catch { return ""; }
@@ -719,9 +733,7 @@ function openModal(key) {
   $("modal-weather").innerHTML = weatherLineHtml(key);
   $("modal-weather").classList.toggle("hidden", !$("modal-weather").innerHTML);
 
-  // Largest first: by estimated market visitors (by attendance in months without them). Any tap on a day opens it
-  // this way, on phones and computers alike (Adam, 2026-12-10); before, a tapped badge's category came first, outlined.
-  const items = [...day.items].sort((a, b) => state.market ? (b.mv ?? -1) - (a.mv ?? -1) || b.att - a.att : b.att - a.att);
+  const items = largestFirst(day.items);
 
   // Each event shows its title, category and the day's estimate; "Details" opens the rest. Two versions: one card
   // per event, and one where events in the same category share a card (used only if it helps the day fit on one

@@ -44,11 +44,7 @@
     again.style.cssText = "display:block;width:100%;min-height:44px;margin-top:8px;border:2px dashed #b91c1c;border-radius:12px;background:#fff;color:#b91c1c;font-weight:700;font-size:15px;cursor:pointer";
     again.addEventListener("click", () => {
       localStorage.removeItem("fm:asks");
-      const b = document.createElement("button"); // opens the question window the way a tap on Claudia does
-      b.dataset.askClaudia = "";
-      document.body.appendChild(b);
-      b.click();
-      b.remove();
+      Redesign.askHome();
       win.querySelector('[data-rd="ask-own"]')?.click();
     });
     new MutationObserver(() => {

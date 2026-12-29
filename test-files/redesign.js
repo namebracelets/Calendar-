@@ -1334,6 +1334,7 @@ const Redesign = (() => {
 
   function showTab(toSales) {
     if (!ui || toSales === sales) return;
+    if (typeof Guide !== "undefined") Guide.over();
     sales = toSales;
     document.body.classList.toggle("rd-sales", sales);
     ui.tabEvents.setAttribute("aria-selected", String(!sales));
@@ -1790,14 +1791,15 @@ const Redesign = (() => {
   }
   // A day as the Event Calendar shows it: market visitors with the weather, in all and by kind (app.js, withWeather)
   function shownDay(x) {
-    const vw = visitorWeather(x.key, x.items), cats = {};
+    const vw = visitorWeather(x.key, x.items), cats = {}, each = []; // each: every listing's, in the order of x.items
     let total = 0;
     x.items.forEach((it, i) => {
       const f = vw && Math.abs(vw.factors[i] - 1) >= 0.005 ? vw.factors[i] : 1, v = f === 1 ? it.v : Math.max(1, Math.round(it.v * f)), k = it.ev._cat ? it.ev._cat.name : it.ev.category;
       total += v;
+      each.push(v);
       cats[k] = (cats[k] || 0) + v;
     });
-    return { x, total, cats: Object.entries(cats).sort((a, b) => b[1] - a[1]) };
+    return { x, total, each, cats: Object.entries(cats).sort((a, b) => b[1] - a[1]) };
   }
   const hotelsOn = (key) => { const r = cache.get(key.slice(0, 7)), v = r && r.ok && r.json.hotelOccupancy ? r.json.hotelOccupancy[key] : null; return typeof v === "number" ? v : null; };
   const round1 = (v) => (Math.round(v / 100) * 100).toLocaleString("en-US");
@@ -1914,14 +1916,19 @@ const Redesign = (() => {
       let out = { key, wd, known: false };
       if (x && x.market) {
         const s = shownDay(x), e = estimate(m, m.byKey[key] || x), a = ans[key];
-        out = { key, wd, known: true, visitors: s.total, dry: x.total, usual: m.typFor(x).total, kinds: s.cats, items: x.items, pct: e.pct, index: (d.week[wd] || 0) * e.rel, off: !!d.off[wd],
+        out = { key, wd, known: true, visitors: s.total, dry: x.total, usual: m.typFor(x).total, kinds: s.cats, items: x.items.map((it, i) => ({ ...it, n: s.each[i] })), pct: e.pct, index: (d.week[wd] || 0) * e.rel, off: !!d.off[wd],
           labels: [...e.labels], weather: e.wx ? { text: weatherText(e.wx), wet: e.wx.wetHours.length } : null,
           why: { crowd: e.crowd, fit: e.fit, weather: e.wf, reports: e.rep, group: (fitLine(m, x, e).match(/\(((?:more|fewer) .+?) than usual\)/) || [])[1] || "" }, reported: a && (a.answer === "didn't work" ? a.answer : REPORTED[a.answer] || "") };
       }
       held.set(key, out);
       return out;
     };
-    return { day, acts: actsOf, own: Object.keys(d.given).length > 0, reports: m.reports.length, months: calendarMonths().map((mk) => ({ mk, days: monthDays(mk) ? Object.keys(monthDays(mk)).sort() : null })) };
+    // Who buys from this vendor: their own rankings (or the usual ones), and what their reports say about each kind of crowd
+    // (days: how many days' worth of it they've reported; pct: how much better or worse than the crowds suggested) and about
+    // the groups that buy more than they were ranked. For the crowds Claudia points out (assets/crowds.js)
+    const top = (o) => (Array.isArray(o) ? o[0] : ""), vendor = { own: !!d.given.buyers, first: { gender: top(d.buyers.gender), reach: top(d.buyers.reach), age: top(d.buyers.age) },
+      kinds: Object.fromEntries(Object.keys(m.sums).map((k) => [k, { days: m.kindDays(k), pct: Math.round((Math.exp(m.kindLog(k)) - 1) * 100) }])), more: m.clearNudges.filter((g) => m.nudges[g] > 0) };
+    return { day, vendor, mix: profileFor, acts: actsOf, own: Object.keys(d.given).length > 0, reports: m.reports.length, months: calendarMonths().map((mk) => ({ mk, days: monthDays(mk) ? Object.keys(monthDays(mk)).sort() : null })) };
   }
 
   // The window: at the top of the screen (so the keyboard doesn't cover the box), today's answer once it's asked. Claudia

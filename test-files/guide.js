@@ -8,11 +8,18 @@
 // down to wherever the most empty space is. The exception to this would be if the user mutes her by clicking a little speaker icon
 // with a line/slash protruding from the top-right corner of her box, or by holding & swiping her up on the screen, at which point
 // she can go back up towards the empty space she landed originally.")
-//  - Each visit, her first tap on a calendar gets what that calendar's days hold (the long version once, then a short one), with
-//    the words in a bubble too, for a phone without sound. The next tap on her opens the Ask AI window.
-//  - From then on, for this visit, she reads the days that are tapped. Nobody who hasn't called her hears a word: in their
-//    days' windows there's a button instead (Adam, 2026-12-29, 1:12 AM: "if someone just navigates straight to a day's details
-//    without tapping Claudia first, we should still have a button to allow the user to have Claudia read or summarize the details").
+//  - A tap on her on a calendar gets what that calendar's days hold (the long version once, then a short one), with the words in
+//    a bubble too, for a phone without sound. Then the next day that's tapped is read aloud, or the next tap on her opens the Ask
+//    AI window. Back on the calendar it all starts over (Adam, 2026-12-29, 8:32 AM: "if they tap/click another day, we should not
+//    assume that they want the summary spoken aloud ... and if they tap/click the "Tap/Click for AI" box, we should not assume
+//    they want to go to "Ask AI" - the message should play again").
+//  - Nobody who hasn't called her hears a word: in their days' windows there's a button instead (Adam, 2026-12-29, 1:12 AM: "if
+//    someone just navigates straight to a day's details without tapping Claudia first, we should still have a button to allow the
+//    user to have Claudia read or summarize the details").
+//  - After the summary she asks whether they'd like to hear more about who's coming, with a Yes and a No. On a yes the details
+//    unfold and she describes every crowd, with the one she's at marked and in view (8:32 and 8:55 AM). The sentences are in
+//    assets/crowds.js.
+//  - She's quiet as soon as the calendar is closed or left. Back again, a tap has her start that part from its beginning.
 //  - What she says when tapped is recorded (assets/lines/), so it comes at once. A day is read in her own voice, made on the
 //    device: the first time, a button asks before it downloads that (75 MB).
 //  - What she reads is worked out here from the calendar's figures, so it costs nothing (a first try: Adam will say how he wants it).
@@ -35,8 +42,12 @@ const Guide = (() => {
     voice: mouse ? "I can read this day to you. Click the button to get my voice. You only need to do that once."
       : "I can read this day to you. Tap the button to get my voice. You only need to do that once, and Wi-Fi is best.",
     moment: "Sure, let me look at that day. One moment.",
+    more: "Would you like to hear more details about who's coming to the market?",
+    "more-past": "Would you like to hear more details about who came to the market?",
+    // Adam's own words
+    method: `If you'd like to see the methodology of how we arrived at these predictions, you can ${t} the link at the bottom of the details. Those metrics are data-heavy, and they are easier to digest by reading them, rather than having a robot recite them.`,
   };
-  const file = (name) => (name === "hello" || name === "moment" ? name : `${name}-${t}`);
+  const file = (name) => (/^(?:hello|moment|more|more-past)$/.test(name) ? name : `${name}-${t}`);
 
   const CSS = `
     .cl-says { position: fixed; z-index: 45; width: max-content; max-width: min(280px, calc(100vw - 20px)); padding: 9px 13px; border-radius: 14px; background: #fff; color: #1c1917; font-size: 14px; line-height: 1.4; box-shadow: 0 8px 26px rgba(0,0,0,.32), 0 0 0 2px #ffc72c; pointer-events: none; opacity: 0; transition: opacity .25s; }
@@ -71,7 +82,24 @@ const Guide = (() => {
     #modal-row > .cl-ask svg { width: 17px; height: 17px; }
     @media (max-width: 359.98px) { #modal-row > .cl-ask { font-size: 12.5px; } #modal-row > .cl-ask svg { display: none; } }
     #modal-row > .cl-ask::before { content: ""; position: absolute; inset: -7px 0; } /* easier to hit */
-    @media (prefers-reduced-motion: reduce) { .cl-day.glide { transition: none; } }`;
+    /* Would they like the details? A yes or a no, beside her */
+    .cl-yn { position: absolute; z-index: 5; top: 0; width: max-content; max-width: min(216px, calc(100vw - var(--cw) - 58px)); padding: 11px 12px 12px; border-radius: 15px; background: #fff; color: #1c1917; font-size: 15px; font-weight: 700; line-height: 1.3; text-align: center; box-shadow: 0 9px 28px rgba(0,0,0,.36), 0 0 0 2px #ffc72c; opacity: 0; transform: scale(.92); transition: opacity .2s, transform .2s; }
+    .cl-yn.in { opacity: 1; transform: none; }
+    .cl-yn.at-left { right: calc(100% + 15px); transform-origin: 100% 30%; }
+    .cl-yn.at-right { left: calc(100% + 15px); transform-origin: 0 30%; }
+    .cl-yn::before { content: ""; position: absolute; top: 30px; width: 13px; height: 13px; background: #fff; transform: rotate(45deg); }
+    .cl-yn.at-left::before { right: -8px; box-shadow: 1.5px -1.5px 0 .5px #ffc72c; }
+    .cl-yn.at-right::before { left: -8px; box-shadow: -1.5px 1.5px 0 .5px #ffc72c; }
+    .cl-yn div { display: flex; gap: 8px; margin-top: 9px; }
+    .cl-yn button { flex: 1; min-width: 64px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 11px; background: #581c87; color: #fff; font-family: inherit; font-size: 16px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .cl-yn button:hover { background: #6b21a8; }
+    .cl-yn button + button { background: #ede9f3; color: #3b0764; }
+    .cl-yn button + button:hover { background: #ddd3ea; }
+    /* The crowd she's describing */
+    [data-who-of] [data-who], [data-who-of] { transition: background-color .3s, box-shadow .3s; }
+    .cl-now { background: #fde68a; box-shadow: 0 0 0 5px #fde68a; border-radius: 5px; }
+    .cl-link { outline: 2.5px solid #7e22ce; outline-offset: 3px; border-radius: 6px; }
+    @media (prefers-reduced-motion: reduce) { .cl-day.glide { transition: none; } .cl-yn { transition: none; } }`;
   const SPEAKER = '<path d="M3.5 9.5h3.7L12 5.3v13.4l-4.8-4.2H3.5z" fill="currentColor"/>';
   const ICON = {
     // The music note's sign, with a speaker (Adam, 2026-12-29, 6:33 AM: "make the speaker icon larger, almost filling the circle; and
@@ -92,15 +120,24 @@ const Guide = (() => {
   }
 
   // ---------------------------------------------------------------- tapped on the calendar
-  let on = false, told = {}, talking = null; // for this visit; talking: "guide" or "day" while she says one of these
+  // called: the calendar she was tapped on, until a day or another window is opened from it, or it's left; talking: "guide" or
+  // "day" while she says one of these
+  let called = null, talking = null;
   const which = () => (Redesign._sales() ? "sales" : "events");
+  // Another window opened from the calendar, such as YOUR DAYS: back from it, she starts over too. (A day's window has used the
+  // tap up by then: it says it's open in the same breath, and this hears of it right after.)
+  function watch() {
+    if (watch.on || !window.MutationObserver) return;
+    watch.on = new MutationObserver((l) => { if (called && l.some((m) => !m.target.classList.contains("hidden"))) over(); });
+    for (const id of ["modal", "checkin-modal", "weather-modal"]) if ($(id)) watch.on.observe($(id), { attributes: true, attributeFilter: ["class"] });
+  }
   // Called for every tap on her: ask opens the Ask AI window
   function tap(ask) {
     const w = which(), h = her();
-    if (!h || told[w] || !h.can()) { quiet(); return ask(); }
+    if (!h || called === w || !h.can()) { over(); return ask(); }
     const s = saved(), names = [...(s.hi ? [] : ["hello"]), s[w] ? w : `${w}-first`], text = names.map((n) => LINES[n]).join(" ");
-    told[w] = true;
-    on = true;
+    called = w;
+    watch();
     save({ hi: 1, [w]: 1 });
     talking = "guide";
     const mine = says(text);
@@ -125,6 +162,18 @@ const Guide = (() => {
     unsay();
     if (typeof Floaters !== "undefined") Floaters.hold(false);
   }
+  // What she said on the calendar no longer holds: they've gone somewhere else from it
+  function over() { called = null; if (talking !== "day") quiet(); }
+  // The calendar is closed, or left for another app or page (assets/ask-claudia.js says so)
+  function gone() {
+    over();
+    if (!day || !busy()) return;
+    day.cut = true; // back again, she says how to go on
+    if (talking === "day") { talking = null; her().hush(); }
+    day.state = "idle";
+    draw();
+  }
+  document.addEventListener("visibilitychange", () => { const d = day; if (document.hidden || !d || !d.cut) return; d.cut = false; if (!d.box.querySelector(".cl-get")) note(`${T} the speaker`, 9000); });
 
   // Her words beside her
   let bubble = null;
@@ -149,16 +198,19 @@ const Guide = (() => {
 
   // ---------------------------------------------------------------- in a day's window
   let day = null, muted = false; // muted: until the speaker is tapped again
+  // part: what she's reading there, the "summary" or the "details"; a tap on her speaker starts it from the beginning
   const box = () => day && day.box;
   // key: the day; sales: the Estimated Sales calendar's window. Called when either window has just been drawn
   // asked: with the button in this window; hello: and that for the first time ever
   function open(key, sales, asked, hello) {
     leave();
     document.querySelectorAll(".cl-ask").forEach((b) => b.remove());
+    const mine = asked || called === (sales ? "sales" : "events");
+    if (!asked) over();
     if (!her() || !her().can()) return;
     style();
-    if (!on) return button(key, sales);
-    quiet();
+    if (!mine) return button(key, sales);
+    muted = false;
     const modal = $(sales ? "checkin-modal" : "modal"), head = sales ? modal.querySelector("[data-checkin-body]") : $("modal-title").parentElement, title = sales ? head.querySelector("h2") : $("modal-title");
     if (!title) return;
     const phone = innerWidth < 640, cw = phone ? Math.round(Math.max(60, Math.min(78, innerWidth * 0.18))) : 104;
@@ -170,7 +222,7 @@ const Guide = (() => {
     slot.appendChild(b);
     title.after(slot);
     head.classList.add("cl-in");
-    day = { key, sales, modal, head, slot, box: b, cw, state: "idle", out: false, at: null, see: null, watch: null };
+    day = { key, sales, modal, head, slot, box: b, cw, state: "idle", part: "summary", out: false, at: null, see: null, watch: null };
     size(false);
     b.querySelector(".cl-mute").addEventListener("click", (e) => { e.stopPropagation(); if (busy()) mute(); else { muted = false; read(true); } });
     hold(b.querySelector(".cl-day-win"));
@@ -183,12 +235,12 @@ const Guide = (() => {
     if (!sales) for (const ms of [120, 420]) setTimeout(() => { if (day && day.box === b && !day.out) size(!!b.querySelector(".cl-get")); }, ms); // after the window's own last fitting
     draw();
     her().settle();
-    if (!muted) read(asked, hello, asked);
+    read(asked, hello, asked);
   }
   // For somebody who hasn't called her yet: a button near the top of the day's details
   function button(key, sales) {
     const at = sales ? $("checkin-modal").querySelector("[data-checkin-body] h2") : $("modal-row");
-    if (!at || $("tour-layer")) return; // the tutorial shows this window its own way
+    if (!at || Tour.on()) return; // the tutorial shows this window its own way
     const b = document.createElement("button");
     b.type = "button";
     b.className = "cl-ask";
@@ -198,7 +250,6 @@ const Guide = (() => {
       e.stopPropagation();
       const first = !saved().hi;
       if (first) save({ hi: 1 });
-      on = true; muted = false;
       open(key, sales, true, first);
     });
     // They may tap it, so she gets ready: her voice, or how she'll ask for it
@@ -235,6 +286,7 @@ const Guide = (() => {
     if (d.watch) d.watch.disconnect();
     clearTimeout(d.wait);
     clearTimeout(d.back);
+    unpoint(d);
     d.modal.removeEventListener("scroll", scrolled);
     d.head.classList.remove("cl-in");
     if (talking === "day") { talking = null; her().hush(); }
@@ -266,8 +318,11 @@ const Guide = (() => {
   async function read(asked, hello, fresh) {
     const d = day, h = her();
     if (!d) return;
-    const from = performance.now(), mine = () => d === day && talking === "day", hears = { on: (s) => { if (mine()) { d.state = s === "speaking" ? "speaking" : "loading"; draw(); } } };
-    const words = () => (d.sales ? readSales(d.key) : readEvents(d.key));
+    unask(d);
+    if (d.part === "details") return describe();
+    const from = performance.now(), mine = () => d === day && talking === "day", hears = hearing(d);
+    let text = "";
+    const words = () => (text ||= h.spoken(d.sales ? readSales(d.key) : readEvents(d.key)));
     talking = "day";
     d.state = "loading";
     draw();
@@ -281,7 +336,7 @@ const Guide = (() => {
     if (!have) return offer(asked);
     const figures = Promise.race([Redesign.figuresReady ? Redesign.figuresReady() : null, new Promise((ok) => setTimeout(ok, 2500))]);
     if ((asked && fresh) || !h.warmed()) {
-      const made = figures.then(() => h.prepare(h.spoken(words()), "warm", 1));
+      const made = figures.then(() => h.prepare(words(), "warm", 1));
       await h.tell(LINES.moment, { files: ["moment"], ...hears });
       if (!mine()) return;
       d.state = "loading";
@@ -290,9 +345,12 @@ const Guide = (() => {
     } else await figures;
     if (!mine()) return;
     took = 0;
-    const how = await h.tell(h.spoken(words()), { on: (s) => { if (s === "speaking" && !took) took = Math.round(performance.now() - from); hears.on(s); } });
+    h.fetch([more(d), file("method")]);
+    const how = await h.tell(words(), { on: (s) => { if (s === "speaking" && !took) took = Math.round(performance.now() - from); hears.on(s); } });
+    if (how === "spoken" && mine()) { d.rows = details(d.key); if (d.rows.some((r) => r.gs.some((g) => g.text || g.parts))) return question(d); }
     done(d, how);
   }
+  const hearing = (d) => ({ on: (s) => { if (d === day && talking === "day") { d.state = s === "speaking" ? "speaking" : "loading"; draw(); } } });
   let took = 0, ended = ""; // from the tap to the first word of the day's details, and how the reading ended: for the test copy
   function done(d, how) {
     ended = how;
@@ -300,9 +358,102 @@ const Guide = (() => {
     if (talking === "day") talking = null;
     d.state = "idle";
     draw();
-    if (how !== "spoken") note(how === "blocked" ? "Tap the speaker" : how === "captions" ? "No sound on this device" : "Couldn't load. Try again", 7000);
+    if (how !== "spoken") note(how === "blocked" ? `${T} the speaker` : how === "captions" ? "No sound on this device" : "Couldn't load. Try again", 7000);
   }
-  // Her voice isn't on this device yet: she says so (recorded; once, and whenever she's asked), and a button gets it
+
+  // ---- "when she is done with that summary, she should ask if the user would like to hear more details of who's coming to the
+  // market; a little box should then pop up with a button for both "Yes" and "No"" (Adam, 2026-12-29, 8:32 AM)
+  const more = (d) => (d.key < now() ? "more-past" : "more");
+  async function question(d) {
+    const h = her(), hears = hearing(d);
+    choose(d);
+    h.prepare(h.spoken(d.rows[0].text), "warm", 2); // so that a yes is answered at once
+    done(d, await h.tell(LINES[more(d)], { files: [more(d)], ...hears }));
+  }
+  function choose(d) {
+    const b = document.createElement("div");
+    b.className = "cl-yn";
+    b.setAttribute("role", "group");
+    b.innerHTML = `<span>More about who${d.key < now() ? " came" : "'s coming"}?</span><div><button type="button">Yes</button><button type="button">No</button></div>`;
+    b.setAttribute("aria-label", b.querySelector("span").textContent);
+    const [yes, no] = b.querySelectorAll("button");
+    yes.addEventListener("click", () => { muted = false; unask(d); d.part = "details"; read(true); });
+    no.addEventListener("click", () => { unask(d); if (talking === "day") { talking = null; her().hush(); } d.state = "idle"; draw(); });
+    d.box.appendChild(b);
+    d.asks = b;
+    side(d);
+    requestAnimationFrame(() => b.classList.add("in"));
+  }
+  function unask(d) { if (d.asks) { d.asks.remove(); d.asks = null; } }
+  // Beside her where there's room
+  function side(d) { if (!d.asks) return; const r = d.box.getBoundingClientRect(), left = r.left > innerWidth - r.right; d.asks.classList.toggle("at-left", left); d.asks.classList.toggle("at-right", !left); }
+
+  // Every crowd of the day, one after another: on screen, with the one she's at marked and in view, and in her words
+  async function describe() {
+    const d = day, h = her(), hears = hearing(d);
+    talking = "day";
+    d.state = "loading";
+    draw();
+    h.wake();
+    if (!d.rows) d.rows = details(d.key);
+    unfold(d);
+    const say = d.rows.map((r) => h.spoken(r.text)), from = [];
+    say.reduce((n, x) => { from.push(n); return n + x.split(/\s+/).filter(Boolean).length; }, 0); // the word each one starts with
+    let at = -1;
+    const how = await h.tell(say.join("\n"), { ...hears, word: (n) => { if (d !== day) return; let k = 0; while (k + 1 < from.length && from[k + 1] <= n) k++; if (k !== at) { at = k; point(d, d.rows[k]); } } });
+    if (d !== day || how === "stopped") return; // the marks stay where she stopped
+    if (how === "spoken" && talking === "day") {
+      link(d);
+      const end = await h.tell(LINES.method, { files: [file("method")], ...hears });
+      if (d !== day || end === "stopped") return;
+      d.part = "summary"; // all said: her speaker starts over
+    }
+    unpoint(d);
+    done(d, how);
+  }
+  // The crowds' own words on screen: the day's cards unfold. The Estimated Sales window has none, so there they're added
+  function unfold(d) {
+    if (d.sales && !d.modal.querySelector(".cl-who")) {
+      const w = document.createElement("section"), last = d.modal.querySelector('[data-checkin-body] [data-rd="done"]');
+      w.className = "cl-who mt-4";
+      w.innerHTML = `<h3 class="font-bold text-base">Who${d.key < now() ? " came" : "'s coming"}</h3><div class="mt-2 space-y-3">${dayCardsHtml(d.key)}</div>`;
+      if (last) last.parentElement.before(w); else d.head.appendChild(w);
+    }
+    for (const r of d.rows) for (const e of (r.els = r.gs.map((g) => spotOf(d, g)).filter(Boolean))) for (let x = e.closest("details"); x; x = x.parentElement.closest("details")) x.open = true;
+    d.rows.sort((a, b) => (a.els[0] && b.els[0] && a.els[0] !== b.els[0] ? (a.els[0].compareDocumentPosition(b.els[0]) & 4 ? -1 : 1) : 0)); // from the top down, also where one kind's listings share a card
+    d.free = false; // whether they've scrolled by themselves: then she leaves the page where they want it
+    if (!d.hands) { d.hands = () => { d.free = true; }; for (const e of ["wheel", "touchmove"]) d.modal.addEventListener(e, d.hands, { passive: true }); }
+  }
+  const spotOf = (d, g) => { const w = d.modal.querySelector(`[data-who-of="${listingNo(g.ev)}"]`); return w && (g.i < 0 ? w : w.querySelector(`[data-who="${g.i}"]`) || w); };
+  function point(d, row) {
+    d.modal.querySelectorAll(".cl-now").forEach((e) => e.classList.remove("cl-now"));
+    for (const e of row.els || []) e.classList.add("cl-now");
+    if (row.els && row.els[0]) see(d, row.els[0]);
+    if (d.out) { clearTimeout(d.wait); d.wait = setTimeout(drift, 180); } // out of its way, also where the page stays put
+  }
+  // In view, with its card's name and number above it where there's room
+  function see(d, e) {
+    if (d.free) return;
+    const roof = d.sales ? 14 : d.head.getBoundingClientRect().bottom + 10, floor = innerHeight - 14, r = e.getBoundingClientRect(), card = e.closest("section, details");
+    if (!r.height) return; // its card has been folded again
+    const top = card ? card.getBoundingClientRect().top : r.top;
+    const from = r.bottom - top <= floor - roof ? top : r.top;
+    if (from < roof - 4 || r.bottom > floor) d.modal.scrollBy({ top: from - roof, behavior: calm() ? "auto" : "smooth" });
+  }
+  function link(d) { // "the link at the bottom of the details"
+    d.modal.querySelectorAll(".cl-now").forEach((e) => e.classList.remove("cl-now"));
+    const e = d.rows.flatMap((r) => r.els || []).pop(), box = e && (e.closest("section, details")), l = box && [...box.querySelectorAll("details > summary")].find((x) => /Methodology/.test(x.textContent));
+    if (!l) return;
+    l.classList.add("cl-link");
+    if (!d.free) { const r = l.getBoundingClientRect(); if (!r.height) return; if (r.bottom > innerHeight - 30 || r.top < 60) d.modal.scrollBy({ top: r.top - innerHeight * 0.55, behavior: calm() ? "auto" : "smooth" }); }
+  }
+  function unpoint(d) {
+    d.modal.querySelectorAll(".cl-now, .cl-link").forEach((e) => e.classList.remove("cl-now", "cl-link"));
+    if (d.hands) { for (const e of ["wheel", "touchmove"]) d.modal.removeEventListener(e, d.hands); d.hands = null; }
+  }
+
+  // Her voice isn't on this device yet: she says so (recorded; once, and whenever she's asked), and a button gets it. It goes on
+  // coming if they leave the calendar meanwhile; she starts to read only if they're there
   function offer(asked) {
     const d = day, h = her();
     let get = d.box.querySelector(".cl-get");
@@ -315,29 +466,32 @@ const Guide = (() => {
         e.stopPropagation();
         get.disabled = true;
         muted = false;
-        talking = "day";
+        h.hush();
+        talking = null;
         h.wake();
-        d.state = "loading";
-        draw();
-        const text = h.spoken(d.sales ? readSales(d.key) : readEvents(d.key));
-        const how = await h.tell(text, { on: (s, p) => { if (d !== day) return; if (s === "loading") get.innerHTML = `Getting it…<small>${Math.min(99, Math.round(p || 0))}%</small>`; else if (s === "speaking") { d.state = "speaking"; if (get.isConnected) { get.remove(); size(false); } draw(); } } });
-        if (d !== day || how === "stopped") return;
-        if (how !== "spoken" && get.isConnected) { get.disabled = false; get.innerHTML = "Try again<small>it didn't load</small>"; } // no signal just then
-        if (talking === "day") talking = null;
         d.state = "idle";
         draw();
+        const show = (p) => { if (get.isConnected) get.innerHTML = `Getting it…<small>${Math.min(99, Math.round(p || 0))}%</small>`; };
+        show(0);
+        const ok = await h.bring(show);
+        if (d !== day) return;
+        if (!ok) { get.disabled = false; get.innerHTML = "Try again<small>it didn't load</small>"; return; } // no signal just then
+        get.remove();
+        size(false);
+        if (document.hidden) { d.cut = true; return; }
+        if (!busy()) read(true);
       });
       d.box.appendChild(get);
       size(true);
     }
-    if (saved().voice && !asked) { talking = null; d.state = "idle"; return draw(); }
+    if (get.disabled || (saved().voice && !asked)) { talking = null; d.state = "idle"; return draw(); }
     save({ voice: 1 });
     h.tell(LINES.voice, { files: [file("voice")], on: (s) => { if (d === day && s === "speaking") { d.state = "speaking"; draw(); } } }).then((how) => { if (d !== day || how === "stopped") return; if (talking === "day") talking = null; d.state = "idle"; draw(); });
   }
   function mute() {
     muted = true;
     if (talking === "day") { talking = null; her().hush(); }
-    if (day) { day.state = "idle"; draw(); goHome(); }
+    if (day) { unask(day); day.state = "idle"; draw(); goHome(); }
   }
 
   // Held and swiped up: quiet. A tap: a question
@@ -363,11 +517,11 @@ const Guide = (() => {
     };
     win.addEventListener("pointerup", end);
     win.addEventListener("pointercancel", end);
-    win.addEventListener("click", () => { if (moved) { moved = false; return; } quiet(); if (talking !== null) talking = null; Redesign.askHome(); });
+    win.addEventListener("click", () => { if (moved) { moved = false; return; } over(); if (day) unask(day); if (talking === "day") { talking = null; her().hush(); if (day) { day.state = "idle"; draw(); } } Redesign.askHome(); });
   }
 
   // ---- where she stands once her own place has scrolled away: the spot on screen that covers the least
-  const put = (d, x, y, glide) => { d.at = { x, y }; d.box.classList.toggle("glide", !!glide && !calm()); d.box.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; };
+  const put = (d, x, y, glide) => { d.at = { x, y }; setTimeout(() => { if (d === day) side(d); }, glide ? 780 : 0); d.box.classList.toggle("glide", !!glide && !calm()); d.box.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; };
   function floatOut() {
     if (!day || day.out || muted) return;
     const r = day.box.getBoundingClientRect();
@@ -400,11 +554,15 @@ const Guide = (() => {
     if (R < L || B < top) return null;
     const add = (r, much) => { if (r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < innerHeight) things.push([r.left, r.top, r.right, r.bottom, much]); };
     const walk = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
-    for (let n = walk.nextNode(), i = 0; n && i < 600; n = walk.nextNode(), i++) {
+    for (let n = walk.nextNode(), i = 0; n && i < 600; n = walk.nextNode()) {
       if (!n.data.trim()) continue;
+      const near = n.parentElement.getBoundingClientRect(); // with the details unfolded there's a lot of text off screen
+      if (near.bottom < 0 || near.top > innerHeight || !near.width) continue;
+      i++;
       const g = document.createRange();
       g.selectNodeContents(n);
-      for (const r of g.getClientRects()) add(r, 1);
+      const much = n.parentElement.closest(".cl-now") ? 5 : 1; // the crowd she's describing stays in sight
+      for (const r of g.getClientRects()) add(r, much);
     }
     for (const e of panel.querySelectorAll("button, a, summary, input, select")) add(e.getBoundingClientRect(), e.matches("[data-checkin-close], #modal-close") ? 40 : 2.5);
     let best = null;
@@ -416,7 +574,7 @@ const Guide = (() => {
     return best;
   }
 
-  // ---------------------------------------------------------------- what she reads (Adam: "for now, you can take your best guess")
+  // ---------------------------------------------------------------- the summary (Adam, 2026-12-29, 8:32 AM: "I like your instincts in general, and her brief mention of the "everyday visitors" ... is perfect")
   const DAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const now = () => Checkin._api.todayKey();
   const join = (l) => (l.length < 3 ? l.join(" and ") : `${l.slice(0, -1).join(", ")}, and ${l[l.length - 1]}`);
@@ -433,17 +591,15 @@ const Guide = (() => {
     }).join(". Also ");
   }
   const usualLine = (d, key) => { if (!d.usual) return ""; const p = Math.round((d.visitors / d.usual - 1) * 100), u = `a usual ${DAY[d.wd]} in ${MONTHS_LONG[parseDate(key).getMonth()]}`; return Math.abs(p) < 3 ? `about the same as ${u}` : `${Math.abs(p)}% ${p > 0 ? "more" : "fewer"} than ${u}`; };
+  // Every crowd over 100, ships and tour groups over 50, and the ones that suit this vendor (assets/crowds.js)
+  function crowds(F, key) { const past = key < now(), all = Crowds.list(F.day(key)), good = Crowds.good(all, F, past), picks = Crowds.picked(all, good.groups); return { all, picks, past, lines: [...Crowds.summary(picks, past), ...Crowds.closeBy(all, picks, past), ...good.lines] }; }
+  const details = (key) => { const F = Redesign.figures(), c = crowds(F, key); return Crowds.details(c.all, c.picks, F, c.past); };
   function readEvents(key) {
     const F = Redesign.figures(), d = F.day(key);
     if (!d.known) return "";
     const past = key < now(), L = [dateLine(key, d)], usual = usualLine(d, key);
     L.push(past ? `An estimated ${Faq.count1(d.visitors)} visitors came to the market${usual ? `, ${usual}` : ""}.` : `About ${Faq.count1(d.visitors)} visitors are expected at the market${usual ? `, ${usual}` : ""}.`);
-    const kinds = d.kinds.filter(([k, v]) => Faq.KIND[k] && v >= 100).slice(0, 3);
-    if (kinds.length) L.push(`Besides the everyday visitors, the biggest crowd${kinds.length > 1 ? "s" : ""} ${past ? (kinds.length > 1 ? "were" : "was") : kinds.length > 1 ? "are" : "is"} ${join(kinds.map(([k, v]) => `about ${Faq.count1(v)} from ${Faq.KIND[k]}`))}.`);
-    else L.push(`There ${past ? "were" : "are"} no big events, so ${past ? "it was" : "it's"} mostly everyday visitors.`);
-    const ev = Faq.eventsOn(F, [key]).sort((a, b) => b.n - a.n).slice(0, 3).map((e) => `${e.name.replace(/ vs\.? /, " versus ")}${e.place ? ` at the ${e.place.replace(/^the /i, "")}` : ""}`), ships = Faq.shipsOn(F, key);
-    if (ev.length) L.push(`${past ? "What was on" : "What's on"}: ${join(ev)}.`);
-    if (ships.length) L.push(`${join(ships.map((s) => `the ${s}`)).replace(/^t/, "T")} ${ships.length > 1 ? (past ? "were" : "are") : past ? "was" : "is"} in port.`);
+    L.push(...crowds(F, key).lines);
     if (d.weather) {
       const p = d.dry ? Math.round((d.visitors / d.dry - 1) * 100) : 0;
       L.push(`${past ? "The weather" : "The forecast"}: ${sky(d.weather.text)}.${Math.abs(p) >= 3 ? ` That ${past ? "brought" : "should bring"} about ${Math.abs(p)}% ${p > 0 ? "more" : "fewer"} people.` : ""}`);
@@ -460,8 +616,9 @@ const Guide = (() => {
     if (d.reported) L.push(d.reported === "didn't work" ? "You reported that you didn't work." : `You reported it as ${d.reported}.`);
     const c = Math.round((d.dry / d.usual - 1) * 100);
     L.push(Math.abs(c) < 3 ? `The crowd ${past ? "was" : "is"} about the usual size, around ${Faq.count1(d.dry)} visitors.` : `The crowd ${past ? "was" : "is"} ${c > 0 ? "bigger" : "smaller"} than usual, about ${Faq.count1(d.dry)} visitors against ${Faq.count1(d.usual)}.`);
+    L.push(...crowds(F, key).lines);
     const f = Math.round((d.why.fit - 1) * 100), g = (d.why.group || "").replace("adults 26–65", "adults from 26 to 65");
-    if (Math.abs(f) >= 1) L.push(`It suits your business a little ${f > 0 ? "better" : "less well"} than usual${g ? `, with ${g}` : ""}.`);
+    if (Math.abs(f) >= 1) L.push(`All in all, it suits your business a little ${f > 0 ? "better" : "less well"} than usual${g ? `, with ${g}` : ""}.`);
     if (d.weather) { const p = Math.round((d.why.weather - 1) * 100); L.push(`${Math.abs(p) < 2 ? "The weather makes little difference" : p > 0 ? `The weather ${past ? "helped" : "should help"}` : `The weather ${past ? "cost you some" : "may cost you some"}`}: ${sky(d.weather.text)}.`); }
     const r = Math.round((d.why.reports - 1) * 100);
     if (!F.reports) L.push(F.own ? "You haven't reported any days yet. Once you do, these estimates get closer to how your days really go." : "For now, this is based on a typical vendor. Add your own sales details under YOUR DAYS, and report how your days go, and it gets closer to yours.");
@@ -472,5 +629,5 @@ const Guide = (() => {
 
   document.addEventListener("day-window", (e) => { if (e.detail) open(e.detail.key, !!e.detail.sales); else leave(); });
   const next = () => { const s = saved(); return [...(s.hi ? [] : ["hello"]), ...["events", "sales"].map((w) => file(s[w] ? w : `${w}-first`)), "moment"]; }; // what a tap would bring
-  return { tap, hello, quiet, leave, next, LINES, _status: () => ({ on, told: { ...told }, muted, talking, took, ended, bubble: bubble ? bubble.textContent : "", day: day && { key: day.key, sales: day.sales, state: day.state, out: day.out, at: day.at } }), _read: (key, sales) => (sales ? readSales(key) : readEvents(key)), _forget: () => { on = false; told = {}; muted = false; } };
+  return { tap, hello, quiet, over, gone, leave, next, LINES, _status: () => ({ called, muted, talking, took, ended, bubble: bubble ? bubble.textContent : "", day: day && { key: day.key, sales: day.sales, state: day.state, part: day.part, asks: !!day.asks, out: day.out, at: day.at } }), _read: (key, sales) => (sales ? readSales(key) : readEvents(key)), _details: (key) => details(key).map((r) => r.text), _forget: () => { called = null; muted = false; } };
 })();

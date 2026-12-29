@@ -26,7 +26,7 @@
 //    talks with (5 MB, about 4 to download) load a few seconds after her face, so that she answers the first tap at once;
 //    not with data saver or a weak signal, where they wait for it.
 const AskClaudia = (() => {
-  const CODE = "test-files/claudia.js?v=t16", FILES = "/claudia/", REST = "test-files/", KEY = "fm:claudia", SIZE = "75 MB";
+  const CODE = "test-files/claudia.js?v=t17", FILES = "/claudia/", REST = "test-files/", KEY = "fm:claudia", SIZE = "75 MB";
   const CSS = `
     .cl-win, .fl-pic { position: relative; }
     .ac-win { position: relative; overflow: hidden; border-radius: 14px; background: #0b0c11; box-shadow: 0 0 0 2px #ffc72c; }
@@ -90,7 +90,7 @@ const AskClaudia = (() => {
   const load = () => (code ??= new Promise((ok, no) => {
     if (typeof Claudia !== "undefined") return ok();
     window.CLAUDIA_FILES = new URL(FILES, location.href).href;
-    window.CLAUDIA_VOICE = new URL("test-files/speak15.js?v=t16", location.href).href;
+    window.CLAUDIA_VOICE = new URL("test-files/speak15.js?v=t17", location.href).href;
     const s = document.createElement("script");
     s.src = CODE;
     s.onload = () => { eager(); ok(); };
@@ -282,8 +282,23 @@ const AskClaudia = (() => {
     }
     return tapes.get(name);
   }
-  // She says something: files are its recordings, if it has any; on hears how it goes. Gives "spoken", "captions" (no sound here), "failed" or "stopped"
-  async function tell(text, { files = null, on = () => {}, mood = "warm" } = {}) { // "blocked": an iPhone wants another tap first
+  // Her voice, onto this device: on hears how far it is. It goes on by itself, whatever is on screen. Gives whether she has it now
+  async function bring(on = () => {}) {
+    try { await load(); } catch { return false; }
+    voiceFiles(true);
+    const O = Claudia.parts.Voice.Own, t = setInterval(() => on(O.pct), 250);
+    try { await O.load(); kept = !O.simple; return kept; } catch { return false; } finally { clearInterval(t); }
+  }
+  // How many words into what she's saying she is (0: the first), while she says it
+  function wordsIn() {
+    const j = Claudia.parts.Voice.job;
+    if (!j || j.dead || j.at < 0) return -1;
+    const L = j.lines[j.at], W = L.k && L.k.words, before = j.lines.slice(0, j.at).reduce((n, l) => n + l.dots.length, 0);
+    return before + (W && W.length && j.word > 0 ? Math.min(L.dots.length - 1, Math.floor((j.word * L.dots.length) / W.length)) : 0);
+  }
+  // She says something: files are its recordings, if it has any; on hears how it goes, word how far she is. Gives "spoken",
+  // "captions" (no sound here), "failed" or "stopped"
+  async function tell(text, { files = null, on = () => {}, mood = "warm", word = null } = {}) { // "blocked": an iPhone wants another tap first
     const me = ++turn;
     if (her) her.stop();
     outside = on;
@@ -300,7 +315,8 @@ const AskClaudia = (() => {
         voiceFiles(!files);
         if (files) await Promise.all(files.map(recorded));
         if (me !== turn) return "stopped";
-        how = await her.say(text, mood);
+        const follow = word && setInterval(() => { const n = me === turn ? wordsIn() : -1; if (n >= 0) word(n); }, 120);
+        try { how = await her.say(text, mood); } finally { clearInterval(follow); }
       }
     } catch (e) { console.warn("Claudia:", e && e.message); }
     if (me !== turn) return "stopped";
@@ -347,8 +363,12 @@ const AskClaudia = (() => {
     const m = $("checkin-modal");
     if (m) m.addEventListener("scroll", backUp, { passive: true });
     if (m) new MutationObserver(() => { if (open && (m.classList.contains("hidden") || !el.isConnected)) leave(); }).observe(m, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") stop(); });
   }
+  // The calendar is closed, or left for another app or page: she's quiet at once, like the radio, and says nothing more when
+  // they're back until she's asked (Adam, 2026-12-29, 8:32 AM: "her voice should cut off, like we do with the music")
+  const cutOff = () => { stop(); if (typeof Guide !== "undefined") Guide.gone(); };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") cutOff(); });
+  addEventListener("pagehide", cutOff);
   const busy = () => status === "loading" || status === "speaking";
   const radio = (v) => document.dispatchEvent(new CustomEvent("claudia", { detail: v })); // it gets quiet while she speaks (assets/radio.js)
   // late: what's under her keeps its height until they've scrolled back up to her, because the text they're reading would move
@@ -497,6 +517,10 @@ const AskClaudia = (() => {
   const pair = (n) => (n < 10 ? `oh ${ONES[n]}` : num(n)); // the second half of a year, a time or a house number
   const year = (y) => (y % 100 === 0 ? (y % 1000 === 0 ? num(y) : `${num(y / 100)} hundred`) : y > 2000 && y < 2010 ? `two thousand ${ONES[y % 10]}` : `${num(y / 100)} ${pair(y % 100)}`);
   const amount = (s) => { const [a, b] = String(s).replace(/,/g, "").split("."); return num(Number(a)) + (b ? ` point ${[...b].map((d) => ONES[d]).join(" ")}` : ""); };
+  // Adam, 2026-12-29: "the Saenger Theater is pronounced with a hard "G", so it sounds like "sanger", not "sanjer"." Her voice makes
+  // that G soft however it's spelled with an e, or drops it; "Sanggur" came out like "anger" in nine takes of nine. The other names around
+  // here that aren't said the way they're spelled go the same way
+  const SAID = { ASH: "Ash", BBQ: "barbecue", BOO: "Boo", DEMA: "Deema", EXPO: "Expo", FAN: "Fan", LUNA: "Luna", NAR: "N A R", NOLA: "Nola", NXT: "Next", SET: "Set", OK: "okay", FAQ: "F A Q", GET: "Get", THE: "the", APP: "App", YOUR: "Your", DAYS: "Days" };
   function spoken(text) {
     const D = "(\\d[\\d,]*(?:\\.\\d+)?)", MON = `(${Object.values(MONTHS).join("|")})`;
     let t = String(text || "").replace(/\r/g, "").replace(/[\u00a0\u202f\u2009]/g, " ").replace(/\u2212/g, "-").replace(/\u2019/g, "'").replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, "");
@@ -534,9 +558,12 @@ const AskClaudia = (() => {
     t = t.replace(/(\d+(?:\.\d+)?)\s?K\b/g, (m, a) => num(Math.round(Number(a) * 1000))).replace(/\b(\d+)(?:st|nd|rd|th)\b/g, (m, a) => nth(+a)).replace(/\b(19|20)([2-9])0s\b/g, (m, c, a) => `${num(+c)} ${TENS[a].slice(0, -1)}ies`).replace(/'?\b([2-9])0s\b/g, (m, a) => `${TENS[a].slice(0, -1)}ies`)
       .replace(/(\d)\+(?=\s|[.,;:)]|$)/g, "$1 or more").replace(/(?<![\d,.])((?:19|20)\d\d)(?![\d,]\d|\.\d|\s+(?:market|visitors|people|fans|shoppers|guests|passengers|attend))\b/g, (m, y) => year(+y)).replace(/(?<![\d,.])([1-9]\d)(\d\d)(?= (?:North|South|East|West|[A-Z][a-z]+ (?:Street|Avenue|Boulevard)))/g, (m, a, b) => (b === "00" ? num(+(a + b)) : `${num(+a)} ${pair(+b)}`))
       .replace(new RegExp(D.replace("[\\d,]*", "(?:[\\d,]*\\d)?"), "g"), (m, a) => amount(a));
+    // Names said another way than they're written, and initials letter by letter
+    t = t.replace(/\bSaenger\b/g, "Sanggur").replace(/\bTchoupitoulas\b/g, "Chopitoolas").replace(/\bMarigny\b/g, "Marrinee").replace(/\bChartres\b/g, "Charters").replace(/\bTrem(?:e\b|é)/g, "Tremay").replace(/\bkrewedelusion\b/gi, "crew delusion").replace(/\b([Kk])rewe(s?)\b/g, (m, k, x) => `${k === "K" ? "C" : "c"}rew${x}`).replace(/\bVieux\b/g, "Voo").replace(/\bLUNA F[êe]te\b/g, "Luna Fet").replace(/\bLundi Gras\b/g, "Lundy Grah").replace(/\bNOLAxNOLA\b/g, "Nola by Nola").replace(/\$uicideboy\$/g, "Suicideboys").replace(/\bLGBTQ\+/g, "L G B T Q plus").replace(/\b(\w+)- and (\w+)-night\b/g, "$1 and $2 night")
+      .replace(/\b[A-Z]{2,}\b/g, (w, at, all) => SAID[w] || (w.length > 5 || /^ [A-Z]{2,}\b/.test(all.slice(at + w.length)) || /\b[A-Z]{2,} $/.test(all.slice(0, at)) ? w : [...w].join(" ")));
     return t.replace(/\band\/or\b/g, "and or").replace(/([A-Za-z])\/(?=[A-Za-z])/g, "$1 and ").replace(/ {2,}/g, " ").trim();
   }
 
   onDevice().then((v) => { kept = kept || v; }); // known by the first tap
-  return { stand, tapped, thinking, settle, spoken, can, tell, hush, onDevice, warm, warmed, prepare, fetch: (names) => load().then(() => names.forEach((n) => recorded(n).catch(() => {})), () => {}), wake: () => { if (typeof Claudia !== "undefined") { appear(); wake(); } }, _status: () => ({ status, done, kept, words, up, off, in: spot && (spot.at.closest("button, .ac-win") || spot.at).className, alive: up && !off && !!roam && roam.isConnected, why: why(), times, outside: !!outside, voice: typeof Claudia === "undefined" ? null : { pct: Claudia.parts.Voice.Own.pct, speed: Claudia.parts.Voice.Own.speed, simple: Claudia.parts.Voice.Own.simple, ok: Claudia.parts.Voice.ownOk } }) };
+  return { stand, tapped, thinking, settle, spoken, can, tell, hush, bring, onDevice, warm, warmed, prepare, fetch: (names) => load().then(() => names.forEach((n) => recorded(n).catch(() => {})), () => {}), wake: () => { if (typeof Claudia !== "undefined") { appear(); wake(); } }, _status: () => ({ status, done, kept, words, up, off, in: spot && (spot.at.closest("button, .ac-win") || spot.at).className, alive: up && !off && !!roam && roam.isConnected, why: why(), times, outside: !!outside, voice: typeof Claudia === "undefined" ? null : { pct: Claudia.parts.Voice.Own.pct, speed: Claudia.parts.Voice.Own.speed, simple: Claudia.parts.Voice.Own.simple, ok: Claudia.parts.Voice.ownOk } }) };
 })();
