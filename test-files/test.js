@@ -92,7 +92,8 @@
     const oz = () => {
       const r = typeof Radio === "undefined" ? null : Radio._status();
       if (r) panel.querySelector("#tc-oz").textContent = r.state === "on" ? "WWOZ is playing." : r.state === "wait" ? `WWOZ is connecting.${r.last ? ` (${r.last})` : ""}`
-        : r.chosen === 0 ? "WWOZ is off, because the music note was turned off here." : r.last === "waiting for a tap" ? "WWOZ starts with the first tap: browsers allow no sound before one."
+        : r.chosen === 0 ? "WWOZ is off, because the music note was turned off here." : r.chosen === undefined ? "WWOZ is off until the music note is tapped."
+        : r.last === "waiting for a tap" ? "WWOZ was on last time, so it starts with the first tap: browsers allow no sound before one."
         : !r.wanted ? "WWOZ waits for a tap on the music note, because this phone's data saver is on." : `WWOZ is off${r.last ? `: ${r.last}` : ""}.`;
     };
     const open = (v) => { if (v) { her(); oz(); } panel.hidden = !v; tab.setAttribute("aria-expanded", String(v)); };
