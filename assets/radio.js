@@ -19,10 +19,18 @@
 //    a different app or webpage, leaving our calendar open in the background, I would like WWOZ broadcast to pause, and only
 //    continue when they bring our app/webpage back on-screen again"). The connection closes meanwhile, so nothing is downloaded.
 //    If the phone stops it with the calendar on screen (a call), it stays off until the next tap on the note.
-//  - The address is the one WWOZ gives out on its help page (wwoz.org/programs/streams), then its stream servers'. Only sound
-//    comes from there, never code: the page's security policy names them under media-src.
+//  - The address is the one WWOZ gives out on its help page (wwoz.org/programs/streams), then its stream servers', the second
+//    being the one its own web player uses. Only sound comes from there, never code: the page's security policy names them.
+//  - On computers the sound is handed over piece by piece (pour), because Microsoft Edge takes in a whole megabyte, almost a minute
+//    of radio, before it starts an ordinary player: 53 seconds on Adam's laptop, against 1.3 this way (2026-12-30, "the WWOZ feed
+//    didn't work on the laptop"). Phones start the ordinary way at once, so they keep it, with the other way behind it.
 const Radio = (() => {
-  const FROM = ["https://wwoz.org/listen/hi", "https://wwoz-sc.streamguys1.com/wwoz-hi.mp3", "https://wwoz-sc.streamguys.com/wwoz-hi.mp3"];
+  const SERVERS = ["https://wwoz-sc.streamguys1.com/wwoz-hi.mp3", "https://wwoz.streamguys1.com/wwoz-hi.mp3"];
+  const plain = (url, wait = 15) => ({ url, wait }), poured = (url) => ({ url, wait: 15, pour: true });
+  const POURS = (() => { try { return MediaSource.isTypeSupported("audio/mpeg") && typeof ReadableStream === "function"; } catch { return false; } })();
+  const PLAIN = ["https://wwoz.org/listen/hi", ...SERVERS].map((u) => plain(u)), POUR = POURS ? SERVERS.map(poured) : [];
+  const WAYS = BY_MOUSE && POURS ? [...POUR, plain("https://wwoz.org/listen/hi", 75)] : [...PLAIN, ...POUR]; // the last one waits for Edge's megabyte
+  const ENOUGH = 100000; // after this long with no sound, it says so instead of going around again
   const KEY = "fm:radio", LOW = 0.04, NAME = "WWOZ 90.7 FM";
   const CSS = `
     #radio { position: absolute; z-index: 4; left: 43%; top: -5px; width: 14%; height: calc(100% + 5px); display: flex; align-items: flex-end; justify-content: center; padding: 0 0 7px; border: 0; background: none; color: #581c87; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
@@ -58,7 +66,8 @@ const Radio = (() => {
   const save = (o) => { Object.assign(here, o); try { localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...o })); } catch { /* storage blocked */ } };
   let button = null, sound = null, state = "off"; // off, wait (connecting) or on
   let asked = false; // tapped on, this visit
-  let from = 0, turn = 0, tries = 0, away = false, gaveUp = false, hushed = false, last = ""; // last: what went wrong, for the test copy
+  let from = 0, turn = 0, tries = 0, began = 0, away = false, gaveUp = false, hushed = false, last = ""; // last: what went wrong, for the test copy
+  let flow = null; // while it's poured: what stops it
   let grace = 0, stuck = 0, ramp = 0, unhush = 0;
   const chosen = () => saved().on; // 1 or 0 once somebody has tapped the note, else undefined
   const thrifty = () => !!(navigator.connection && navigator.connection.saveData);
@@ -121,6 +130,7 @@ const Radio = (() => {
   }
   function cut() { // the connection closes, so nothing more is downloaded
     clearTimeout(grace); clearTimeout(stuck);
+    if (flow) { flow.abort(); flow = null; }
     if (!sound) return;
     sound.pause();
     sound.removeAttribute("src");
@@ -130,7 +140,7 @@ const Radio = (() => {
     sound = new Audio();
     sound.preload = "none";
     const live = () => !!sound.getAttribute("src");
-    const patience = () => { clearTimeout(stuck); stuck = setTimeout(() => { if (live() && state !== "off") lost("no sound for 15 seconds"); }, 15000); };
+    const patience = () => { const { wait } = WAYS[from]; clearTimeout(stuck); stuck = setTimeout(() => { if (live() && state !== "off") lost(`no sound for ${wait} seconds`); }, wait * 1000); };
     sound.addEventListener("playing", () => {
       if (!live() || state === "off") return;
       clearTimeout(stuck); tries = 0; gaveUp = false; last = ""; state = "on"; draw(); session();
@@ -144,12 +154,38 @@ const Radio = (() => {
     sound.addEventListener("pause", () => { if (live() && state === "on") { state = "off"; last = "the phone paused it"; draw(); } });
     sound.addEventListener("play", () => { if (live() && state === "off") { state = "wait"; draw(); } });
   }
+  // The sound piece by piece: a minute behind is dropped, and after a hiccup it catches up with the live program
+  function pour(url, me) {
+    const stop = (flow = new AbortController()), box = new MediaSource(), link = URL.createObjectURL(box), mine = () => me === turn && !stop.signal.aborted;
+    const settled = (part) => new Promise((ok, no) => { part.addEventListener("updateend", ok, { once: true }); part.addEventListener("error", () => no(new Error("not sound")), { once: true }); });
+    box.addEventListener("sourceopen", async () => {
+      URL.revokeObjectURL(link);
+      try {
+        const part = box.addSourceBuffer("audio/mpeg"), r = await fetch(url, { signal: stop.signal, cache: "no-store", credentials: "omit" });
+        if (!r.ok || !/^audio\//.test(r.headers.get("content-type") || "")) throw new Error(`answer ${r.status}`);
+        for (const reader = r.body.getReader(); mine();) {
+          const { done, value } = await reader.read();
+          if (done) throw new Error("the stream ended");
+          if (!mine()) return;
+          part.appendBuffer(value);
+          await settled(part);
+          if (!mine() || !part.buffered.length) continue;
+          const at = sound.currentTime, end = part.buffered.end(part.buffered.length - 1);
+          if (end - at > 45) sound.currentTime = end - 4;
+          if (at - part.buffered.start(0) > 120) { part.remove(0, at - 60); await settled(part); }
+        }
+      } catch (e) { if (mine() && state !== "off") lost(e.message || e.name); }
+    }, { once: true });
+    return link;
+  }
   async function start(tapped) {
     const me = ++turn;
     clearTimeout(grace);
     if (!sound) make();
     state = "wait"; draw();
-    sound.src = FROM[from];
+    if (!tries) began = performance.now();
+    if (flow) { flow.abort(); flow = null; }
+    sound.src = WAYS[from].pour ? pour(WAYS[from].url, me) : WAYS[from].url;
     sound.muted = false;
     level(hushed ? LOW : tapped ? 1 : 0, 0); // by itself it fades in, once it plays
     try { await sound.play(); } catch (e) {
@@ -158,12 +194,12 @@ const Radio = (() => {
       lost(e.name);
     }
   }
-  function lost(why) { // the next address, twice around, then it gives up
+  function lost(why) { // the next way, twice around, then it gives up
     turn++;
-    last = `${why} (${FROM[from]})`;
+    last = `${why} (${WAYS[from].pour ? "poured, " : ""}${WAYS[from].url})`;
     cut();
-    from = (from + 1) % FROM.length;
-    if (++tries < FROM.length * 2) { state = "wait"; draw(); clearTimeout(stuck); stuck = setTimeout(() => { if (state === "wait") start(); }, tries < FROM.length ? 0 : 4000); return; }
+    from = (from + 1) % WAYS.length;
+    if (++tries < WAYS.length * 2 && performance.now() - began < ENOUGH) { state = "wait"; draw(); clearTimeout(stuck); stuck = setTimeout(() => { if (state === "wait") start(); }, tries < WAYS.length ? 0 : 4000); return; }
     tries = 0; state = "off"; draw();
     gaveUp = true;
     if (chosen() === 1) say(`${NAME} can't be reached right now. ${tapWords("Tap")} the music note to try again.`);
@@ -232,5 +268,5 @@ const Radio = (() => {
     if (document.readyState === "complete") go(); else addEventListener("load", go, { once: true });
     firstTap();
   }
-  return { place, _status: () => ({ tip: tip ? tip.textContent : "", state, chosen: chosen(), wanted: wanted(), hushed, volume: sound ? (sound.muted ? 0 : sound.volume) : null, last, armed }) };
+  return { place, _status: () => ({ tip: tip ? tip.textContent : "", state, chosen: chosen(), wanted: wanted(), hushed, volume: sound ? (sound.muted ? 0 : sound.volume) : null, last, armed, way: WAYS[from].pour ? "poured" : "plain", from: WAYS[from].url }) };
 })();
