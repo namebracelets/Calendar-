@@ -1,7 +1,7 @@
 // A small map of our own, for Traffic & Weather (Adam, 2026-12-30: "that would be great if it were more of a citywide (but zoomable)
 // map"). It lays out ordinary map pictures (square tiles, 256 points wide), so no other site's code runs in the app. Drag to move it,
 // pinch, double-tap, or use the wheel or the + and - buttons to zoom; the arrow keys work too. Over the pictures it can draw:
-//  - layers of see-through pictures, such as the radar (one per moment, shown one at a time);
+//  - layers of see-through pictures, such as the radar (one per moment, shown one at a time), or squares the page draws itself (its forecast);
 //  - lines (streets, routes, closures), whose width stays the same however far it's zoomed;
 //  - pins, which are real buttons.
 // A still one (live: false) sits in a page that scrolls: it doesn't take the finger, and a tap on it can open a bigger one.
@@ -12,8 +12,8 @@ const TileMap = (() => {
     .mp-set, .mp-level, .mp-pins { position: absolute; left: 0; top: 0; }
     .mp-set, .mp-pins { width: 0; height: 0; }
     .mp-level { transform-origin: 0 0; }
-    .mp-level img { position: absolute; display: block; max-width: none; width: 256px; height: 256px; opacity: 0; transition: opacity .18s; pointer-events: none; }
-    .mp-level img.in { opacity: 1; }
+    .mp-level img, .mp-level canvas { position: absolute; display: block; max-width: none; width: 256px; height: 256px; opacity: 0; transition: opacity .18s; pointer-events: none; }
+    .mp-level .in { opacity: 1; }
     .mp-base { filter: saturate(.55) brightness(1.04) contrast(.94); }
     .mp-smooth img { image-rendering: auto; }
     .mp svg.mp-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
@@ -50,15 +50,59 @@ const TileMap = (() => {
     const marks = new Map(); // id → { x, y, el }
 
     // ---------------------------------------------------------------- pictures
-    function layer({ url, top, cls = "", show = true, opacity = 1, low = 0 }) { // top: the closest pictures there are; past that they're enlarged
-      const el = document.createElement("div"), levels = new Map(), s = { url, el, levels, top, low, show, opacity, set(o) { Object.assign(s, o); el.style.opacity = s.show ? String(s.opacity) : "0"; if (s.show || s.ahead) fill(s); }, end() { el.remove(); sets.splice(sets.indexOf(s), 1); }, wait: () => [...levels.values()].some((l) => l.z === want(s) && [...l.tiles.values()].some((t) => !t.done)) };
+    // url: where its pictures are, with {z}, {x} and {y} in it, or a function that gives a square's address. paint: instead of pictures, draws one square
+    // itself (paint(ctx, z, x, y)); redraw() draws them all again. top: the closest pictures there are; past that they're enlarged
+    function layer({ url = "", paint = null, top, cls = "", show = true, opacity = 1, low = 0 }) {
+      const el = document.createElement("div"), levels = new Map(), here = () => { const l = levels.get(want(s)); return l ? [...l.tiles.values()] : []; };
+      const s = { url, paint, el, levels, top, low, show, opacity, ahead: false,
+        set(o) { Object.assign(s, o); el.style.opacity = s.show ? String(s.opacity) : "0"; if (s.show || s.ahead) fill(s); },
+        redraw() { for (const l of levels.values()) for (const t of l.tiles.values()) if (t.draw) t.draw(); },
+        wait: () => here().filter((t) => !t.done).length, // still on their way
+        bad: () => here().filter((t) => t.bad).length, // didn't come (they're asked for again now and then). changed: told when all have come or not
+        end() { for (const l of levels.values()) empty(l); el.remove(); sets.splice(sets.indexOf(s), 1); } };
       el.className = `mp-set ${cls}`;
+      el.dataset.from = typeof url === "function" ? url(0, 0, 0) : url || "drawn here";
       el.style.opacity = show ? String(opacity) : "0";
       into.insertBefore(el, lines.parentNode ? lines : null);
       sets.push(s);
       return s;
     }
     const want = (s) => clamp(Math.round(z), s.low, Math.min(s.top, max));
+    const empty = (l) => { for (const t of l.tiles.values()) drop(t); l.tiles.clear(); };
+    function drop(t) { clearTimeout(t.hold); t.gone = true; if (t.img.tagName === "IMG") { t.img.onload = t.img.onerror = null; if (!t.done) t.img.removeAttribute("src"); } t.img.remove(); }
+    // One picture of a layer. One that fails, or that hasn't come after nine seconds, is asked for again, twice; then every half minute while it's needed
+    function fetchOne(s, l, t, from, left, top) {
+      let tries = 0;
+      const start = () => {
+        if (t.gone) return;
+        clearTimeout(t.hold);
+        const img = new Image(), old = t.img;
+        img.alt = "";
+        img.draggable = false;
+        img.decoding = "async";
+        img.referrerPolicy = "strict-origin-when-cross-origin"; // OpenStreetMap turns away pages that don't say which site they are
+        img.style.left = left;
+        img.style.top = top;
+        img.onload = () => { clearTimeout(t.hold); t.done = true; t.bad = false; img.classList.add("in"); tidy(s); };
+        img.onerror = () => again(1200 * tries);
+        if (old) old.replaceWith(img); else l.el.appendChild(img);
+        t.img = img;
+        tries++;
+        t.hold = setTimeout(() => again(0), 9000);
+        img.src = from;
+      };
+      const again = (ms) => {
+        if (t.gone) return;
+        clearTimeout(t.hold);
+        t.img.onload = t.img.onerror = null;
+        t.img.removeAttribute("src"); // given up first, and a moment later asked for anew: the browser would hang on to the one that's stuck
+        if (tries % 3) { t.hold = setTimeout(start, Math.max(150, ms)); return; }
+        t.done = t.bad = true;
+        t.hold = setTimeout(start, 30000);
+        tidy(s);
+      };
+      start();
+    }
     function fill(s) {
       if (!W || gone) return;
       const lz = want(s), n = 2 ** lz, k = 2 ** (z - lz), size = SIZE * k;
@@ -66,20 +110,20 @@ const TileMap = (() => {
       if (!l) { l = { z: lz, el: document.createElement("div"), tiles: new Map() }; l.el.className = "mp-level"; l.el.style.zIndex = String(lz); s.levels.set(lz, l); s.el.appendChild(l.el); place(s, l); }
       const ax = Math.floor((x * n * SIZE * k - W / 2) / size), bx = Math.floor((x * n * SIZE * k + W / 2) / size), ay = Math.max(0, Math.floor((y * n * SIZE * k - H / 2) / size)), by = Math.min(n - 1, Math.floor((y * n * SIZE * k + H / 2) / size));
       for (let ty = ay; ty <= by; ty++) for (let tx = ax; tx <= bx; tx++) {
-        const key = `${tx}/${ty}`;
+        const key = `${tx}/${ty}`, col = ((tx % n) + n) % n, left = `${(tx - l.ox) * SIZE}px`, top = `${(ty - l.oy) * SIZE}px`;
         if (l.tiles.has(key)) continue;
-        const img = new Image(), t = { img, done: false };
-        img.alt = "";
-        img.draggable = false;
-        img.decoding = "async";
-        img.referrerPolicy = "strict-origin-when-cross-origin"; // OpenStreetMap turns away pages that don't say which site they are
-        img.style.left = `${(tx - l.ox) * SIZE}px`;
-        img.style.top = `${(ty - l.oy) * SIZE}px`;
-        img.onload = () => { t.done = true; img.classList.add("in"); tidy(s); };
-        img.onerror = () => { t.done = t.bad = true; tidy(s); };
-        img.src = s.url.replace("{z}", lz).replace("{x}", ((tx % n) + n) % n).replace("{y}", ty);
+        const t = { img: null, done: false, bad: false };
         l.tiles.set(key, t);
-        l.el.appendChild(img);
+        if (s.paint) {
+          const c = (t.img = document.createElement("canvas")), ctx = c.getContext("2d");
+          c.width = c.height = SIZE;
+          c.className = "in";
+          c.style.left = left;
+          c.style.top = top;
+          (t.draw = () => s.paint(ctx, lz, col, ty))();
+          t.done = true;
+          l.el.appendChild(c);
+        } else fetchOne(s, l, t, typeof s.url === "function" ? s.url(lz, col, ty) : s.url.replace("{z}", lz).replace("{x}", col).replace("{y}", ty), left, top);
       }
       tidy(s);
     }
@@ -87,9 +131,9 @@ const TileMap = (() => {
     function tidy(s) {
       const lz = want(s), now = s.levels.get(lz);
       if (!now || [...now.tiles.values()].some((t) => !t.done)) return;
-      for (const [k, l] of s.levels) if (k !== lz) { l.el.remove(); s.levels.delete(k); }
-      if (now.tiles.size > 90) for (const [key, t] of now.tiles) { const [tx, ty] = key.split("/").map(Number), px = (tx + 0.5) / 2 ** lz - x, py = (ty + 0.5) / 2 ** lz - y, far = (Math.max(W, H) * 1.6) / (SIZE * 2 ** z); if (Math.abs(px) > far || Math.abs(py) > far) { t.img.remove(); now.tiles.delete(key); } }
-      if (s.ready) { const f = s.ready; s.ready = null; f(); }
+      if (s.changed) s.changed();
+      for (const [k, l] of s.levels) if (k !== lz) { empty(l); l.el.remove(); s.levels.delete(k); }
+      if (now.tiles.size > 90) for (const [key, t] of now.tiles) { const [tx, ty] = key.split("/").map(Number), px = (tx + 0.5) / 2 ** lz - x, py = (ty + 0.5) / 2 ** lz - y, far = (Math.max(W, H) * 1.6) / (SIZE * 2 ** z); if (Math.abs(px) > far || Math.abs(py) > far) { drop(t); now.tiles.delete(key); } }
     }
     function place(s, l) {
       const n = 2 ** l.z, k = 2 ** (z - l.z);
@@ -241,7 +285,7 @@ const TileMap = (() => {
       look(a, b, nz, quick) { [x, y] = flat(a, b); if (nz !== undefined) z = clamp(nz, min, max); if (quick) { draw(); settle(); } else go(); },
       // The whole of some places, with a margin
       show(list, pad = 30) { if (!list.length || !W) return; const f = list.map(([a, b]) => flat(a, b)), xs = f.map((p) => p[0]), ys = f.map((p) => p[1]), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys); x = (Math.max(...xs) + Math.min(...xs)) / 2; y = (Math.max(...ys) + Math.min(...ys)) / 2; z = clamp(Math.min(Math.log2((W - 2 * pad) / (SIZE * (w || 1e-9))), Math.log2((H - 2 * pad) / (SIZE * (h || 1e-9)))), min, Math.min(max, 16)); draw(); settle(); },
-      end() { gone = true; if (seen) seen.disconnect(); cancelAnimationFrame(gliding); cancelAnimationFrame(raf); clearTimeout(rest); }, _sets: sets };
+      end() { gone = true; for (const s of [...sets]) s.end(); if (seen) seen.disconnect(); cancelAnimationFrame(gliding); cancelAnimationFrame(raf); clearTimeout(rest); }, _sets: sets };
   }
   return { make, _flat: flat, _round: round };
 })();

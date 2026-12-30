@@ -24,12 +24,13 @@ CONNECT["test.html"] = CONNECT["index.html"]                      # the test cop
 MEDIA = {"test.html": {"wwoz.org", "www.wwoz.org", "*.streamguys1.com", "*.streamguys.com"}}
 # The Traffic & Weather page on the test copy (Adam, 2026-12-30): street and radar pictures, the city's 911 list, the state's roadwork list and
 # the parade routes, as pictures and figures only; and Waze's live map, in a closed frame of its own that opens only when somebody asks for it
-ROADS = {"tile.openstreetmap.org", "mesonet.agron.iastate.edu", "eocgis.nola.gov:6443", "maps.dotd.la.gov", "services.arcgis.com"}
-CONNECT["test.html"] = CONNECT["test.html"] | ROADS - {"tile.openstreetmap.org"}
-PICTURES = {"test.html": {"tile.openstreetmap.org", "mesonet.agron.iastate.edu"}}
+# (since t22 the radar is the Weather Service's own picture, and its forecast is read from NOAA's public files, as numbers)
+ROADS = {"tile.openstreetmap.org", "opengeo.ncep.noaa.gov", "noaa-hrrr-bdp-pds.s3.amazonaws.com", "eocgis.nola.gov:6443", "maps.dotd.la.gov", "services.arcgis.com"}
+PICTURES = {"test.html": {"tile.openstreetmap.org", "opengeo.ncep.noaa.gov"}}
+CONNECT["test.html"] = CONNECT["test.html"] | ROADS - PICTURES["test.html"]
 FRAMES = {"test.html": {"embed.waze.com", "www.waze.com"}}
 FRAME = {"test-files/traffic.js": ('const WAZE = "https://embed.waze.com/iframe?zoom=', "f.src = WAZE;", 'f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");', 'f.setAttribute("allow", "");')}
-TEST_HOSTS = {h.split(":")[0] for h in ROADS} | FRAMES["test.html"] | {"www.openstreetmap.org", "nola.gov", "streetwise.nola.gov", "ready.nola.gov", "511la.org"} # the last five are links
+TEST_HOSTS = {h.split(":")[0] for h in ROADS} | FRAMES["test.html"] | {"www.openstreetmap.org", "nola.gov", "streetwise.nola.gov", "ready.nola.gov", "511la.org", "radar.weather.gov"} # the last six are links
 KINDS = {".html", ".js", ".css", ".json", ".md", ".svg", ".png", ".webp", ".webmanifest", ".csv", ".gs", ".mjs", ".py", ".yml",
          ".pem", ".txt", ".nojekyll"}                             # .webp: Claudia's pictures (2026-12-26)
 # Scripts that may add one script to their page, and which: the admin page its Excel reader; the test copy's question window

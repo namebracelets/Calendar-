@@ -4,7 +4,8 @@
 //  - It's drawn here, so there are no picture files. Everything that moves is a layer of its own, moved by the browser's own animations
 //    (transform and opacity only), so the page itself does no work while it runs, and it rests while nobody can see it.
 //  - It holds still for people who ask for less motion.
-//  - On the smallest iPhones the box is wider than tall: then the numbers share one line above the cars.
+//  - It's the same upright picture on every calendar (Adam, 2026-12-30: "Can we please use the square version on every calendar layout"). Where
+//    the calendar's squares are low, it gives up some road and sky: the numbers, the houses and the cars move closer together.
 // Drawn on 160 x 164 points. Cars head right: the ground is y = 0 and the back bumper x = 0.
 const Street = (() => {
   const CSS = `
@@ -74,8 +75,12 @@ const Street = (() => {
   // w, h: its size on screen; temp, line: "64°" and "Rain 2 PM"; night, rain, cloudy: the light it's in
   function make({ w, h, temp = "", line = "", night = false, rain = false, cloudy = false }) {
     if (!document.getElementById("street-css")) { const st = document.createElement("style"); st.id = "street-css"; st.textContent = CSS; document.head.appendChild(st); }
-    const wide = w / h > 1.25, k = wide ? h / 84 : Math.max(w / 160, h / 164), X0 = wide ? -9 : (160 - w / k) / 2, Y0 = wide ? 68.5 : (164 - h / k) / 2;
-    const G = wide ? 142 : 143, LANE = wide ? 149.5 : 153, vw = w / k, vh = h / k;
+    const k = Math.max(w / 160, h / 164), X0 = (160 - w / k) / 2, vw = w / k, vh = h / k, low = vh < 146; // k: points on screen for one here; vw and vh: how much of the picture shows
+    const G = low ? 142 : 143, LANE = low ? 149.5 : 153, Y0 = low ? 152.5 - vh : (164 - vh) / 2;
+    // The numbers, top left: as they are in the tall picture, or as large as fits above the cars' roofs
+    const side = low ? Math.max(4, 5 * k) : Math.max(6, (8 - X0) * k), top = low ? 2 : (13 - Y0) * k, air = (G - 39.5 - Y0) * k - top, size = low ? Math.min(43 * k, air * 0.62) : 43 * k; // side also keeps them clear of the frame
+    // Where the picture is low, what's in the sky comes down with its top edge, and stays above the second line
+    const q = low ? Math.max(0.5, Math.min(1, (top + size * 0.95) / k / 57)) : 1, hang = (inner) => (low ? `<g transform="translate(${n(154 * (1 - q))} ${n(Y0 + 1)}) scale(${n(q)})">${inner}</g>` : inner);
     const layer = (x, y, lw, lh, inner, cls = "", more = "") => `<svg class="${cls}" viewBox="${n(x)} ${n(y)} ${n(lw)} ${n(lh)}" style="left:${n((x - X0) * k)}px;top:${n((y - Y0) * k)}px;width:${n(lw * k)}px;height:${n(lh * k)}px;${more}" aria-hidden="true">${inner}</svg>`;
     const whole = (inner, cls) => layer(X0, Y0, vw, vh, inner, cls);
     const sky = SKY[night ? (rain ? "wetnight" : "night") : rain ? "rain" : cloudy ? "cloudy" : "day"], c = ROAD[night ? "night" : rain ? "rain" : "day"], g = id();
@@ -84,16 +89,17 @@ const Street = (() => {
     el.style.cssText = `width:${w}px;height:${h}px`;
     const parts = [];
     parts.push(whole(`<defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs><rect x="${n(X0)}" y="${n(Y0)}" width="${n(vw)}" height="${n(Math.min(vh, 118 - Y0))}" fill="url(#${g})"/>`));
-    if (!wide) {
-      if (night && !rain) parts.push(whole(`<g fill="#fff">${[[104, 58], [148, 64], [96, 12], [152, 10], [92, 74], [122, 70], [60, 80], [18, 82]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 2 ? 0.9 : 1.2}" opacity=".85"/>`).join("")}</g><path d="M128 14a20 20 0 1 0 14 32 17 17 0 0 1-14-32z" fill="#ffe9a8"/>${cloudy ? cloud(98, 34, 0.7, "#6b7bb0") : ""}`));
-      else if (rain) parts.push(whole(night ? cloud(88, 6, 1.12, "#56637f") + cloud(120, 26, 0.8, "#6e7c99") : cloud(88, 6, 1.12, "#c3cedb") + cloud(120, 26, 0.8, "#e3e9f0")));
-      else if (cloudy) parts.push(whole(cloud(84, 6, 0.95, "#dfe8f1") + cloud(108, 24, 0.82, "#fff")));
+    {
+      if (night && !rain) parts.push(whole(hang(`<g fill="#fff">${[[104, 58], [148, 64], [96, 12], [152, 10], [92, 74], [122, 70], [60, 80], [18, 82]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 2 ? 0.9 : 1.2}" opacity=".85"/>`).join("")}</g><path d="M128 14a20 20 0 1 0 14 32 17 17 0 0 1-14-32z" fill="#ffe9a8"/>${cloudy ? cloud(98, 34, 0.7, "#6b7bb0") : ""}`)));
+      else if (rain) parts.push(whole(hang(night ? cloud(88, 6, 1.12, "#56637f") + cloud(120, 26, 0.8, "#6e7c99") : cloud(88, 6, 1.12, "#c3cedb") + cloud(120, 26, 0.8, "#e3e9f0"))));
+      else if (cloudy) parts.push(whole(hang(cloud(84, 6, 0.95, "#dfe8f1") + cloud(108, 24, 0.82, "#fff"))));
       else {
-        parts.push(layer(98, 0, 50, 50, Array.from({ length: 10 }, (_, i) => `<rect x="121.600" y="2.300" width="2.800" height="5.900" rx="1.400" fill="#ffc72c" transform="rotate(${36 * i} 123 25)"/>`).join(""), "st-spin", "", "").replace('class="st-spin"', 'class="st-spin st-rays"'));
-        parts.push(whole(`<circle cx="123" cy="25" r="14" fill="#ffc72c"/><circle cx="123" cy="25" r="10.900" fill="#ffd95e"/>${cloud(92, 17, 0.87, "#fff")}`));
+        const [sx, sy, ss] = low ? [154 * (1 - q) + 98 * q, Y0 + 1, 50 * q] : [98, 0, 50];
+        parts.push(layer(sx, sy, ss, ss, hang(Array.from({ length: 10 }, (_, i) => `<rect x="121.600" y="2.300" width="2.800" height="5.900" rx="1.400" fill="#ffc72c" transform="rotate(${36 * i} 123 25)"/>`).join("")), "st-spin st-rays"));
+        parts.push(whole(hang(`<circle cx="123" cy="25" r="14" fill="#ffc72c"/><circle cx="123" cy="25" r="10.900" fill="#ffd95e"/>${cloud(92, 17, 0.87, "#fff")}`)));
       }
     }
-    parts.push(layer(-8, 72, 360, 41, town(night), "st-move st-town", wide ? "opacity:.38" : rain ? "opacity:.6" : ""));
+    parts.push(layer(-8, 72, 360, 41, town(night), "st-move st-town", low ? `opacity:${n(Math.max(0.4, (rain ? 0.6 : 1) - (146 - vh) / 60))}` : rain ? "opacity:.6" : ""));
     if (rain) for (let i = 0; i < 3; i++) parts.push(whole(DROPS.filter((_, j) => j % 3 === i).map(([x, y]) => `<rect x="${x}" y="${y}" width="2.400" height="11" rx="1.200" fill="#e3effc" transform="rotate(14 ${x} ${y})"/>`).join(""), "st-move st-rain"));
     parts.push(whole(`<rect x="${n(X0)}" y="112" width="${n(vw)}" height="60" fill="${c[0]}"/><rect x="${n(X0)}" y="112" width="${n(vw)}" height="5" fill="${c[2]}"/><rect x="${n(X0)}" y="117" width="${n(vw)}" height="2" fill="#0b0f17" opacity=".35"/><rect x="${n(X0)}" y="119" width="${n(vw)}" height="14" fill="${c[1]}" opacity=".5"/>`));
     parts.push(layer(-20, LANE - 1.7, 560, 3.4, `<path d="M-20 ${LANE}h560" stroke="#ffc72c" stroke-width="3.400" stroke-dasharray="18 11" stroke-dashoffset="-3"/>`, "st-move st-lane"));
@@ -103,17 +109,14 @@ const Street = (() => {
       const [sx, sy, sh] = car.stop;
       parts.push(`<span class="st-car st-move ${cls}" style="left:0;top:0;width:100%;height:100%">${whole(`${rain ? `<g opacity=".2" transform="translate(${n(x)} ${G + 2}) scale(${S} ${n(-S * 0.42)})">${car.svg}</g>` : ""}<g transform="translate(${n(x)} ${G}) scale(${S})">${car.svg}</g>`)}${wheels}${braking ? whole(`<g transform="translate(${n(x)} ${G}) scale(${S})"><rect x="${sx}" y="${sy}" width="3.900" height="${sh}" rx="1.300" fill="#ff3b30"/>${glow(sx + 0.8, sy + sh / 2, 8, "#ff2d2d", 0.7)}</g>`, "st-stop") : ""}</span>`);
     }
-    const side = Math.max(6, (8 - X0) * k); // clear of the frame
-    parts.push(wide ? `<b style="left:${n(Math.max(5.5, w * 0.06))}px;top:${n(h * 0.09)}px;font-size:${n(h * 0.37)}px">${temp}</b><i></i>` : `<b style="left:${n(side)}px;top:${n((13 - Y0) * k)}px;font-size:${n(43 * k)}px">${temp}</b><i></i>`);
+    parts.push(`<b style="left:${n(side)}px;top:${n(top)}px;font-size:${n(size)}px">${temp}</b><i></i>`);
     el.innerHTML = parts.join("");
     const big = el.querySelector("b"), small = el.querySelector("i");
     function say(t, l) {
       big.textContent = t;
       small.textContent = l;
-      if (wide) { // beside the temperature
-        const px = Math.max(8, Math.min(h * 0.25, (w * 0.9 - h * 0.37 * 0.62 * t.length) / (Math.max(5, l.length) * 0.56)));
-        small.style.cssText = `right:${n(Math.max(5.5, w * 0.06))}px;top:${n(h * 0.09 + h * 0.37 * 0.5 - px * 0.52)}px;font-size:${n(px)}px`;
-      } else small.style.cssText = `left:${n(side + 0.8)}px;top:${n((54 - Y0) * k)}px;font-size:${n(Math.min(20 * k, (w - 2 * side) / (Math.max(6, l.length) * 0.54)))}px`;
+      const fits = (w - 2 * side) / (Math.max(6, l.length) * 0.54), px = Math.min(fits, low ? Math.max(7.6, Math.min(20 * k, air - size)) : 20 * k);
+      small.style.cssText = `left:${n(side + 0.8)}px;top:${n(low ? top + size * 0.95 : (54 - Y0) * k)}px;font-size:${n(px)}px`;
     }
     say(temp, line);
 
@@ -134,7 +137,7 @@ const Street = (() => {
     }
     const calm = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
     let on = false;
-    return { el, say, wide, moving: () => on, play() { if (calm || on) return; start(); on = true; runs.forEach((r) => r.play()); }, pause() { if (!on) return; on = false; runs.forEach((r) => r.pause()); }, end() { runs.forEach((r) => r.cancel()); runs = []; on = false; }, _at: (u) => { start(); runs.forEach((r) => { r.pause(); r.currentTime = u * T; }); } };
+    return { el, say, low, moving: () => on, play() { if (calm || on) return; start(); on = true; runs.forEach((r) => r.play()); }, pause() { if (!on) return; on = false; runs.forEach((r) => r.pause()); }, end() { runs.forEach((r) => r.cancel()); runs = []; on = false; }, _at: (u) => { start(); runs.forEach((r) => { r.pause(); r.currentTime = u * T; }); } };
   }
   return { make };
 })();
