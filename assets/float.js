@@ -59,13 +59,14 @@ const Floaters = (() => {
   const still = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   let rooms = []; // what's running now
 
-  // How big each window is in an area of W by H with n windows in it. Claudia is upright (square where the squares are low), and so is Traffic &
-  // Weather, except where the squares are low: there it's wider than tall, so that its numbers fit
-  const SHARE = [0, 0.72, 0.42, 0.34], WIDE = 78;
+  // How big each window is in an area of W by H with n windows in it. Claudia and Traffic & Weather are the same size: upright, or square where
+  // the calendar's squares are low (Adam, 2026-12-30: "use the square version on every calendar layout")
+  const SHARE = [0, 0.72, 0.42, 0.34];
   const inside = (H) => H - 2 * Math.max(2, Math.round(H * 0.025));
+  const upright = (W, H, n) => { const h = inside(H); return Math.round(Math.min(h * (h < 80 ? 1 : 0.8), W * SHARE[n])); };
   const widthOf = {
-    claudia: (W, H, n) => { const h = inside(H); return Math.round(Math.min(h * (h < 80 ? 1 : 0.8), W * SHARE[n])); },
-    tw: (W, H, n) => { const h = inside(H); return Math.round(h < 80 ? Math.max(Math.min(WIDE, W * 0.8), Math.min(h * 1.5, W * SHARE[n])) : Math.min(h * 0.8, W * SHARE[n])); },
+    claudia: upright,
+    tw: upright,
     app: (W, H) => { const { cap, dot } = appSize(H); return Math.ceil(Math.max(dot + 4, cap * 5.9 + 8)); },
   };
   const appSize = (H) => { const cap = Math.max(8, Math.min(12, H * 0.13)); return { cap, dot: Math.round(Math.max(24, Math.min(64, H - 8 - cap * 1.15 - 8))) }; };
@@ -142,12 +143,12 @@ const Floaters = (() => {
   // The street under the real weather. Its numbers and its light are kept up to date (assets/traffic.js, face)
   let scene = null;
   function makeTraffic(W, H, n) {
-    const b = document.createElement("button"), h = inside(H), w = widthOf.tw(W, H, n), two = w < 72; // two: its name on two lines
-    const px = two ? Math.max(8, Math.min(12, (w - 5) / 5.3)) : Math.max(7.8, Math.min(13, (w - 6) / 8.9)), band = Math.round(px * 1.12 * (two ? 2 : 1) + 4);
+    const b = document.createElement("button"), h = inside(H), w = widthOf.tw(W, H, n), name = w >= 72 ? "Traffic &amp; Weather" : w >= 56 ? "Traffic &amp;<br>Weather" : "Traffic"; // the smallest iPhones have room for one word
+    const px = w >= 72 ? Math.max(7.8, Math.min(13, (w - 6) / 8.9)) : w >= 56 ? Math.max(8, Math.min(12, (w - 5) / 5.3, h * 0.135)) : Math.max(8, Math.min(10, w * 0.18)), band = Math.round(px * 1.12 * (/br/.test(name) ? 2 : 1) + 4);
     b.type = "button";
     b.className = "fl fl-tw";
     b.style.cssText = `width:${w}px;height:${h}px`;
-    b.innerHTML = `<span class="fl-pic"></span><span class="fl-band" style="font-size:${px.toFixed(1)}px;height:${band}px">Traffic &amp;${two ? "<br>" : " "}Weather</span>`;
+    b.innerHTML = `<span class="fl-pic"></span><span class="fl-band" style="font-size:${px.toFixed(1)}px;height:${band}px">${name}</span>`;
     b.addEventListener("click", () => { if (typeof Traffic !== "undefined") Traffic.open(); });
     scene = { b, w, h: h - band, street: null, kind: "" };
     face();
