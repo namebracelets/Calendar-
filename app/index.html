@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Get the app · French Market Foot Traffic</title>
-  <meta name="description" content="Put the French Market calendar on your home screen: free, no app store, no account.">
+  <meta name="description" content="Put the French Market calendar on your home screen: free, no app store, no account, and your reports and settings stay saved.">
   <meta property="og:title" content="Get the French Market calendar app">
-  <meta property="og:description" content="Put the French Market calendar on your home screen: free, no app store, no account.">
+  <meta property="og:description" content="Put the French Market calendar on your home screen: free, no app store, no account, and your reports and settings stay saved.">
   <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="../manifest.webmanifest">
   <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
@@ -41,6 +41,8 @@
     .checks { list-style: none; padding: 0; margin: 14px 0 18px; display: grid; gap: 7px; }
     .checks li { display: flex; gap: 9px; align-items: flex-start; font-size: 16px; }
     .checks li::before { content: "✓"; flex: none; width: 22px; height: 22px; border-radius: 50%; background: #d1fae5; color: var(--green); font-weight: 800; font-size: 13px; display: grid; place-items: center; margin-top: 1px; }
+    .checks small { display: block; font-size: 14px; line-height: 1.35; color: var(--soft); }
+    @media (max-height: 640px) { main { padding-top: 12px; } .home { padding: 13px 16px 9px; } h1 { margin: 12px 0 6px; } .lead { margin-bottom: 8px; } .checks { gap: 4px; margin: 8px 0 12px; } } /* the button stays in view on the smallest iPhones */
     .big { display: block; width: 100%; min-height: 56px; border: 0; border-radius: 14px; background: var(--green); color: #fff; font-family: inherit; font-weight: 700; font-size: 19px; line-height: 1.2; cursor: pointer; box-shadow: 0 6px 16px rgba(6,78,59,.28); }
     .big:active { transform: translateY(1px); }
     .big:focus-visible, .link:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
@@ -89,8 +91,9 @@
       <p class="lead">Put the French Market calendar on your home screen. It opens with one tap, full screen, like any other app.</p>
       <ul class="checks">
         <li>Free, and nothing to download from an app store</li>
-        <li>No account, passwords or permissions</li>
-        <li>Your saved days come along</li>
+        <li>No account, passwords, or permissions</li>
+        <li>No tracking, ads, or notifications</li>
+        <li id="saved">Your saved days come along</li>
         <li>Remove it any time, like any other app</li>
       </ul>
       <button id="add" class="big" type="button">Add to my home screen</button>
@@ -108,7 +111,7 @@
     </details>
   </main>
   <div class="arrow" id="arrow" hidden>The ••• button is down here</div>
-  <script src="../assets/appmode.js?v=2026-12-29a"></script>
-  <script src="install.js?v=2026-12-29a"></script>
+  <script src="../assets/appmode.js?v=2026-12-30a"></script>
+  <script src="install.js?v=2026-12-30a"></script>
 </body>
 </html>

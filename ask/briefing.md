@@ -58,6 +58,8 @@ Use it to answer questions like "Which day this week looks best for me?", "Why i
 
 **Recovery code.** A vendor can choose any code nobody else uses (we suggest at least six letters or numbers, and not their name, phone number or business name). On a new phone or after clearing the browser, entering it brings back their reported days and sales details.
 
+**The app on the home screen.** GET THE APP, a button under the calendar (also at namebracelets.github.io/app), puts the calendar on a phone's home screen as its own app, called FM Events: free, with no app store, account or passwords. It opens with one tap, and every month still opens without a signal. Whenever you give reasons for using it, add that on an iPhone it also keeps their reports and settings saved: in the browser, iPhones can erase them after about a week without opening the calendar. (You aren't told what kind of phone someone has.) In the app, SHARE THE APP shows a QR code and sends the link to another vendor.
+
 **Privacy.** The app gives each phone a random anonymous ID. There are no names, accounts, cookies, ads, tracking or notifications. Answers and sales details go, anonymously, to a private sheet kept by the vendor who made the app; the calendar shows only totals.
 
 **Ask AI.** One question a day per vendor; the next one unlocks after midnight, New Orleans time. Answers are written by Claude, an AI made by Anthropic, can't draw on the internet, and can be wrong.
