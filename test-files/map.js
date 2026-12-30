@@ -10,7 +10,8 @@ const TileMap = (() => {
     .mp { position: relative; overflow: hidden; background: #dfe6ea; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
     .mp.live { touch-action: none; cursor: grab; } .mp.live.held { cursor: grabbing; }
     .mp-set, .mp-level, .mp-pins { position: absolute; left: 0; top: 0; }
-    .mp-set, .mp-pins { width: 0; height: 0; }
+    .mp-set { width: 100%; height: 100%; z-index: 0; overflow: hidden; pointer-events: none; } /* as large as the map: Safari cuts off what a see-through or filtered box holds outside its own size (2026-12-30) */
+    .mp-pins { width: 0; height: 0; }
     .mp-level { transform-origin: 0 0; }
     .mp-level img, .mp-level canvas { position: absolute; display: block; max-width: none; width: 256px; height: 256px; opacity: 0; transition: opacity .18s; pointer-events: none; }
     .mp-level .in { opacity: 1; }

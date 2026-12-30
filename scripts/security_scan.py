@@ -6,7 +6,7 @@ looks like:
   - code that builds code out of text, code hidden in a listing, or a page whose security policy was loosened;
   - a changed Excel reader, a new kind of file, or a GitHub job that is new, unpinned or allowed to do more.
 When a real change needs one of these, add it here in the same commit and say why.
-Usage: python3 -I scripts/security_scan.py <calendar repository> <short-address repository>"""
+Usage: python3 -I scripts/security_scan.py <calendar repository> <short-address repository> [<Claudia's repository>]"""
 import hashlib, json, os, re, subprocess, sys
 from html.parser import HTMLParser
 
@@ -67,6 +67,26 @@ LINES = {"events-click": "d60ef6e6259b988f307826b8d8478a41a25d120dc6a73b4a8200bf
          "soon": "365b4d9b88b41594e176bad2acab4d400b45de7565c18ecdf6bf57faffb5e039"}
 CLAUDIA |= {f"lines/{name}.mp3": sha for name, sha in LINES.items()}
 CLAUDIA = {f"{folder}/{name}": sha for folder in ("assets", "test-files") for name, sha in CLAUDIA.items()}
+# The rest of her voice runs from Adam's own repository at the same address (namebracelets/claudia, files only), so a change there would run in the
+# calendar too: every program of hers that the calendar can start there, by its SHA-256 (2026-12-30). Her files' names are never reused, so a new
+# version has a new name, and this list changes with the calendar
+HER = {"voice/bookv9.wasm": "747c3ac55910b3c99d65b11129fc0b345a558935b759375b0c17a3663b0f8552",
+       "voice/ear12.js": "137045a5de8a03588075933adcb82a0f17def79ff8c7cfdc9d11173836b2f22f",
+       "voice/engine12.js": "bfbff4f2faf16450c1bf9b2c3b12b3cfdf4626038c4c56144662842b7c196449",
+       "voice/lips8.js": "bf0c09003f8ce53a8ff7e8f480502948799c4681804975b4b7368f750ea8d5ca",
+       "voice/mind1v9.wasm": "db91f0d093d2a515fb0b540b4036a820e3f11e9ef5115d5d980e60d3a1ce0c99",
+       "voice/mind2v9.wasm": "91bfca5f5a23d1a5da4da493bc0e8109f4e994f23fefab5ad838355d376b5cd1",
+       "voice/moods12.wasm": "7258968e651096359dd6364826bdfc934b4cb012205ee176859113bb1e275e5d",
+       "voice/moods13.wasm": "79fa3e03896c3aecddba7a65ea3aad6333a6676decbeabe4f07559bd0bc0645a",
+       "voice/ort.js": "51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd",
+       "voice/ort.wasm": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
+       "voice/phonemizer.js": "193481f474f7c1ea81df3195d18b45df8ef7254dbdccb3f193d60215c4897bec",
+       "voice/pocket12.wasm": "83a14409a3ef0ff7ef236f267efc936820ae0ecc3f5c1fd07534372a22be75e0",
+       "voice/pocketr12.wasm": "67a2f92f1495059cb136c019c28f2d456fe4185553900d5a479046a0a63b2afe",
+       "voice/speak8.js": "3886246c84589e5f21f146e27964fa48b33450c0902834980878437a671e8d3d",
+       "voice/throat12.js": "f3d20ba2fefc89fbf8d6503effb205b2ff7cc288899ec9b57bde44ce70a9a2e5",
+       "voice/throat1v9.wasm": "0f51b0c277f2bf1b69e1bafb6b57e45b145cfc58ac4b17ab0db890ca30ce75a1",
+       "voice/tone8.js": "b1430c2254b809c9f1eb49bde905faa5738cb732df0ca59e0571de9f6286aeb2"}
 # The short address's two pages each hold one small script (straight to the calendar), by its SHA-256
 INLINE = {"index.html": "723632e0b04b23dab50af943106d7de4ad1146a9e1104c20cdc7a96276fbbf57", "app/index.html": "4ffd5372696d307d2c67293bebd1d3ce8937feac8f92b4882b86df38efd60cf1"}
 
@@ -194,8 +214,21 @@ def check(folder, root=False):
         for g in sorted(gone): bad(g, "missing")
 
 
+def check_her(folder):
+    global looked
+    names = subprocess.run(["git", "-C", folder, "ls-files", "-z"], capture_output=True, check=True, text=True).stdout.split("\0")
+    for name, sha in HER.items():
+        where, path = f"Claudia's repository: {name}", os.path.join(folder, name)
+        looked += 1
+        if name not in names or os.path.islink(path): bad(where, "missing")
+        elif hashlib.sha256(open(path, "rb").read()).hexdigest() != sha: bad(where, "a program of hers that the calendar runs changed")
+    for name in filter(None, names):
+        if re.search(r"\.(x?html?|svg|xml|php)$|(^|/)CNAME$", name, re.I): bad(f"Claudia's repository: {name}", "a web page, where only files belong")
+
+
 if __name__ == "__main__":
     check(sys.argv[1]); check(sys.argv[2], root=True)
+    if len(sys.argv) > 3: check_her(sys.argv[3])
     for p in problems: print(f"::error title=Security scan::{p}")
     print(f"{looked} files looked at, {len(problems)} problem{'' if len(problems) == 1 else 's'}")
     sys.exit(1 if problems else 0)
