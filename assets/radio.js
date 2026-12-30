@@ -35,7 +35,7 @@ const Radio = (() => {
     #radio:focus-visible { outline: 2px solid #1e3a8a; outline-offset: -2px; border-radius: 8px; }
     #radio .line { opacity: 1; transition: opacity .15s; }
     #radio.on .line, #radio.wait .line { opacity: 0; }
-    #radio-tip { position: absolute; z-index: 30; left: 50%; top: calc(100% - 2px); transform: translateX(-50%); width: max-content; max-width: min(250px, 78vw); padding: 7px 11px; border: 0; border-radius: 11px; background: #581c87; color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; text-align: center; box-shadow: 0 5px 16px rgba(0,0,0,.35), 0 0 0 1.5px #ffc72c; cursor: pointer; opacity: 0; transition: opacity .3s; }
+    #radio-tip { position: absolute; z-index: 30; left: 50%; top: 100%; transform: translateX(-50%); width: max-content; max-width: min(250px, 78vw); padding: 7px 11px; border: 0; border-radius: 11px; background: #581c87; color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; text-align: center; box-shadow: 0 5px 16px rgba(0,0,0,.35), 0 0 0 1.5px #ffc72c; cursor: pointer; opacity: 0; transition: opacity .3s; }
     #radio-tip.in { opacity: 1; }
     #rd-tabs.tipped { z-index: 6; } /* above the drifting windows */
     #radio-tip::before { content: ""; position: absolute; left: 50%; top: -7px; width: 12px; height: 12px; margin-left: -6px; background: #581c87; border: solid #ffc72c; border-width: 1.5px 0 0 1.5px; transform: rotate(45deg); }

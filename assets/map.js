@@ -72,6 +72,7 @@ const TileMap = (() => {
         img.alt = "";
         img.draggable = false;
         img.decoding = "async";
+        img.referrerPolicy = "strict-origin-when-cross-origin"; // OpenStreetMap turns away pages that don't say which site they are
         img.style.left = `${(tx - l.ox) * SIZE}px`;
         img.style.top = `${(ty - l.oy) * SIZE}px`;
         img.onload = () => { t.done = true; img.classList.add("in"); tidy(s); };
