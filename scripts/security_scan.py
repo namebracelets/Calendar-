@@ -14,15 +14,17 @@ HOSTS = {"namebracelets.github.io", "docs.google.com", "script.google.com", "*.g
          "api.weather.gov", "www.weather.gov", "mesonet.agron.iastate.edu",
          "open-meteo.com", "api.open-meteo.com", "archive-api.open-meteo.com", "previous-runs-api.open-meteo.com",
          "api.github.com", "github.com", "www.w3.org",
-         "wwoz.org", "www.wwoz.org", "wwoz-sc.streamguys1.com", "wwoz-sc.streamguys.com", "*.streamguys1.com", "*.streamguys.com"} # the radio (2026-12-28)
+         "wwoz.org", "www.wwoz.org", "wwoz-sc.streamguys1.com", "wwoz.streamguys1.com", "*.streamguys1.com"} # the radio (2026-12-28)
 SCRIPT_HOSTS = HOSTS | {"api.anthropic.com"}                      # Ask AI, from the Google script only
 CONNECT = {"index.html": {"api.open-meteo.com", "archive-api.open-meteo.com", "previous-runs-api.open-meteo.com",
                           "api.weather.gov", "docs.google.com", "script.google.com", "*.googleusercontent.com"},
            "admin/index.html": {"api.github.com"}, "app/index.html": set()}
 # The calendar and its test copy, for trying new features (2026-12-26; README, "The test copy"), may use the same addresses
 BOTH = ("index.html", "test.html")
-# WWOZ 90.7 FM, behind the music note (Adam, 2026-12-28). Sound only: no script, picture or data comes from there
-MEDIA = {page: {"wwoz.org", "www.wwoz.org", "*.streamguys1.com", "*.streamguys.com"} for page in BOTH}
+# WWOZ 90.7 FM, behind the music note (Adam, 2026-12-28). Sound only: no script, picture or other data comes from there. On computers the
+# calendar fetches that sound itself and hands it to the player piece by piece ("blob:", sound made by the page; 2026-12-30, for Microsoft Edge)
+MEDIA = {page: {"wwoz.org", "www.wwoz.org", "*.streamguys1.com", "blob:"} for page in BOTH}
+CONNECT["index.html"] |= {"wwoz-sc.streamguys1.com", "wwoz.streamguys1.com"}
 # The Traffic & Weather page (Adam, 2026-12-30): street and radar pictures, the city's 911 list, the state's roadwork list and the parade
 # routes, as pictures and figures only; and Waze's live map, in a closed frame of its own that opens only when somebody asks for it
 # (the radar is the Weather Service's own picture, and its forecast is read from NOAA's public files, as numbers)
@@ -39,7 +41,7 @@ KINDS = {".html", ".js", ".css", ".json", ".md", ".svg", ".png", ".webp", ".webm
 # Her code is a copy kept here; the large files of her face and voice come from Adam's own repository at the same address
 ADDS = {"assets/admin.js": ("assets/vendor/",), "assets/ask-claudia.js": ('"assets/claudia/claudia.js"',), "test-files/ask-claudia.js": ('"assets/claudia/claudia.js"', '"test-files/claudia/claudia.js"')}
 JOBS = {"build-weather-normals.yml": "write", "snapshot-pages.yml": "write", "station-weather.yml": "write",
-        "security-scan.yml": "read"}
+        "security-scan.yml": "read", "launch-2027-01.yml": "write"}  # the last one only until the January 1 launch is done
 EXCEL = ("assets/vendor/xlsx-0.20.3.full.min.js", "cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41")
 # Claudia's own files, by their SHA-256: her code (as in her repository, plus her resting face, 2026-12-27), the
 # worker that makes her voice, and the samples of the original Claudia's voice (data; .wasm is only the name)
