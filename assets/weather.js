@@ -4,7 +4,11 @@
 //     International on days Lakefront is missing), saved nightly in weather/station-YYYY-MM.json by
 //     scripts/build-station-weather.mjs (.github/workflows/station-weather.yml)
 //   • Today and the next 6 days: the National Weather Service's forecast for the market (api.weather.gov), with its alerts
-//   • Open-Meteo forecast API: days 7–13, and any day the sources above don't have
+//   • Days 7–13 (Adam, 2026-12-30: "please switch days 7 to 13 on the vendors' calendar to those two better sources"): NOAA's
+//     National Blend of Models, as far as it reaches (about 10 days), then the European center's 9 km model. Of the free
+//     forecasts they came closest to what the Lakefront station recorded a week ahead, September to December 2026. Both come
+//     through Open-Meteo
+//   • Open-Meteo forecast API (its own pick of models): any day the sources above don't have
 //   • Open-Meteo archive API: older past days, only if nothing else covers them
 //   • weather-normals.json in this repo: 30-year typical conditions for later days,
 //     built once by scripts/build-weather-normals.mjs (the site makes no lookups for them)
@@ -25,15 +29,18 @@ const Weather = (() => {
   const DAILY = "weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max";
   const HOURLY = "weather_code,temperature_2m,precipitation_probability,precipitation,relative_humidity_2m,wind_speed_10m";
   const UNITS = "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch";
+  const FAR = [["nbm", "ncep_nbm_conus"], ["ecmwf", "ecmwf_ifs"]]; // days 7–13: the first one that has the whole day
+  const FAR_HOURLY = "temperature_2m,precipitation_probability,precipitation,relative_humidity_2m,wind_speed_10m,cloud_cover";
 
   let days = {};      // "YYYY-MM-DD" → day record (observed or forecast), from Open-Meteo
   let station = {};   // "YYYY-MM-DD" → what the weather station recorded (past days)
   let nws = {};       // "YYYY-MM-DD" → the National Weather Service's forecast (today and the next 6 days)
+  let far = {};       // "YYYY-MM-DD" → NOAA's blend or the European model (days 7–13)
   let normals = null; // "MM-DD" → typical conditions
   let usual = null;   // "MM" → each day of 2016–2025 in that month, for the estimates' usual weather
   let alerts = [];    // NWS alerts
   let loaded = null;
-  let savedDays = null, savedNws = null; // when the forecasts in use were saved, if newer ones couldn't be reached
+  let savedDays = null, savedNws = null, savedFar = null; // when the forecasts in use were saved, if newer ones couldn't be reached
 
   // "Feels like", as the National Weather Service gives it: the heat index from 80°F up (Rothfusz, with its adjustments),
   // the wind chill at 50°F and below with wind over 3 mph, otherwise the temperature (same as scripts/build-station-weather.mjs)
@@ -208,11 +215,7 @@ const Weather = (() => {
       if (h.temperature === undefined) continue;
       const rec = (out[date] ||= { kind: "forecast", source: "nws", date, hours: [] });
       const pop = h.probabilityOfPrecipitation ?? null, rain = h.quantitativePrecipitation ?? null, types = h.weather || [];
-      const code = pop !== null && pop >= 30 && types.includes("thunderstorms") ? 95
-        : pop !== null && pop >= 50 ? (rain !== null && rain >= 0.1 ? 63 : 61)
-        : pop !== null && pop >= 30 ? 80
-        : types.includes("fog") ? 45
-        : h.skyCover === undefined || h.skyCover === null ? null : h.skyCover < 20 ? 0 : h.skyCover < 45 ? 1 : h.skyCover < 75 ? 2 : 3;
+      const code = pop !== null && pop >= 30 && types.includes("thunderstorms") ? 95 : skyCode(pop, rain, h.skyCover, types.includes("fog"));
       rec.hours[hour] = { temp: h.temperature, rh: h.relativeHumidity ?? null, wind: h.windSpeed ?? null, gust: h.windGust ?? null, pop, rain: rain ?? 0, code };
     }
     for (const [date, rec] of Object.entries(out)) {
@@ -227,6 +230,44 @@ const Weather = (() => {
     }
     return out;
   }
+  // What an hour looks like, from its chance of rain, how much, and how much of the sky is covered
+  function skyCode(pop, rain, cover, fog = false) {
+    return pop !== null && pop >= 50 ? (rain !== null && rain >= 0.1 ? 63 : 61)
+      : pop !== null && pop >= 30 ? 80
+      : fog ? 45
+      : cover === undefined || cover === null ? null : cover < 20 ? 0 : cover < 45 ? 1 : cover < 75 ? 2 : 3;
+  }
+
+  // Days 7–13: whole days only, each from the first source that has it. pick: Open-Meteo's own pick, for the chance of rain
+  // where the European model gives none
+  async function loadFar() {
+    const got = await Promise.allSettled(FAR.map(([, model]) => getJson(`https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}` +
+      `&timezone=${encodeURIComponent(TZ)}&forecast_days=${FORECAST_DAYS}&hourly=${FAR_HOURLY}${UNITS}&models=${model}`)));
+    got.forEach((r, i) => { if (r.status === "rejected") console.warn(`Forecast for days 7 to 13 (${FAR[i][0]}) unavailable:`, r.reason && r.reason.message); });
+    return got.map((r) => (r.status === "fulfilled" ? r.value : null));
+  }
+  function parseFar(answers, pick = {}) {
+    const out = {}, num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+    (answers || []).forEach((json, n) => {
+      const h = (json && json.hourly) || {}, found = {};
+      (Array.isArray(h.time) ? h.time : []).forEach((t, i) => {
+        const date = String(t).slice(0, 10), hour = Number(String(t).slice(11, 13)), at = (name) => num((h[name] || [])[i]), temp = at("temperature_2m");
+        if (temp === null || !(hour >= 0 && hour < 24)) return;
+        const other = pick[date] && pick[date].hours && pick[date].hours[hour], pop = at("precipitation_probability") ?? (other ? other.pop : null), rain = at("precipitation");
+        (found[date] ||= [])[hour] = { temp, rh: at("relative_humidity_2m"), wind: at("wind_speed_10m"), pop, rain: rain ?? 0, code: skyCode(pop, rain, at("cloud_cover")) };
+      });
+      for (const [date, hours] of Object.entries(found)) {
+        const hs = hours.filter(Boolean), mh = hours.slice(...MARKET);
+        if (out[date] || hs.length < 23 || mh.length < MARKET[1] - MARKET[0] || mh.some((x) => !x)) continue; // not the day its forecast runs out on (23: when the clocks go forward)
+        const all = (k) => hs.map((x) => x[k]).filter((v) => v !== null), pops = all("pop"), winds = all("wind"), temps = all("temp");
+        if (!pops.length) continue;
+        out[date] = withFeels({ kind: "forecast", source: FAR[n][0], date, hours, hi: Math.max(...temps), lo: Math.min(...temps), feelsMax: null, rain: all("rain").reduce((a, b) => a + b, 0),
+          rainChance: Math.max(...pops), wind: winds.length ? Math.max(...winds) : null, gusts: null, code: worst(all("code")) });
+      }
+    });
+    return out;
+  }
+
   async function loadNws() { return parseNws(await getJson(await nwsGridUrl(), { headers: { Accept: "application/geo+json" } })); }
 
   async function loadUsual() {
@@ -271,20 +312,25 @@ const Weather = (() => {
         days = toDays(cached.forecast, "forecast");
         alerts = cached.alerts || [];
         nws = cached.nws || {};
+        far = cached.far || {};
       } else {
-        let forecast = null, al = null, fc = null;
+        let forecast = null, al = null, fc = null, ahead = null;
         const live = [
           loadForecast().then((f) => { forecast = f; }).catch((e) => console.warn("Weather forecast unavailable:", e.message)),
           loadAlerts().then((a) => { al = a; }).catch((e) => console.warn("Weather alerts unavailable:", e.message)),
           loadNws().then((n) => { fc = n; }).catch((e) => console.warn("National Weather Service forecast unavailable:", e.message)),
+          loadFar().then((f) => { ahead = f; }).catch((e) => console.warn("Forecast for days 7 to 13 unavailable:", e.message)),
         ];
         await Promise.all(live);
         const last = forecast ? null : store.last();
         nws = fc || (last && last.nws) || {};
         alerts = al || (last && last.alerts) || [];
         if (last && !fc) savedNws = last.t;
-        if (forecast) { days = toDays(forecast, "forecast"); store.set({ forecast, alerts, nws }); }
+        if (forecast) days = toDays(forecast, "forecast");
         else if (last) { days = toDays(last.forecast, "forecast"); savedDays = last.t; }
+        far = parseFar(ahead, days);
+        if (last && !Object.keys(far).length) { far = last.far || {}; savedFar = last.t; }
+        if (forecast) store.set({ forecast, alerts, nws, far });
       }
       await Promise.all(jobs);
     })();
@@ -422,10 +468,10 @@ const Weather = (() => {
   function get(key) {
     const ahead = daysFromToday(key);
     if (ahead <= 13) {
-      const rec = (ahead < 0 && station[key]) || (ahead >= 0 && ahead <= 6 && nws[key]) || days[key];
+      const rec = (ahead < 0 && station[key]) || (ahead >= 0 && ahead <= 6 && nws[key]) || (ahead > 6 && far[key]) || days[key];
       if (!rec || rec.hi === null) return null;
       const kind = ahead < 0 ? "observed" : "forecast";
-      const saved = rec.source === "station" ? null : rec.source === "nws" ? savedNws : savedDays;
+      const saved = rec.source === "station" ? null : rec.source === "nws" ? savedNws : FAR.some(([f]) => f === rec.source) ? savedFar : savedDays;
       if (saved && kind === "observed" && key >= toKey(new Date(saved))) return null; // a day since then: only a forecast is known
       const age = saved ? Math.floor((Date.now() - saved) / 864e5) : 0;
       // Icon and rain chance describe market hours (10 AM–5 PM), not the night
@@ -512,13 +558,13 @@ const Weather = (() => {
     const nwsLink = '<a class="underline" href="https://www.weather.gov/lix/" target="_blank" rel="noopener">National Weather Service</a>';
     const credit = w.source === "station" ? `Recorded at ${w.station === "MSY" ? "Louis Armstrong International Airport" : "New Orleans Lakefront Airport"} (NOAA weather station), via the <a class="underline" href="https://mesonet.agron.iastate.edu/" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>.`
       : w.source === "nws" ? `Forecast by the ${nwsLink}.`
-      : `Weather data by <a class="underline" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>${al.length ? `. Alerts from the ${nwsLink}` : ""}.`;
+      : `${w.source === "nbm" ? "NOAA's National Blend of Models, through " : w.source === "ecmwf" ? "The European weather center's forecast (ECMWF), through " : "Weather data by "}<a class="underline" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>${al.length ? `. Alerts from the ${nwsLink}` : ""}.`;
     parts.push(`<p class="mt-3 text-[11px] text-stone-400">${credit}</p>`);
     return parts.join("");
   }
 
   return { load, get, ensureMonth, keepMonths, detailsHtml, LINK_LABEL, describe, loadPast, pastForecast, feelsLike, usual: () => usual,
-    _parseNws: parseNws,
+    _parseNws: parseNws, _parseFar: parseFar,
     _set: (o) => { if (o.days) days = o.days; if (o.normals) normals = o.normals; if (o.alerts) alerts = o.alerts; if (o.pastFc) pastFc = o.pastFc;
-      if (o.station) station = o.station; if (o.nws) nws = o.nws; if (o.usual !== undefined) usual = o.usual; } };
+      if (o.station) station = o.station; if (o.nws) nws = o.nws; if (o.far) far = o.far; if (o.usual !== undefined) usual = o.usual; } };
 })();

@@ -394,7 +394,7 @@ const Redesign = (() => {
 
   function codeWindow({ inSetup = false, change = false } = {}) {
     C.showWindow(`<h2 class="text-lg font-bold leading-snug pr-10">${change ? "Change your recovery code" : "Choose a recovery code"}</h2>
-      <p class="mt-2 text-sm text-stone-700">If you ever clear your browser, replace your phone or add a second device, your code brings back your days and details. Everything you share is anonymous: no tracking, no cookies, no ads, no downloads, no software updates and no notifications.</p>
+      <p class="mt-2 text-sm text-stone-700">If you ever clear your browser, replace your phone or add a second device, your code brings back your days and details. Everything you share is anonymous: no tracking, no cookies, no ads, no app-store downloads or updates, and no notifications.</p>
       <p class="mt-2 text-sm text-stone-700">Pick anything easy for you to remember. We suggest at least six letters or numbers, and not your name, phone number or business name.</p>
       <form data-rd-form="code" class="mt-3" autocomplete="off">
         <label class="block text-sm font-semibold" for="rd-code">Your code</label>
@@ -756,7 +756,7 @@ const Redesign = (() => {
     else if (wx.conds.includes("cold")) parts.push(`cold (feels like ${Math.round(wx.feels)}°F at most)`);
     return parts.length ? parts.join("; ") : `${wx.pleasant >= 0.5 ? "pleasant, dry weather" : "no weather problems"}${w.kind === "observed" ? "" : " expected"} (${String(w.text || "").toLowerCase()}, high ${Math.round(w.hi)}°F)`;
   }
-  const sourceOf = (wx) => (wx && wx.w.source === "station" ? " (NOAA weather station)" : wx && wx.w.source === "nws" ? " (National Weather Service)" : "");
+  const sourceOf = (wx) => (wx && wx.w.source === "station" ? " (NOAA weather station)" : wx && wx.w.source === "nws" ? " (National Weather Service)" : wx && wx.w.source === "nbm" ? " (NOAA's National Blend of Models)" : wx && wx.w.source === "ecmwf" ? " (the European weather center)" : "");
 
   // ---------------------------------------------------------------- day labels (Adam, 2026-12-21)
   // Labels a day can carry besides its biggest kind of crowd, so each vendor's reports can show how such days go for

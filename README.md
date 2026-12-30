@@ -165,7 +165,7 @@ No answers reached the Sheet before the morning of 2026-11-30: the form wasn't t
 
 Each day shows a weather icon:
 - **Past days:** what was recorded at New Orleans Lakefront Airport's NOAA weather station (Louis Armstrong International on days Lakefront is missing), hour by hour.
-- **Today and the next 6 days:** the National Weather Service's forecast for the market. **Days 7–13:** Open-Meteo's forecast (also used for any day the sources above don't have). Days 8–14 are marked "extended forecast, less certain."
+- **Today and the next 6 days:** the National Weather Service's forecast for the market. **Days 7–13** (since 2026-12-30; Adam: "please switch days 7 to 13 on the vendors' calendar to those two better sources"): NOAA's National Blend of Models as far as it reaches, about 10 days, then the European weather center's 9 km model (ECMWF IFS). A week ahead they missed the high at Lakefront by 3.2°F on average from September 28 to December 28, 2026; Open-Meteo's own pick, used until then, by 4.2°F. Both come through Open-Meteo, a whole day at a time from the first one that has it; the European model gives no chance of rain, so that comes from Open-Meteo's own pick. Open-Meteo's own pick also fills any day none of the sources above has. Days 8–14 are marked "extended forecast, less certain."
 - **Later days:** typical conditions, in a lighter shade.
 
 Icons and the chance of rain describe market hours, 10 AM–5 PM. The day window has a link to a small weather window with morning (8 AM–noon) and afternoon (noon–5 PM) conditions, rain, high and low, wind, humidity and any National Weather Service alerts.
