@@ -29,6 +29,7 @@
   // addresses (the manifest's scope, the whole of namebracelets.github.io) to the app itself.
   if (installed && as !== "installed") { location.replace("../"); return; }
   const samsung = !as && /SamsungBrowser/.test(ua);
+  const macSafari = as ? as === "mac-safari" : !iOS && /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg|OPR|Firefox/.test(ua);
   const LINK = "https://namebracelets.github.io/app";
 
   // ---------------------------------------------------------------- pictures (simple drawings, not screenshots)
@@ -69,7 +70,7 @@
 
   // ---------------------------------------------------------------- what each phone shows
   const step = (say, pic = "", tip = "") => `<li><span class="say">${say}</span>${tip ? `<span class="tip">${tip}</span>` : ""}${pic}</li>`;
-  const then = `<p class="then">Then tap the new <b>FM Events</b> icon on your home screen.${iOS ? " Your saved days come along." : ""}</p>`;
+  const then = `<p class="then">Then tap the new <b>FM Events</b> icon on your home screen.${iOS ? " Your reports and settings come along, and they stay saved there." : ""}</p>`;
   const copyBox = () => `<div class="copy"><input id="copy-link" readonly value="${LINK}" aria-label="Link to this page"><button type="button" id="copy-btn">Copy</button></div>`;
   function iosSteps() {
     const where = ipad ? "at the top of the screen" : "at the bottom of the screen (or at the top, if that's where your address bar is)";
@@ -182,7 +183,10 @@
     $("browser-way").hidden = true;
   } else {
     $("add").addEventListener("click", add);
-    if (iOS && !inApp && !iosOther) AppMode.writeCarry(); // in case they use Safari's menu without the button
+    if ((iOS && !inApp && !iosOther) || macSafari) AppMode.writeCarry(); // in case they use Safari's menu without the button (Safari copies cookies into an app added to a Mac's Dock too)
+    // To iPhone users, the reasons always include this one (Adam, 2026-12-30): "Whenever we are mentioning reasons for using the
+    // app to iPhone users, we should mention the fact that their reports and settings would be saved." Safari on Macs does the same
+    if (iOS || macSafari) $("saved").innerHTML = `<span>Your reports and settings come along and stay saved<small>In the browser, ${ipad ? "iPads" : iOS ? "iPhones" : "Safari"} can erase them after about a week without a visit</small></span>`;
     // ?show=steps (the tip after a first report, assets/appmode.js): the steps right away
     if (new URLSearchParams(location.search).get("show") === "steps") add();
     // Where the page can't tell whether the app is there (iPhones, iPads, Android browsers without the check), a line

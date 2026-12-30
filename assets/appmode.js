@@ -216,8 +216,8 @@ const AppMode = (() => {
   }
   function tipBox(only) {
     const apple = iOS || macSafari;
-    const text = iOS ? `${iPad ? "iPads" : "iPhones"} can erase what this calendar saves, including your reports, if you go about a week without opening it. Put it on your home screen and your reports stay saved.`
-      : macSafari ? "Safari can erase what this calendar saves on this computer, including your reports, if you go about a week without opening it. Add it to your Dock and your reports stay saved."
+    const text = iOS ? `${iPad ? "iPads" : "iPhones"} can erase your reports and settings if you go about a week without opening this calendar. Put it on your home screen and they stay saved.`
+      : macSafari ? "Safari can erase your reports and settings on this computer if you go about a week without opening this calendar. Add it to your Dock and they stay saved."
       : `Add the calendar as an app. It opens with one ${android ? "tap" : "click"}, even with no signal.`;
     const main = apple ? `<a href="${base}app/?show=steps" class="${TIP_BTN} block no-underline" data-app-tip="how">Show me how</a>`
       : `<button type="button" class="${TIP_BTN}" data-app-tip="add">Add it</button>`;
