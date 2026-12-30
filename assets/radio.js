@@ -70,7 +70,7 @@ const Radio = (() => {
     if (!button) return;
     button.className = `${state === "on" ? "on" : state === "wait" ? "wait" : ""}${tip ? " tip" : ""}`;
     button.setAttribute("aria-pressed", String(state !== "off"));
-    const text = state === "on" ? `${NAME} is playing. Tap to mute it` : state === "wait" ? `${NAME} is starting` : `Listen to ${NAME}, New Orleans' community radio`;
+    const text = state === "on" ? `${NAME} is playing. ${tapWords("Tap")} to mute it` : state === "wait" ? `${NAME} is starting` : `Listen to ${NAME}, New Orleans' community radio`;
     button.title = text;
     button.setAttribute("aria-label", text);
     if (navigator.mediaSession) navigator.mediaSession.playbackState = state === "on" ? "playing" : "none";
@@ -166,7 +166,7 @@ const Radio = (() => {
     if (++tries < FROM.length * 2) { state = "wait"; draw(); clearTimeout(stuck); stuck = setTimeout(() => { if (state === "wait") start(); }, tries < FROM.length ? 0 : 4000); return; }
     tries = 0; state = "off"; draw();
     gaveUp = true;
-    if (chosen() === 1) say(`${NAME} can't be reached right now. Tap the music note to try again.`);
+    if (chosen() === 1) say(`${NAME} can't be reached right now. ${tapWords("Tap")} the music note to try again.`);
   }
   function stop() { // quiet at once; the connection stays a few seconds, in case of another tap
     state = "off"; draw();

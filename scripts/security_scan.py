@@ -37,7 +37,7 @@ KINDS = {".html", ".js", ".css", ".json", ".md", ".svg", ".png", ".webp", ".webm
          ".pem", ".txt", ".nojekyll"}                             # .webp: Claudia's pictures (2026-12-26)
 # Scripts that may add one script to their page, and which: the admin page its Excel reader; the calendar Claudia (2026-12-26).
 # Her code is a copy kept here; the large files of her face and voice come from Adam's own repository at the same address
-ADDS = {"assets/admin.js": "assets/vendor/", "assets/ask-claudia.js": '"assets/claudia/claudia.js"', "test-files/ask-claudia.js": '/claudia/claudia.js"'}
+ADDS = {"assets/admin.js": ("assets/vendor/",), "assets/ask-claudia.js": ('"assets/claudia/claudia.js"',), "test-files/ask-claudia.js": ('"assets/claudia/claudia.js"', '"test-files/claudia/claudia.js"')}
 JOBS = {"build-weather-normals.yml": "write", "snapshot-pages.yml": "write", "station-weather.yml": "write",
         "security-scan.yml": "read"}
 EXCEL = ("assets/vendor/xlsx-0.20.3.full.min.js", "cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41")
@@ -118,6 +118,7 @@ def check_page(name, text, root):
     csp = [a.get("content", "") for t, a in p.tags if t == "meta" and a.get("http-equiv", "").lower() == "content-security-policy"]
     if len(csp) != 1: return bad(name, "no security policy" if not csp else "more than one security policy")
     rules = {r.split()[0]: set(r.split()[1:]) for r in csp[0].split(";") if r.strip()}
+    if len(rules) != len([r for r in csp[0].split(";") if r.strip()]): bad(name, "its security policy says something twice (browsers go by the first)")
     want = {"default-src": {"'self'"}, "script-src": {"'self'"}, "object-src": {"'none'"}, "base-uri": {"'self'"}, "form-action": {"'self'"}}
     for k, v in want.items():
         if rules.get(k) != v: bad(name, f"its security policy was loosened ({k})")
@@ -137,7 +138,7 @@ def check_script(name, text):
     frames = len(re.findall(r"createElement\(\s*[\"'`]iframe", text, re.I))
     if frames and (frames > 1 or name not in FRAME or not all(x in text for x in FRAME[name])): bad(name, "a hidden frame")
     made = len(re.findall(r"createElement\(\s*[\"'`]script", text, re.I))
-    if made > (1 if name in ADDS else 0) or (name in ADDS and ADDS[name] not in text): bad(name, "a script added to the page")
+    if made > (1 if name in ADDS else 0) or (name in ADDS and not any(x in text for x in ADDS[name])): bad(name, "a script added to the page")
     if any(len(line) > 6000 for line in text.splitlines()): bad(name, "a very long line, the way hidden code looks")
 
 

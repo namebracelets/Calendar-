@@ -281,8 +281,8 @@ const Checkin = (() => {
   // Any day from the calendar's first month through today can be chosen. With a day of the past two weeks still to
   // report, the calendar goes to this month and points at the most recent one; once those are all reported, it stays
   // on the month being viewed (someone working through an older month carries on there) and just says to tap a day.
-  const PICK_RECENT = `Tap the most recent day you worked. <span class="font-normal text-emerald-200">(Or any earlier day: ‹ goes back a month. ✓ = reported; tap it to change your answer.)</span>`;
-  const PICK_ANY = `Tap any day you'd like to report. <span class="font-normal text-emerald-200">(‹ goes back a month. ✓ = reported; tap it to change your answer.)</span>`;
+  const PICK_RECENT = `${tapWords("Tap")} the most recent day you worked. <span class="font-normal text-emerald-200">(Or any earlier day: ‹ goes back a month. ✓ = reported; ${tapWords("tap")} it to change your answer.)</span>`;
+  const PICK_ANY = `${tapWords("Tap")} any day you'd like to report. <span class="font-normal text-emerald-200">(‹ goes back a month. ✓ = reported; ${tapWords("tap")} it to change your answer.)</span>`;
   async function startPicking() {
     closeWindow();
     const open = availableDays(); // the past two weeks' days not yet reported, most recent first
@@ -291,7 +291,7 @@ const Checkin = (() => {
     banner.querySelector("p").innerHTML = open.length ? PICK_RECENT : PICK_ANY;
     banner.classList.remove("hidden");
     if (open.length && state.offset !== 0) await showMonth(0); else renderCalendar();
-    const caption = open.length ? "Tap the most recent day you worked." : "Tap any day you'd like to report.";
+    const caption = tapWords(open.length ? "Tap the most recent day you worked." : "Tap any day you'd like to report.");
     Tour.run(async (signal) => {
       if (Tour.reducedMotion() || !open.length) { Tour.showCaption(caption); await Tour.sleep(3000, signal); return; }
       await Tour.sleep(300, signal);
@@ -432,7 +432,7 @@ const Checkin = (() => {
       <ul class="mt-1 list-disc pl-5 space-y-1">${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>
       ${list.length ? `<p class="mt-2 font-semibold">Upcoming days that look like your best ones:</p>
         <ul class="mt-1 list-disc pl-5 space-y-0.5">${list.map((u) => `<li>${escapeHtml(fmtLong(u.key))}${u.market ? ` (~${formatAttendance(u.total)} market visitors${u.top ? `, ${escapeHtml(u.top)}` : ""})` : u.top ? ` (${escapeHtml(u.top)})` : ""}</li>`).join("")}</ul>` : ""}
-      <p class="mt-2 text-xs text-stone-500">${escapeHtml(basis)} Worked out on this phone from your own answers; nothing here is sent anywhere.</p>`;
+      <p class="mt-2 text-xs text-stone-500">${escapeHtml(basis)} Worked out on this device from your own answers; nothing here is sent anywhere.</p>`;
   }
 
   // In a day's details (any day from the calendar's first month through today): report that day, or change the
@@ -440,6 +440,7 @@ const Checkin = (() => {
   function dayActionHtml(key) {
     if (key < firstDay() || key > todayKey()) return "";
     const prev = ls.get(K.answers, {})[key];
+    if (!prev && key === todayKey() && new Date().getHours() < EVENING_HOUR) return ""; // the day isn't over: the same hour as on Estimated Sales
     return `<button type="button" data-report="${key}" class="w-full min-h-11 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 px-3 py-2 text-left text-sm text-emerald-900">
       ${prev ? `✓ You reported: <strong>${escapeHtml(answerText(key, prev.answer))}</strong> · <span class="underline">Change</span>`
         : `<strong>Did you work this day?</strong> <span class="underline">Report how business was</span>`}</button>`;

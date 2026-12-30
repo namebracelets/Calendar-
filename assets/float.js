@@ -63,7 +63,7 @@ const Floaters = (() => {
   // the calendar's squares are low (Adam, 2026-12-30: "use the square version on every calendar layout")
   const SHARE = [0, 0.72, 0.42, 0.34];
   const inside = (H) => H - 2 * Math.max(2, Math.round(H * 0.025));
-  const upright = (W, H, n) => { const h = inside(H); return Math.round(Math.min(h * (h < 80 ? 1 : 0.8), W * SHARE[n])); };
+  const upright = (W, H, n) => { const h = inside(H); return Math.round(Math.min(h * (h < (document.body.classList.contains("desk") ? 100 : 80) ? 1 : 0.8), W * SHARE[n])); }; // on computers there's width to spare, so the name fits on one line
   const widthOf = {
     claudia: upright,
     tw: upright,

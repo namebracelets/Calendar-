@@ -143,10 +143,14 @@
     body.desk #rd-ask .rd-two { flex-direction: column; align-items: stretch; gap: 6px; margin-top: 12px; text-align: center; }
     body.desk #rd-ask .rd-two > button { flex: none; min-height: 46px; }
     body.desk main { flex: 1 1 auto; min-width: 0; max-width: none; margin: 0; padding: 12px 14px; display: flex; flex-direction: column; overflow: hidden; }
+    /* The green bar while a day is being picked stands above the calendar where the page doesn't scroll (its place for scrolling pages covered the
+       tabs on phones, and the first week on computers) */
+    body.desk #pick-banner, body.fit #pick-banner { position: relative; top: 0; flex: none; }
     body.desk #calendar { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
     body.desk #calendar .cal-weekdays { flex: none; }
     body.desk #calendar .cal-weekdays > div { padding-top: 3px; padding-bottom: 3px; font-size: 11px; }
     body.desk #calendar .cal-days { flex: 1 1 auto; min-height: 0; grid-template-rows: repeat(var(--weeks, 6), minmax(0, 1fr)); }
+    body.desk #calendar .cal-pad { min-height: 0; } /* the empty squares too, or the first row grows and the last one runs off the bottom */
     body.desk #calendar .day-cell { min-height: 0; overflow: hidden; padding: 3px 4px; gap: 2px; }
     body.desk #calendar .day-cell > div:first-child span { font-size: calc(var(--desk-text, 10px) + 2px); }
     body.desk #calendar .badge { padding-top: 0; padding-bottom: 0; }

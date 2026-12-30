@@ -259,7 +259,7 @@ function renderCalendar() {
   $("sample-banner").classList.add("hidden");
   $("tentative-banner").classList.add("hidden");
   $("issue-banner").classList.add("hidden");
-  $("legend-note").textContent = state.market ? LEGEND_NOTE_MARKET : LEGEND_NOTE_ATTENDANCE;
+  $("legend-note").textContent = tapWords((state.market ? LEGEND_NOTE_MARKET : LEGEND_NOTE_ATTENDANCE).replace(", or swipe sideways for other months", BY_MOUSE ? "" : "$&"));
 
   if (!state.data && !state.pick) {
     cal.innerHTML = noMonthHtml(y, m);

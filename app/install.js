@@ -31,6 +31,12 @@
   const samsung = !as && /SamsungBrowser/.test(ua);
   const macSafari = as ? as === "mac-safari" : !iOS && /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg|OPR|Firefox/.test(ua);
   const LINK = "https://namebracelets.github.io/app";
+  // On a computer: no home screen, and clicks instead of taps (Adam, 2026-12-30: "work out as many bugs, esthetics, awkward wording, etc")
+  const desktop = !iOS && !android && !inApp;
+  if (desktop) {
+    document.querySelector("#intro .lead").textContent = "Put the French Market calendar on this computer as its own app. It opens with one click, in its own window.";
+    $("add").textContent = "Add it to this computer";
+  }
 
   // ---------------------------------------------------------------- pictures (simple drawings, not screenshots)
   const HL = `fill="#fef3c7" stroke="#f59e0b" stroke-width="3"`;
@@ -104,8 +110,9 @@
   const desktopSteps = () => `<div class="note"><h2>On a computer</h2><ol class="how">
       ${step("In Chrome or Edge, click the install button at the right end of the address bar.", P.desktopInstall, "It looks like a screen with a small arrow. Then click <b>Install</b>.")}
       ${step("In Safari on a Mac, choose <b>File</b>, then <b>Add to Dock</b>.")}</ol></div>`;
-  const doneNote = () => `<div class="note"><h2>All set!</h2><p>Look for the <b>FM Events</b> icon on your home screen${android ? " (it can take a few seconds to appear)" : ""}, and tap it to open the calendar.</p></div>`;
-  const notNow = () => `<div class="note warn"><h2>No problem</h2><p>Tap the button again whenever you like.</p></div>`;
+  const doneNote = () => (desktop ? `<div class="note"><h2>All set!</h2><p>Open <b>FM Events</b> like any other app on this computer.</p></div>`
+    : `<div class="note"><h2>All set!</h2><p>Look for the <b>FM Events</b> icon on your home screen${android ? " (it can take a few seconds to appear)" : ""}, and tap it to open the calendar.</p></div>`);
+  const notNow = () => `<div class="note warn"><h2>No problem</h2><p>${desktop ? "Click" : "Tap"} the button again whenever you like.</p></div>`;
 
   function show(html) {
     const s = $("steps");
