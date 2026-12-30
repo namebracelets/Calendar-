@@ -293,6 +293,7 @@ const Guide = (() => {
     if (d.watch) d.watch.disconnect();
     clearTimeout(d.wait);
     clearTimeout(d.back);
+    clearTimeout(d.linger);
     unpoint(d);
     d.modal.removeEventListener("scroll", scrolled);
     d.head.classList.remove("cl-in");
@@ -326,6 +327,7 @@ const Guide = (() => {
     const d = day, h = her();
     if (!d) return;
     unask(d);
+    if (d.linger) { clearTimeout(d.linger); d.linger = 0; unpoint(d); }
     if (d.part === "details") return describe();
     const from = performance.now(), mine = () => d === day && talking === "day", hears = hearing(d);
     let text = "";
@@ -424,6 +426,8 @@ const Guide = (() => {
       const end = await h.tell(LINES.method, { files: [file("method")], ...hears });
       if (d !== day || end === "stopped") return;
       d.part = "summary"; // all said: her speaker starts over
+      d.linger = setTimeout(() => unpoint(d), 6000); // the link stays outlined a little longer, so that they find it
+      return done(d, how);
     }
     unpoint(d);
     done(d, how);
