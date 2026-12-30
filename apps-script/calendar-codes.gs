@@ -37,7 +37,7 @@
  * API with Adam's key. Script properties (Project Settings → Script properties):
  *   ANTHROPIC_API_KEY  the key from the Claude Console (required; never put it in the calendar's own files)
  *   ASK_MODEL          optional; claude-haiku-5-5 unless set (claude-sonnet-5-5 gives fuller answers, at about 20× the cost)
- *   ASK_DAILY_CAP      optional; all vendors' questions per day together, 100 unless set
+ *   ASK_DAILY_CENTS    optional; what all vendors' questions may cost in a day, 50 cents unless set (ASK_DAILY_CAP isn't used any more)
  *   ANTHROPIC_WORKSPACE_ID  only if the Console says the key needs one
  * A failed answer (the service busy, the credit used up) isn't counted, so the vendor can try again.
  *
@@ -56,8 +56,8 @@ const FAQS = 'FAQs';
 const FAQ_CODE = /^[a-z]{3,10}:[a-z]{3,8}(-[a-z]{4,8})?(:[a-z0-9]{1,12})?$/; // busiest:next-month:1
 const ASK = {
   model: 'claude-haiku-5-5',
-  dailyCap: 100,
-  dailyCents: 20, // what a day may cost (Adam, 2026-11-30), worked out from the tokens in the Questions tab
+  dailyCents: 50, // what a day may cost, worked out from the tokens in the Questions tab (Adam: 20 on 2026-11-30, 50 since 2026-12-30)
+  dailyMost: 400, // questions a day in any case
   cents: [0.00001, 0.00005], // Claude Haiku 5.5: cents for each token read and each token written ($0.10 and $0.50 a million)
   apiVersion: '2026-10-21',
   briefingUrl: 'https://namebracelets.github.io/Calendar-/ask/briefing.md', // what Claude is told about the app and market
@@ -273,7 +273,7 @@ function ask_(p) {
   let context = String(p.context || '');
   if (context.length > ASK.maxContext) context = context.slice(0, Math.max(context.lastIndexOf('\n', ASK.maxContext), 0) || ASK.maxContext); // cut at a line
   const day = today_();
-  const cap = Math.max(1, Number(prop_('ASK_DAILY_CAP', ASK.dailyCap)) || ASK.dailyCap);
+  const cap = ASK.dailyMost, budget = Number(prop_('ASK_DAILY_CENTS', ASK.dailyCents)) || ASK.dailyCents;
   const sh = questionsTab_(), test = /^test-/.test(vid); // from the test copy: its own instructions
   const thinks = test || p.faq === 1; // the calendar as of January 2027: Claude checks its figures before it answers
   // One question per vendor per day, and the day's total: checked, then the question is held while Claude answers.
@@ -294,7 +294,10 @@ function ask_(p) {
       return { ok: false, limit: true, day: day, question: done ? done.question : '', answer: done ? done.answer : '' };
     }
     const spent = recent.reduce(function (n, r) { return r.day === day ? n + r.cents : n; }, 0);
-    if (live.length >= cap || spent >= ASK.dailyCents) return { ok: false, busy: true };
+    if (live.length >= cap || spent >= budget) { // noted once a day, so it shows how often this happens
+      if (!recent.some(function (r) { return r.day === day && r.status === 'limit'; })) sh.appendRow([new Date(), '', "'" + day, "(the day's limit was reached)", '', '', '', '', 'limit']);
+      return { ok: false, busy: true };
+    }
     sh.appendRow([new Date(), vid, "'" + day, cellText_(q), '', '', '', '', 'pending']);
     row = sh.getLastRow();
   } finally {
