@@ -55,6 +55,7 @@
     // The tab and its panel
     const st = document.createElement("style");
     st.textContent = `#tc-tab { position: fixed; z-index: 95; left: 50%; bottom: 0; transform: translateX(-50%); padding: 3px 14px 2px; border: 0; border-radius: 9px 9px 0 0; background: #b91c1c; color: #fff; font: 700 11px/1.4 system-ui, sans-serif; letter-spacing: .06em; cursor: pointer; }
+      body:has(#tw-big:not([hidden])) #tc-tab { display: none; } /* the whole-screen map has its times and its key down there (seen on 2026-12-30: the tab hid them) */
       #tc-tab::before { content: ""; position: absolute; left: -10px; right: -10px; bottom: 0; height: 34px; }
       #tc-panel { position: fixed; z-index: 96; left: 50%; bottom: 26px; transform: translateX(-50%); width: min(360px, calc(100vw - 20px)); max-height: calc(100vh - 60px); overflow-y: auto; padding: 14px 16px; border-radius: 16px; background: #fff; color: #1c1917; box-shadow: 0 12px 40px rgba(0,0,0,.4); font: 400 14px/1.45 system-ui, sans-serif; }
       #tc-panel[hidden] { display: none; }
