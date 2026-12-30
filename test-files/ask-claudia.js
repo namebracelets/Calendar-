@@ -18,15 +18,20 @@
 //  - A device that's too slow for her gets half the pictures, and only then the still picture, for that visit. (Until
 //    2026-12-28 one slow moment, hers or not, kept her still for 30 days: Adam's phone, "Claudia is frozen".)
 //  - She answers aloud (Adam, 2026-12-29, 6:19 AM: "I would like Claudia, by default, to answer any FAQ or a user's own question
-//    aloud"): every answer that's opened, until the vendor turns that off (fm:claudia {aloud: 0}). The one thing she needs first
-//    is her voice on the device (69 MB, once), which loads only after a tap on "Hear Claudia read it".
+//    aloud"): every answer that's opened, until the vendor turns that off (fm:claudia {aloud: 0}).
+//  - Her voice comes by itself (Adam, 2026-12-30, 2:17 AM: "please eliminate the download prompt for her voice from the
+//    app/website, and just download it automatically"): 67 MB, once on each device, some seconds after the calendar is up, a file at
+//    a time, so a visit that's cut short is picked up at the next one. Asked before it's all there, she says so and begins as soon
+//    as it is. With data saver on, or almost no signal, it waits until she's asked.
+//  - She stays in her place at the top of an answer, speaking, turned off or done (Adam, 2026-12-30, 2:48 AM: "I changed my mind
+//    about having Claudia disappear if she gets muted.  She looks good where she is on those pages").
 //  - Closing the window, leaving the page or tapping Stop quiets her.
 //  - What she says outside that window (her hello, her instructions, a day's details: Adam, 2026-12-28, 4:11 PM) is assets/guide.js,
 //    through tell() here. Her fixed lines are recordings (assets/lines/), so they need no voice on the device. The mouths she
 //    talks with (5 MB, about 4 to download) load a few seconds after her face, so that she answers the first tap at once;
 //    not with data saver or a weak signal, where they wait for it.
 const AskClaudia = (() => {
-  const CODE = "test-files/claudia.js?v=t19", FILES = "/claudia/", REST = "test-files/", KEY = "fm:claudia", SIZE = "75 MB";
+  const CODE = "test-files/claudia.js?v=t20", FILES = "/claudia/", REST = "test-files/", VOICE = "/claudia/voice/", OWN = "test-files/", KEY = "fm:claudia"; // OWN: where her samples and the list of her voice's files are (the test copy has its own)
   const CSS = `
     .cl-win, .fl-pic { position: relative; }
     .ac-win { position: relative; overflow: hidden; border-radius: 14px; background: #0b0c11; box-shadow: 0 0 0 2px #ffc72c; }
@@ -52,13 +57,9 @@ const AskClaudia = (() => {
        AM: "please give Claudia her same full box on the FAQ answer page") */
     .rd-ask-read .ac { padding: 10px 0 8px; }
     .rd-ask-read .ac-win { height: clamp(170px, 34vh, 300px); }
-    /* While she reads, she stays in her place at the top as the answer scrolls under her, so they can follow along. Turned off,
-       or done, she slides up and away, and the page is theirs (Adam, 2026-12-29: "if someone clicks to turn her off, she can
-       scroll up and off the screen as the user scrolls down to read on their own, but if they are listening to her speak and
-       scrolling down to follow along with the text, she should stay visible in her spot at the top of the page") */
-    .rd-ask-read .ac.reads { position: sticky; top: 0; z-index: 3; background: #fff; transition: transform .4s ease-in; }
-    .rd-ask-read .ac.reads::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 12px; background: linear-gradient(#fff, rgba(255,255,255,0)); pointer-events: none; }
-    .rd-ask-read .ac.goes { transform: translateY(var(--up)); }
+    /* She stays in her place at the top as the answer scrolls under her, so they can follow along, and also when she's off or done */
+    .rd-ask-read .ac { position: sticky; top: 0; z-index: 3; background: #fff; }
+    .rd-ask-read .ac::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 12px; background: linear-gradient(#fff, rgba(255,255,255,0)); pointer-events: none; }
     @media (max-width: 719.98px) { .rd-ask-read { display: contents; } } /* for as long as the window is, not just the answer */
     @media (max-height: 520px) and (max-width: 719.98px) { .rd-ask-intro .ac-win { width: 60px; height: 75px; } #rd-askq { height: 58px; } } /* the smallest phones: the question stays above the keyboard */
     @media (min-width: 720px) {
@@ -81,7 +82,8 @@ const AskClaudia = (() => {
   let el = null, her = null, code = null, words = "", turn = 0, open = false;
   // kept: her voice is on this device. status: idle, loading, speaking, said; failed (her code didn't load), lost (her voice
   // didn't: only reopening the page tries again) or silent (no sound in this browser)
-  let status = "idle", done = 0, kept = false;
+  // spoke: she has spoken in this visit and nobody has turned her off since (then she reads the Traffic & Weather page by herself: assets/guide.js)
+  let status = "idle", done = 0, kept = false, spoke = false;
   // iPhones let a page make sound only once it has started some in a tap, so nothing is read by itself there before that
   const APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   let woken = false;
@@ -90,7 +92,7 @@ const AskClaudia = (() => {
   const load = () => (code ??= new Promise((ok, no) => {
     if (typeof Claudia !== "undefined") return ok();
     window.CLAUDIA_FILES = new URL(FILES, location.href).href;
-    window.CLAUDIA_VOICE = new URL("test-files/speak15.js?v=t19", location.href).href;
+    window.CLAUDIA_VOICE = new URL("test-files/speak15.js?v=t20", location.href).href;
     const s = document.createElement("script");
     s.src = CODE;
     s.onload = () => { eager(); ok(); };
@@ -105,13 +107,42 @@ const AskClaudia = (() => {
     V.read = (...a) => { const job = read(...a), P = Object.getPrototypeOf(job), lead = P.lead; if (!P.eager) { P.eager = true; P.lead = function (i) { return Math.min(2.5, lead.call(this, i)); }; } return job; };
     F.lips = () => Promise.race([mouths(), new Promise((ok) => setTimeout(ok, 3000))]);
   }
-  // Her voice files stay in the browser's storage for this site; her own code names the shelf and fills it
+  // Her voice files stay in the browser's storage for this site; her own code names the shelf and reads them from there
+  const NEEDS = ["mind1", "mind2", "throat1", "book", "moods", "pocket", "lips", "timing", "pieces"];
   async function onDevice() {
     try {
-      const shelf = (await caches.keys()).find((k) => k.startsWith("claudia-voice"));
-      return !!shelf && (await (await caches.open(shelf)).keys()).filter((r) => /\.wasm$/.test(new URL(r.url).pathname)).length >= 6;
+      const shelf = (await caches.keys()).find((k) => k.startsWith("claudia-voice")), have = shelf ? (await (await caches.open(shelf)).keys()).map((r) => new URL(r.url).pathname.split("/").pop()) : [];
+      return NEEDS.every((k) => have.some((f) => f.startsWith(k)));
     } catch { return false; }
   }
+  // Onto the shelf, one file at a time. here: how much of it there is so far, 0 to 100
+  let filling = null, here = 0;
+  const stock = () => (filling ??= (async () => {
+    const info = await (await fetch(`${OWN}voice15.json`)).json(), shelf = await caches.open(info.keep), total = info.files.reduce((n, f) => n + f[1], 0);
+    let got = 0;
+    for (const [name, size] of info.files) {
+      const from = new URL((name === info.moods.file ? OWN : VOICE) + name, location.href).href;
+      if (!(await shelf.match(from))) {
+        const r = await fetch(from, { priority: "low" }), parts = [];
+        if (!r.ok) throw new Error(`${name}: ${r.status}`);
+        for (const reader = r.body.getReader(); ;) { const { done: end, value } = await reader.read(); if (end) break; parts.push(value); here = Math.min(99, (100 * (got + parts.reduce((n, x) => n + x.length, 0))) / total); }
+        await shelf.put(from, new Response(new Blob(parts)));
+      }
+      got += size;
+      here = Math.min(99, (100 * got) / total);
+    }
+    here = 100;
+  })().catch((e) => { filling = null; throw e; })); // no signal, or no room, just then: again the next time
+  // By itself, after everything the calendar needs
+  function fill() {
+    const n = navigator.connection;
+    if (here === 100 || filling || !can() || document.hidden || navigator.onLine === false || (n && (n.saveData || /2g/.test(n.effectiveType || "")))) return;
+    onDevice().then((v) => { if (v) { here = 100; kept = true; } else stock().then(() => { kept = true; draw(); }, () => setTimeout(fill, 60000)); });
+  }
+  const later = () => setTimeout(fill, 9000);
+  if (document.readyState === "complete") later(); else addEventListener("load", later, { once: true });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(fill, 3000); });
+  addEventListener("online", later);
 
   // Her voice takes a phone several seconds to get going, so that starts as soon as she may be wanted: when a window with her, or
   // her button, opens. Only where her voice is on the device already
@@ -168,7 +199,7 @@ const AskClaudia = (() => {
   }
   const watch = window.IntersectionObserver ? new IntersectionObserver((list) => { const e = list[list.length - 1]; if (spot && e.target === spot.at) { seen = e.isIntersecting; rest(); } }) : null;
   // On phones a window over the calendar covers her; on computers she's beside it
-  const COVERS = ["modal", "weather-modal", "checkin-modal"];
+  const COVERS = ["modal", "weather-modal", "checkin-modal", "traffic-modal"];
   const covered = () => !open && !(spot && spot.over) && !document.body.classList.contains("desk") && COVERS.some((id) => { const m = $(id); return m && !m.classList.contains("hidden"); });
   function rest() { // she stops moving while nobody can see her
     if (!up) return;
@@ -250,8 +281,9 @@ const AskClaudia = (() => {
   }
   // What her own code says she's doing
   function heard(s, p) {
+    if (s === "speaking") spoke = true;
     if (outside) { const f = outside; pace(s); radio(s === "speaking" || s === "breathing" ? "speaking" : "idle"); return f(s, p); }
-    if (s === "loading") { if (status === "loading") { done = Math.min(99, p || 0); draw(); } pace(s); return; }
+    if (s === "loading") { pace(s); return; }
     pace(s);
     if (s !== "speaking" || status !== "loading") return;
     const job = Claudia.parts.Voice.job; // without her voice, her own code goes on moving her lips: stop instead, and say so
@@ -282,12 +314,13 @@ const AskClaudia = (() => {
     }
     return tapes.get(name);
   }
-  // Her voice, onto this device: on hears how far it is. It goes on by itself, whatever is on screen. Gives whether she has it now
+  // Her voice, ready to speak: on hears how far it is, while it's still on its way to this device. It goes on by itself, whatever is on
+  // screen. Gives whether she has it now
   async function bring(on = () => {}) {
     try { await load(); } catch { return false; }
-    voiceFiles(true);
-    const O = Claudia.parts.Voice.Own, t = setInterval(() => on(O.pct), 250);
-    try { await O.load(); kept = !O.simple; return kept; } catch { return false; } finally { clearInterval(t); }
+    const O = Claudia.parts.Voice.Own, t = setInterval(() => on(here), 250);
+    on(here);
+    try { await stock().catch(() => {}); voiceFiles(true); await O.load(); kept = !O.simple; return kept; } catch { return false; } finally { clearInterval(t); } // without a store in this browser, her own code fetches it
   }
   // How many words into what she's saying she is (0: the first), while she says it
   function wordsIn() {
@@ -357,11 +390,10 @@ const AskClaudia = (() => {
     el.className = "ac";
     el.innerHTML = `<div class="ac-win"><img class="ac-still" alt="Claudia" draggable="false"></div>
       <div class="ac-side"><button type="button" class="ac-go"></button><p class="ac-note" aria-live="polite"></p><p class="ac-auto"><span></span> <button type="button"></button></p></div>`;
-    el.querySelector(".ac-go").addEventListener("click", () => (status === "speaking" ? stop() : read(true)));
+    el.querySelector(".ac-go").addEventListener("click", () => { if (status === "speaking") { spoke = false; stop(); } else read(true); });
     el.querySelector(".ac-auto button").addEventListener("click", () => { save({ aloud: aloud() ? 0 : 1 }); if (!aloud() && busy()) stop(); else draw(); }); // turned off, she's quiet at once
     // The window closed, or another one took its place
     const m = $("checkin-modal");
-    if (m) m.addEventListener("scroll", backUp, { passive: true });
     if (m) new MutationObserver(() => { if (open && (m.classList.contains("hidden") || !el.isConnected)) leave(); }).observe(m, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
   }
   // The calendar is closed, or left for another app or page: she's quiet at once, like the radio, and says nothing more when
@@ -371,44 +403,25 @@ const AskClaudia = (() => {
   addEventListener("pagehide", cutOff);
   const busy = () => status === "loading" || status === "speaking";
   const radio = (v) => document.dispatchEvent(new CustomEvent("claudia", { detail: v })); // it gets quiet while she speaks (assets/radio.js)
-  // late: what's under her keeps its height until they've scrolled back up to her, because the text they're reading would move
-  let gone = 0, late = false;
-  const early = () => { late = false; el.style.height = ""; };
-  function follow(v) {
-    clearTimeout(gone);
-    if (v) { early(); el.classList.remove("goes"); el.classList.add("reads"); return; }
-    if (!el.classList.contains("reads")) return;
-    const now = el.getBoundingClientRect().top;
-    el.classList.remove("reads", "goes");
-    const by = el.getBoundingClientRect().top - now; // how far up her own place is by now
-    if (by > -2) return;
-    late = true;
-    el.style.height = `${el.offsetHeight}px`;
-    el.classList.add("reads");
-    if (!calm.matches) { el.style.setProperty("--up", `${Math.round(Math.max(by, -1.04 * el.offsetHeight))}px`); el.offsetWidth; el.classList.add("goes"); }
-    gone = setTimeout(() => el.classList.remove("reads", "goes"), calm.matches ? 0 : 420);
-  }
-  function backUp() { if (late && el.getBoundingClientRect().top >= 0 && !el.classList.contains("reads")) { early(); draw(); } }
   function draw() {
     if (!outside) radio(status);
     if (!el) return;
-    follow(open && !!words && busy());
-    const go = el.querySelector(".ac-go"), note = el.querySelector(".ac-note"), line = el.querySelector(".ac-auto"), starts = status === "loading", first = !kept && !starts;
-    const text = starts ? (kept || !done ? "One moment…" : `Getting Claudia's voice… ${done}%`) : status === "speaking" ? "Stop" : status === "said" ? "Hear it again" : "Hear Claudia read it";
+    const go = el.querySelector(".ac-go"), note = el.querySelector(".ac-note"), line = el.querySelector(".ac-auto"), starts = status === "loading", coming = starts && !kept;
+    const text = starts ? (coming ? `Getting Claudia's voice… ${Math.round(done)}%` : "One moment…") : status === "speaking" ? "Stop" : status === "said" ? "Hear it again" : "Hear Claudia read it";
     const icon = starts ? "none" : status === "speaking" ? "stop" : "play";
     if (go.dataset.shows !== text) { go.dataset.shows = text; go.innerHTML = `${ICON[icon]}<span>${text}</span>`; }
     go.disabled = starts;
-    go.style.setProperty("--done", starts && !kept ? `${done}%` : "0%");
+    go.style.setProperty("--done", coming ? `${done}%` : "0%");
     go.hidden = !can() || status === "lost" || status === "silent";
     const says = status === "failed" ? "Claudia's voice couldn't load just now. Please check your connection and try again."
       : status === "lost" ? "Claudia's voice didn't finish loading. Please check your connection, then close the calendar and open it again."
       : status === "silent" ? "This browser can't play her voice."
-      : starts && !kept ? "This is only for the first time."
-      : first && can() ? `First time only: a ${SIZE} download.${wide() ? "" : " Wi-Fi is best."}` : "";
+      : coming ? "This is only for the first time." : "";
     if (note.textContent !== says) note.textContent = says;
     note.hidden = !says;
     const on = aloud(); // on: there from the first word she reads, so it can be turned off right then
-    line.hidden = !can() || status === "lost" || status === "silent" || (on ? !kept : busy() || late);
+    line.hidden = !can() || status === "lost" || status === "silent";
+    line.style.visibility = !on && busy() ? "hidden" : ""; // its place is kept, so that nothing moves under their eyes when she stops
     line.firstElementChild.textContent = on ? "Claudia reads each answer aloud." : "";
     line.lastElementChild.textContent = on ? "Turn that off" : "Have her read each new answer";
   }
@@ -420,7 +433,6 @@ const AskClaudia = (() => {
     if (!place) return;
     if (!el) build();
     el.querySelector(".ac-still").src = picture(answer);
-    early();
     place.replaceWith(el);
     open = true;
     document.body.classList.add("ac-open");
@@ -436,13 +448,13 @@ const AskClaudia = (() => {
       win.scrollTop = 0;
       const go = el.querySelector(".ac-go");
       if (!go.hidden) go.focus({ preventScroll: true });
-      sure.then((v) => { if (v && me === turn && open && words === answer && aloud() && can() && !busy()) load().then(() => { if (me === turn && open && (woken || !APPLE)) read(false); }, () => {}); });
+      sure.then(() => { if (me === turn && open && words === answer && aloud() && can() && !busy()) load().then(() => { if (me === turn && open && (woken || !APPLE)) read(false); }, () => {}); });
     } else sure.then((v) => { if (v && open && !words && aloud()) warm(); });
   }
   // They've tapped for something she'll read out: the sound is let go in that tap
   function tapped() {
-    if (!aloud() || !kept || !can() || typeof Claudia === "undefined") return;
-    try { appear(); voiceFiles(true); wake(); her.load().catch(() => {}); } catch { /* she can still try when the answer comes */ }
+    if (!aloud() || !can() || typeof Claudia === "undefined") return;
+    try { appear(); wake(); if (kept) { voiceFiles(true); her.load().catch(() => {}); } } catch { /* she can still try when the answer comes */ }
   }
   // The vendor has just tapped Ask: she thinks too
   function thinking() {
@@ -455,7 +467,7 @@ const AskClaudia = (() => {
     const me = ++turn;
     outside = null;
     if (asked) called = true; // by herself, she stays the still picture where that's the rule
-    status = "loading"; done = 0;
+    status = "loading"; done = here;
     draw();
     session("playback");
     let how = "failed";
@@ -463,8 +475,9 @@ const AskClaudia = (() => {
       if (typeof Claudia === "undefined") await load();
       if (me !== turn) return;
       appear();
-      voiceFiles(true);
       wake(); // in the tap whenever possible: iPhones allow sound only from there
+      if (!kept) { await bring((p) => { if (me === turn && p !== done) { done = p; draw(); } }); if (me !== turn) return; draw(); } // still on its way
+      voiceFiles(true);
       if (live()) { // a tap asks for her live, even where her still picture is the rule
         if (!roam.isConnected && spot) { spot.at.append(roam); if (up) her.fit(); }
         if (up) { off = false; Claudia.parts.Face.size({ off: false }); }
@@ -528,7 +541,7 @@ const AskClaudia = (() => {
     t = t.split("\n").map((l) => l.trim().replace(/^(?:[•*·]|[-–—](?=\s))\s*/, "").replace(/^(\d{1,2})[.)]\s+/, (m, n) => `${num(+n)}. `)).filter(Boolean).map((l) => (/[.!?:;,…]["')\]]?$/.test(l) ? l : `${l}.`)).join("\n");
     // Short forms
     t = t.replace(/\bvs?\.?(?=\s+[A-Z])/g, "versus").replace(/\bvs\b\.?/g, "versus").replace(/\b([NSEW])\.\s*(?=[A-Z])/g, (m, c) => `${{ N: "North", S: "South", E: "East", W: "West" }[c]} `)
-      .replace(/\bSt\.?\s+(?=(?:Charles|Claude|Ann|Peter|Philip|Louis|Roch|Bernard|Tammany|Joseph|Patrick|Augustine|Anthony|Mary|John|James|Nicholas)\b)/g, "Saint ").replace(/\bSt\.(?=\s+[a-z(]|[,;:)])/g, "Street").replace(/\bSt\.(?=\s|$)/g, "Street.").replace(/\bAve\b\.?/g, "Avenue").replace(/\bBlvd\b\.?/g, "Boulevard")
+      .replace(/\bSt\.?\s+(?=(?:Charles|Claude|Ann|Peter|Philip|Louis|Roch|Bernard|Tammany|Joseph|Patrick|Augustine|Anthony|Mary|John|James|Nicholas)\b)/g, "Saint ").replace(/\bSt\.(?=\s+[a-z(]|[,;:)])/g, "Street").replace(/\bSt\.(?=\s|$)/g, "Street.").replace(/\bSt(?=\s*(?:&|[,;:)]|and\b|at\b|$))/gm, "Street").replace(/\bGov\.?(?=\s+[A-Z])/g, "Governor").replace(/\bPkwy\b(?:\.(?!\s*$))?/gm, "Parkway").replace(/\bHwy\b(?:\.(?!\s*$))?/gm, "Highway").replace(/\bDr\b(?=\s*(?:&|[,;:)]|and\b|$))/gm, "Drive").replace(/\bRd\b(?:\.(?!\s*$))?/gm, "Road").replace(/\bLn\b(?:\.(?!\s*$))?/gm, "Lane").replace(/\bAve\b(?:\.(?!\s*$))?/gm, "Avenue").replace(/\bBlvd\b(?:\.(?!\s*$))?/gm, "Boulevard")
       .replace(/\be\.g\.,?/gi, "for example,").replace(/\bi\.e\.,?/gi, "that is,").replace(/\betc\.?(?=\s|$|[),])/g, "and so on").replace(/\bapprox\./gi, "about").replace(/\bavg\b\.?/gi, "average").replace(/\best\.(?=[\s"')])/g, "estimated").replace(/\bEst\.(?=[\s"')])/g, "Estimated").replace(/\bincl\./g, "including")
       .replace(/\bhrs?\b\.?/g, "hours").replace(/\bmins?\b\.?(?=\s|$|[,)])/g, "minutes").replace(/\bmph\b/gi, "miles an hour").replace(/\bw\/o\b/g, "without").replace(/\bw\/\s?/g, "with ").replace(/\bNYE\b/g, "New Year's Eve").replace(/\bAI\b/g, "A I").replace(/\bID\b/g, "I D")
       .replace(/\s*&\s*/g, " and ").replace(/\s*@\s*/g, " at ").replace(/#(?=\d)/g, "number ").replace(/\s*°\s*F\b|\s*°/g, " degrees").replace(/\s*[×]\s*/g, " times ").replace(/\s*→\s*/g, " to ").replace(/\s*=\s*/g, " equals ").replace(/[~≈]\s*(?=[$\d])/g, "about ").replace(/<\s*(?=[$\d])/g, "under ").replace(/>\s*(?=[$\d])/g, "over ").replace(/≥\s*/g, "at least ").replace(/≤\s*/g, "at most ").replace(/(\d)\s?["”](?=\s|[.,;)]|$)/g, "$1 inches").replace(/\b24\/7\b/g, "around the clock").replace(/\b50\/50\b/g, "fifty-fifty").replace(/\b1\/2\b(?=\s[a-z])/g, "half").replace(/\b(1[0-2]|[1-9])\/([12]?\d|3[01])\b(?!\/|\d)/g, (m, a, b) => `${Object.values(MONTHS).filter((x, i, all) => all.indexOf(x) === i)[a - 1]} ${+b}`).replace(/(\d)x\b/g, "$1 times").replace(/(\$\d[\d,.]*)\/(?=[a-z])/g, "$1 a ");
@@ -565,5 +578,5 @@ const AskClaudia = (() => {
   }
 
   onDevice().then((v) => { kept = kept || v; }); // known by the first tap
-  return { stand, tapped, thinking, settle, spoken, can, tell, hush, bring, onDevice, warm, warmed, prepare, fetch: (names) => load().then(() => names.forEach((n) => recorded(n).catch(() => {})), () => {}), wake: () => { if (typeof Claudia !== "undefined") { appear(); wake(); } }, _status: () => ({ status, done, kept, words, up, off, in: spot && (spot.at.closest("button, .ac-win") || spot.at).className, alive: up && !off && !!roam && roam.isConnected, why: why(), times, outside: !!outside, voice: typeof Claudia === "undefined" ? null : { pct: Claudia.parts.Voice.Own.pct, speed: Claudia.parts.Voice.Own.speed, simple: Claudia.parts.Voice.Own.simple, ok: Claudia.parts.Voice.ownOk } }) };
+  return { stand, tapped, thinking, settle, spoken, can, tell, hush, bring, onDevice, warm, warmed, prepare, fetch: (names) => load().then(() => names.forEach((n) => recorded(n).catch(() => {})), () => {}), wake: () => { if (typeof Claudia !== "undefined") { appear(); wake(); } }, talks: () => spoke && aloud(), quieted: () => { spoke = false; }, _here: () => here, _status: () => ({ status, done, kept, words, up, off, in: spot && (spot.at.closest("button, .ac-win") || spot.at).className, alive: up && !off && !!roam && roam.isConnected, why: why(), times, outside: !!outside, voice: typeof Claudia === "undefined" ? null : { pct: Claudia.parts.Voice.Own.pct, speed: Claudia.parts.Voice.Own.speed, simple: Claudia.parts.Voice.Own.simple, ok: Claudia.parts.Voice.ownOk } }) };
 })();

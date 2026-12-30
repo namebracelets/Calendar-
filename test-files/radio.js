@@ -29,12 +29,13 @@ const Radio = (() => {
     body.fit #radio { padding-bottom: 5px; }
     #radio svg { width: 32px; height: 32px; display: block; overflow: visible; filter: drop-shadow(0 2px 1.5px rgba(40,10,0,.42)); transition: transform .15s, filter .15s; }
     body.fit #radio svg { width: 28px; height: 28px; }
+    #radio .air { display: block; --drift: 1.8px; animation: barely 6.5s ease-in-out infinite; }
     #radio:active svg { transform: translateY(1.5px) scale(.94); filter: drop-shadow(0 .5px .5px rgba(40,10,0,.5)); }
     #radio:hover { color: #7e22ce; }
     #radio:focus-visible { outline: 2px solid #1e3a8a; outline-offset: -2px; border-radius: 8px; }
     #radio .line { opacity: 1; transition: opacity .15s; }
     #radio.on .line, #radio.wait .line { opacity: 0; }
-    #radio-tip { position: absolute; z-index: 30; left: 50%; top: calc(100% - 2px); transform: translateX(-50%); width: max-content; max-width: min(250px, 78vw); padding: 7px 11px; border: 0; border-radius: 11px; background: #581c87; color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; text-align: center; box-shadow: 0 5px 16px rgba(0,0,0,.35), 0 0 0 1.5px #ffc72c; cursor: pointer; opacity: 0; transition: opacity .3s; }
+    #radio-tip { position: absolute; z-index: 30; left: 50%; top: 100%; transform: translateX(-50%); width: max-content; max-width: min(250px, 78vw); padding: 7px 11px; border: 0; border-radius: 11px; background: #581c87; color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; text-align: center; box-shadow: 0 5px 16px rgba(0,0,0,.35), 0 0 0 1.5px #ffc72c; cursor: pointer; opacity: 0; transition: opacity .3s; }
     #radio-tip.in { opacity: 1; }
     #rd-tabs.tipped { z-index: 6; } /* above the drifting windows */
     #radio-tip::before { content: ""; position: absolute; left: 50%; top: -7px; width: 12px; height: 12px; margin-left: -6px; background: #581c87; border: solid #ffc72c; border-width: 1.5px 0 0 1.5px; transform: rotate(45deg); }
@@ -42,7 +43,7 @@ const Radio = (() => {
     @keyframes radio-sway { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
     #radio.wait svg { animation: radio-wait 1s ease-in-out infinite alternate; }
     @keyframes radio-wait { to { opacity: .35; } }
-    @media (prefers-reduced-motion: reduce) { #radio.wait svg { animation: none; opacity: .6; } #radio.tip svg { animation: none; } }`;
+    @media (prefers-reduced-motion: reduce) { #radio.wait svg { animation: none; opacity: .6; } #radio.tip svg, #radio .air { animation: none; } }`;
   // Lit from above: a lighter top on the red ring, a shine on the disc. The slash runs the way it does on a no-entry sign
   const NOTE = `<svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="wz-red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2463c"/><stop offset="1" stop-color="#c31818"/></linearGradient>
     <radialGradient id="wz-in" cx=".42" cy=".28" r=".8"><stop offset="0" stop-color="#fffdf5"/><stop offset=".55" stop-color="#ffefb8"/><stop offset="1" stop-color="#ffd566"/></radialGradient></defs>
@@ -220,7 +221,7 @@ const Radio = (() => {
     button = document.createElement("button");
     button.type = "button";
     button.id = "radio";
-    button.innerHTML = NOTE;
+    button.innerHTML = `<span class="air">${NOTE}</span>`; // it floats a tiny bit in its place (Adam, 2026-12-30, 2:41 AM; "barely" is in index.html)
     button.addEventListener("click", toggle);
     next.before(button); // between the two, for the keyboard too
     draw();

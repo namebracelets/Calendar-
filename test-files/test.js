@@ -18,8 +18,8 @@
   S.removeItem = function (k) { return real.del.call(this, mine(this, k)); };
 
   const day = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  const view = () => { try { return localStorage.getItem("fm:view") || "first"; } catch { return "first"; } }; // first, later or app
-  const visits = () => { try { if (localStorage.getItem("fm:vendorId")) { localStorage.setItem("fm:visits", JSON.stringify({ n: view() === "first" ? 3 : 9, last: day() })); localStorage.setItem("fm:checkinDay", JSON.stringify(day())); } } catch { /* storage blocked */ } };
+  const view = () => { try { return localStorage.getItem("fm:view") === "app" ? "app" : "browser"; } catch { return "browser"; } }; // browser or app
+  const visits = () => { try { if (localStorage.getItem("fm:vendorId")) { localStorage.setItem("fm:visits", JSON.stringify({ n: 9, last: day() })); localStorage.setItem("fm:checkinDay", JSON.stringify(day())); } } catch { /* storage blocked */ } };
   visits(); // the daily question doesn't come up here: an answer meant for the real calendar would be lost
 
   const send = window.fetch, ok = (body) => Promise.resolve(new Response(body, { status: 200, headers: { "Content-Type": "application/json" } }));
@@ -41,7 +41,7 @@
     const win = document.getElementById("checkin-modal"), again = document.createElement("button");
     again.type = "button";
     again.textContent = "Ask another question (test copy only)";
-    again.style.cssText = "display:block;width:100%;min-height:44px;margin-top:8px;border:2px dashed #b91c1c;border-radius:12px;background:#fff;color:#b91c1c;font-weight:700;font-size:15px;cursor:pointer";
+    again.style.cssText = "display:block;width:100%;min-height:44px;margin:8px 0 40px;border:2px dashed #b91c1c;border-radius:12px;background:#fff;color:#b91c1c;font-weight:700;font-size:15px;cursor:pointer";
     again.addEventListener("click", () => {
       localStorage.removeItem("fm:asks");
       Redesign.askHome();
@@ -60,7 +60,7 @@
       #tc-panel[hidden] { display: none; }
       #tc-panel p { margin: 0 0 10px; }
       #tc-panel b { display: block; margin: 0 0 6px; }
-      #tc-panel .tc-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+      #tc-panel .tc-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 12px; }
       #tc-panel button { min-height: 44px; padding: 4px 8px; border: 1px solid #d6d3d1; border-radius: 10px; background: #fafaf9; color: #1c1917; font: 600 13px/1.25 system-ui, sans-serif; cursor: pointer; }
       #tc-panel button[aria-pressed="true"] { background: #b91c1c; border-color: #b91c1c; color: #fff; }
       #tc-panel .tc-wide { display: block; width: 100%; margin-top: 6px; }`;
@@ -69,15 +69,24 @@
     tab.id = "tc-tab"; tab.type = "button"; tab.textContent = "TEST COPY"; tab.setAttribute("aria-expanded", "false");
     panel.id = "tc-panel"; panel.hidden = true;
     panel.innerHTML = `<p>Nothing links to this page, so vendors won't run into it. Nothing you do here changes your real calendar, and reports you give here aren't sent.</p>
-      <b>Show the calendar as it looks:</b><div class="tc-row"><button type="button" data-view="first">First five visits</button><button type="button" data-view="later">After five visits</button><button type="button" data-view="app">With the app installed</button></div>
+      <b>Show the calendar as it looks:</b><div class="tc-row"><button type="button" data-view="browser">In the browser</button><button type="button" data-view="app">With the app installed</button></div>
+      <b>Show the little street in:</b><div class="tc-row"><button type="button" data-sky="">The real weather</button><button type="button" data-sky="sun">Sunshine</button><button type="button" data-sky="rain">Rain</button><button type="button" data-sky="night">A clear night</button></div>
       <p id="tc-her" style="margin-top:10px"></p>
       <p id="tc-voice"></p>
       <p id="tc-oz"></p>
+      <p id="tc-tw"></p>
       <button type="button" class="tc-wide" data-meet>Meet Claudia over, as on a first visit</button>
       <button type="button" class="tc-wide" data-fresh>Forget Claudia's voice and my test questions</button>
       <button type="button" class="tc-wide" data-oz>Start WWOZ over, as on a first visit</button>
       <button type="button" class="tc-wide" data-home>Go to the real calendar</button>`;
     document.body.append(panel, tab);
+    // GET THE APP or SHARE THE APP at the bottom, as picked here
+    const links = () => {
+      const app = view() === "app";
+      document.documentElement.classList.toggle("in-app", app);
+      document.querySelectorAll("[data-get-app]").forEach((e) => e.classList.toggle("hidden", app));
+      document.querySelectorAll("[data-share-app]").forEach((e) => e.classList.toggle("hidden", !app));
+    };
     const show = () => panel.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view())));
     show();
     // Is Claudia moving, and if not, why not? (Adam, 2026-12-28: "Claudia is frozen")
@@ -89,7 +98,7 @@
     const voice = async () => {
       if (typeof AskClaudia === "undefined") return;
       const here = await AskClaudia.onDevice(), g = typeof Guide === "undefined" ? {} : Guide._status(), v = AskClaudia._status().voice || {};
-      panel.querySelector("#tc-voice").textContent = (v.ok === false ? "Her voice doesn't run in this browser." : here ? "Her voice is on this device." : "Her voice isn't on this device yet, so she can say only a few lines.") + (v.simple ? " It's the simpler one, because this device can't run the other." : "")
+      panel.querySelector("#tc-voice").textContent = (v.ok === false ? "Her voice doesn't run in this browser." : here ? "Her voice is on this device." : `Her voice is still on its way to this device (${Math.round(AskClaudia._here())}%). It comes by itself.`) + (v.simple ? " It's the simpler one, because this device can't run the other." : "")
         + (g.took ? ` The last day she read, her first word came ${(g.took / 1000).toFixed(1)} seconds after the tap.` : "") + (g.ended && !["spoken", "stopped"].includes(g.ended) ? ` The last reading ended with: ${g.ended}.` : "") + (v.speed ? ` (${v.speed.toFixed(2)})` : "");
     };
     // Is WWOZ playing, and if not, why not?
@@ -100,13 +109,21 @@
         : r.last === "waiting for a tap" ? "WWOZ was on last time, so it starts with the first tap: browsers allow no sound before one."
         : !r.wanted ? "WWOZ waits for a tap on the music note, because this phone's data saver is on." : `WWOZ is off${r.last ? `: ${r.last}` : ""}.`;
     };
-    const open = (v) => { if (v) { her(); voice(); oz(); } panel.hidden = !v; tab.setAttribute("aria-expanded", String(v)); };
+    // Which of the Traffic & Weather page's sources answered?
+    const tw = () => {
+      if (typeof Traffic === "undefined") return;
+      const h = Traffic._how(), n = (v, what) => (typeof v === "number" ? `${v} ${what}` : v === undefined ? "not asked yet" : `no answer (${v})`);
+      panel.querySelector("#tc-tw").textContent = `Traffic & Weather: the city's reports: ${n(h.city, "listed")}. The state's: ${n(h.state, "listed")}. Parade routes: ${n(h.routes, "today or tomorrow")}. Radar: ${h.radar || "not opened yet"}. Temperature from: ${h.weather}.`;
+    };
+    const SKY = { sun: { night: false, rain: false, cloudy: false, line: "Dry today" }, rain: { night: false, rain: true, cloudy: false, line: "Rain now" }, night: { night: true, rain: false, cloudy: false, line: "Dry tonight" } };
+    const open = (v) => { if (v) { her(); voice(); oz(); tw(); } panel.hidden = !v; tab.setAttribute("aria-expanded", String(v)); };
     tab.addEventListener("click", () => open(panel.hidden));
     document.addEventListener("click", (e) => { if (!panel.hidden && !e.target.closest("#tc-panel, #tc-tab")) open(false); }, true);
     panel.addEventListener("click", async (e) => {
       const b = e.target.closest("button");
       if (!b) return;
-      if (b.dataset.view) { localStorage.setItem("fm:view", b.dataset.view); visits(); show(); open(false); return Floaters.place(); }
+      if (b.dataset.view) { localStorage.setItem("fm:view", b.dataset.view); visits(); show(); links(); open(false); window.fitToScreen(); return Floaters.place(); }
+      if ("sky" in b.dataset) { Traffic._pretend(SKY[b.dataset.sky] || null); return open(false); }
       if ("meet" in b.dataset) { // what she has said here before is forgotten; her voice stays on the device
         const c = JSON.parse(localStorage.getItem("fm:claudia") || "{}");
         for (const k of ["hi", "events", "sales", "voice", "aloud", "auto"]) delete c[k];
@@ -123,6 +140,8 @@
       if ("oz" in b.dataset) { localStorage.removeItem("fm:radio"); return location.reload(); }
       if ("home" in b.dataset) location.href = "./";
     });
+    window.fitToScreen();
     Floaters.place();
+    setTimeout(() => { links(); window.fitToScreen(); Floaters.place(); }); // after the calendar's own (assets/appmode.js)
   });
 })();

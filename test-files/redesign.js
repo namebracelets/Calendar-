@@ -394,7 +394,7 @@ const Redesign = (() => {
 
   function codeWindow({ inSetup = false, change = false } = {}) {
     C.showWindow(`<h2 class="text-lg font-bold leading-snug pr-10">${change ? "Change your recovery code" : "Choose a recovery code"}</h2>
-      <p class="mt-2 text-sm text-stone-700">If you ever clear your browser, replace your phone or add a second device, your code brings back your days and details. Everything you share is anonymous: no tracking, no cookies, no ads, no downloads, no software updates and no notifications.</p>
+      <p class="mt-2 text-sm text-stone-700">If you ever clear your browser, replace your phone or add a second device, your code brings back your days and details. Everything you share is anonymous: no tracking, no cookies, no ads, no software updates and no notifications.</p>
       <p class="mt-2 text-sm text-stone-700">Pick anything easy for you to remember. We suggest at least six letters or numbers, and not your name, phone number or business name.</p>
       <form data-rd-form="code" class="mt-3" autocomplete="off">
         <label class="block text-sm font-semibold" for="rd-code">Your code</label>
