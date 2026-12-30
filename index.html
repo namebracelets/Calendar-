@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <!-- What the page may load and contact. Add a service here before the app uses it (README, "Security"). -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self' https://wwoz.org https://www.wwoz.org https://*.streamguys1.com https://*.streamguys.com; connect-src 'self' https://api.open-meteo.com https://archive-api.open-meteo.com https://previous-runs-api.open-meteo.com https://api.weather.gov https://docs.google.com https://script.google.com https://*.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org https://mesonet.agron.iastate.edu; font-src 'self'; media-src 'self' https://wwoz.org https://www.wwoz.org https://*.streamguys1.com https://*.streamguys.com; connect-src 'self' https://api.open-meteo.com https://archive-api.open-meteo.com https://previous-runs-api.open-meteo.com https://api.weather.gov https://docs.google.com https://script.google.com https://*.googleusercontent.com https://mesonet.agron.iastate.edu https://eocgis.nola.gov:6443 https://maps.dotd.la.gov https://services.arcgis.com; frame-src https://embed.waze.com https://www.waze.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>French Market Foot Traffic</title>
   <meta name="description" content="Calendar of events expected to drive foot traffic to the New Orleans French Market and the 1200 block of N. Peters St.">
@@ -86,6 +86,13 @@
     /* ‹ ›: drawn chevrons, centered in their circles (Adam, 2026-12-24, 5:54 PM) */
     .month-step > span { padding: 0 !important; }
     .month-step svg { display: block; width: 58%; height: 58%; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    /* "Just barely there" (Adam, 2026-12-30, 2:41 AM): the slow little drift of the app's icon at the bottom of the page
+       (assets/float.js) and of the music note between the tabs (assets/radio.js). --drift: how far */
+    @keyframes barely {
+      0%, 100% { transform: translate(0, 0); } 18% { transform: translate(var(--drift, 2.5px), calc(var(--drift, 2.5px) * -1)); }
+      40% { transform: translate(calc(var(--drift, 2.5px) * .3), calc(var(--drift, 2.5px) * .9)); } 62% { transform: translate(calc(var(--drift, 2.5px) * -1), calc(var(--drift, 2.5px) * -.5)); }
+      82% { transform: translate(calc(var(--drift, 2.5px) * -.5), var(--drift, 2.5px)); }
+    }
     /* Computers only (Adam, 2026-12-24, 5:54 and 5:56 PM): the green buttons in the purple columns (the month buttons, ‹ ›
        beside the month's name, and the right column's buttons) in a lighter green, so they stand out from the purple.
        On Estimated Sales the month buttons are golden, and ‹ › with them. Phones and tablets keep their greens. */
@@ -287,6 +294,9 @@
     </div>
   </div>
 
+  <!-- Traffic & Weather: assets/traffic.js draws it -->
+  <div id="traffic-modal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="traffic-title"></div>
+
   <!-- Vendor check-in window -->
   <div id="checkin-modal" class="hidden fixed inset-0 z-[65] overflow-y-auto" role="dialog" aria-modal="true" aria-label="Vendor check-in">
     <div class="fixed inset-0 bg-black/50" data-checkin-backdrop></div>
@@ -309,6 +319,9 @@
   <script src="assets/faq.js?v=2026-12-24j"></script>
   <script src="assets/redesign.js?v=2026-12-24j"></script>
   <script src="assets/desk.js?v=2026-12-24j"></script>
+  <script src="assets/street.js?v=2026-12-24j"></script>
+  <script src="assets/map.js?v=2026-12-24j"></script>
+  <script src="assets/traffic.js?v=2026-12-24j"></script>
   <script src="assets/float.js?v=2026-12-24j"></script>
   <script src="assets/ask-claudia.js?v=2026-12-24j"></script>
   <script src="assets/crowds.js?v=2026-12-24j"></script>

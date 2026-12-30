@@ -877,7 +877,7 @@ const openedOn = today.toDateString();
 // So does one opened with no signal, the next time it's shown with one (never under an open window, where something may
 // be half typed).
 const openedOffline = navigator.onLine === false;
-const windowOpen = () => ["modal", "weather-modal", "checkin-modal"].some((id) => !$(id).classList.contains("hidden"));
+const windowOpen = () => ["modal", "weather-modal", "checkin-modal", "traffic-modal"].some((id) => !$(id).classList.contains("hidden"));
 const reloadIfNewDay = () => {
   if (document.visibilityState !== "visible") return;
   if (new Date().toDateString() !== openedOn || (openedOffline && navigator.onLine !== false && !windowOpen())) location.reload();
