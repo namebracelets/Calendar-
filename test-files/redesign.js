@@ -1916,7 +1916,7 @@ const Redesign = (() => {
       if (x && x.market) {
         const s = shownDay(x), e = estimate(m, m.byKey[key] || x), a = ans[key];
         out = { key, wd, known: true, visitors: s.total, dry: x.total, usual: m.typFor(x).total, kinds: s.cats, items: x.items.map((it, i) => ({ ...it, n: s.each[i] })), pct: e.pct, index: (d.week[wd] || 0) * e.rel, off: !!d.off[wd],
-          labels: [...e.labels], weather: e.wx ? { text: weatherText(e.wx), wet: e.wx.wetHours.length } : null,
+          labels: [...e.labels], weather: e.wx ? { text: weatherText(e.wx), wet: e.wx.wetHours.length, before: !!e.fc && !e.wx.wetHours.length && e.fc.wetHours.length > 0 } : null, // before: it stayed dry, after a forecast of rain
           why: { crowd: e.crowd, fit: e.fit, weather: e.wf, reports: e.rep, group: (fitLine(m, x, e).match(/\(((?:more|fewer) .+?) than usual\)/) || [])[1] || "" }, reported: a && (a.answer === "didn't work" ? a.answer : REPORTED[a.answer] || "") };
       }
       held.set(key, out);

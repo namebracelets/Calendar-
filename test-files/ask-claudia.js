@@ -118,17 +118,27 @@ const AskClaudia = (() => {
     } catch { return false; }
   }
   // Onto the shelf, one file at a time. here: how much of it there is so far, 0 to 100
-  let filling = null, here = 0;
+  // If the browser won't keep a file (no room), it isn't fetched again by itself for a week, so nobody's data goes to waste
+  let filling = null, here = 0, refused = false;
   const stock = () => (filling ??= (async () => {
+    if (refused) throw new Error("no room on this device");
     const info = await (await fetch(`${OWN}voice15.json`)).json(), shelf = await caches.open(info.keep), total = info.files.reduce((n, f) => n + f[1], 0);
     let got = 0;
     for (const [name, size] of info.files) {
       const from = new URL((name === info.moods.file ? OWN : VOICE) + name, location.href).href;
       if (!(await shelf.match(from))) {
-        const r = await fetch(from, { priority: "low" }), parts = [];
+        const r = await fetch(from, { priority: "low" });
         if (!r.ok) throw new Error(`${name}: ${r.status}`);
-        for (const reader = r.body.getReader(); ;) { const { done: end, value } = await reader.read(); if (end) break; parts.push(value); here = Math.min(99, (100 * (got + parts.reduce((n, x) => n + x.length, 0))) / total); }
-        await shelf.put(from, new Response(new Blob(parts)));
+        let all = new Uint8Array(size), at = 0; // plain bytes: Safari can't put a Blob on the shelf ("Blob loading failed", 2026-12-30)
+        for (const reader = r.body.getReader(); ;) {
+          const { done: end, value } = await reader.read();
+          if (end) break;
+          if (at + value.length > all.length) { const more = new Uint8Array(at + value.length); more.set(all.subarray(0, at)); all = more; }
+          all.set(value, at);
+          at += value.length;
+          here = Math.min(99, (100 * (got + at)) / total);
+        }
+        try { await shelf.put(from, new Response(at === all.length ? all : all.slice(0, at))); } catch (e) { refused = true; save({ full: Date.now() }); throw e; }
       }
       got += size;
       here = Math.min(99, (100 * got) / total);
@@ -138,7 +148,7 @@ const AskClaudia = (() => {
   // By itself, after everything the calendar needs
   function fill() {
     const n = navigator.connection;
-    if (here === 100 || filling || !can() || document.hidden || navigator.onLine === false || (n && (n.saveData || /2g/.test(n.effectiveType || "")))) return;
+    if (here === 100 || filling || refused || Date.now() - (saved().full || 0) < WAIT_DAYS * 864e5 || !can() || document.hidden || navigator.onLine === false || (n && (n.saveData || /2g/.test(n.effectiveType || "")))) return;
     onDevice().then((v) => { if (v) { here = 100; kept = true; } else stock().then(() => { kept = true; draw(); }, () => setTimeout(fill, 60000)); });
   }
   const later = () => setTimeout(fill, 9000);

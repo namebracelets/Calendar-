@@ -583,6 +583,12 @@ const Guide = (() => {
       return [base.replace(/ expected$/, ""), /^[a-z ]+$/i.test(first) && !/^(high|chance|feels|up to)/.test(first) ? first : "", hi ? `with a high of ${hi[1]} degrees` : "", p ? `with a chance of up to ${p[1]}%` : "", feels ? `feeling like ${feels[1]} degrees` : ""].filter(Boolean).join(", ");
     }).join(". Also ");
   }
+  // Where the weather brings fewer people, "no weather problems" isn't said: a cool, gray day has none, and still does. And on a day gone by that
+  // stayed dry after a forecast of rain, that forecast is part of it
+  function skyOf(w, worse) {
+    const t = sky(w.text);
+    return worse ? `${t.replace(/^no weather problems, (?=.)/, "")}${w.before ? ", and the day before, rain was in the forecast" : ""}` : t;
+  }
   const usualLine = (d, key) => { if (!d.usual) return ""; const p = Math.round((d.visitors / d.usual - 1) * 100), u = `a usual ${DAY[d.wd]} in ${MONTHS_LONG[parseDate(key).getMonth()]}`; return Math.abs(p) < 3 ? `about the same as ${u}` : `${Math.abs(p)}% ${p > 0 ? "more" : "fewer"} than ${u}`; };
   // Every crowd over 100, ships and tour groups over 50, and the ones that suit this vendor (assets/crowds.js)
   function crowds(F, key) { const past = key < now(), all = Crowds.list(F.day(key)), good = Crowds.good(all, F, past), picks = Crowds.picked(all, good.groups); return { all, picks, past, lines: [...Crowds.summary(picks, past), ...Crowds.closeBy(all, picks, past), ...good.lines] }; }
@@ -595,10 +601,10 @@ const Guide = (() => {
     L.push(...crowds(F, key).lines);
     if (d.weather) {
       const p = d.dry ? Math.round((d.visitors / d.dry - 1) * 100) : 0;
-      L.push(`${past ? "The weather" : "The forecast"}: ${sky(d.weather.text)}.${Math.abs(p) >= 3 ? ` That ${past ? "brought" : "should bring"} about ${Math.abs(p)}% ${p > 0 ? "more" : "fewer"} people.` : ""}`);
+      L.push(`${past ? "The weather" : "The forecast"}: ${skyOf(d.weather, p <= -3)}.${Math.abs(p) >= 3 ? ` That ${past ? "brought" : "should bring"} about ${Math.abs(p)}% ${p > 0 ? "more" : "fewer"} people.` : ""}`);
     }
     const also = d.labels.map((l) => Faq.ALSO[l]).filter((x, i) => x && !/holiday weekend/.test(x) || (x && i === 0)).slice(0, 2);
-    if (also.length) { const s = join(also); L.push(`${s.charAt(0).toUpperCase()}${s.slice(1)}.`); }
+    if (also.length) { const s = Faq.clauses(past ? also.map((x) => x.replace("it's", "it was").replace(" are ", " were ").replace(" is ", " was ")) : also); L.push(`${s.charAt(0).toUpperCase()}${s.slice(1)}.`); }
     return L.join("\n");
   }
   function readSales(key) {
@@ -611,8 +617,8 @@ const Guide = (() => {
     L.push(Math.abs(c) < 3 ? `The crowd ${past ? "was" : "is"} about the usual size, around ${Faq.count1(d.dry)} visitors.` : `The crowd ${past ? "was" : "is"} ${c > 0 ? "bigger" : "smaller"} than usual, about ${Faq.count1(d.dry)} visitors against ${Faq.count1(d.usual)}.`);
     L.push(...crowds(F, key).lines);
     const f = Math.round((d.why.fit - 1) * 100), g = (d.why.group || "").replace("adults 26–65", "adults from 26 to 65");
-    if (Math.abs(f) >= 1) L.push(`All in all, it suits your business a little ${f > 0 ? "better" : "less well"} than usual${g ? `, with ${g}` : ""}.`);
-    if (d.weather) { const p = Math.round((d.why.weather - 1) * 100); L.push(`${Math.abs(p) < 2 ? "The weather makes little difference" : p > 0 ? `The weather ${past ? "helped" : "should help"}` : `The weather ${past ? "cost you some" : "may cost you some"}`}: ${sky(d.weather.text)}.`); }
+    if (Math.abs(f) >= 1) L.push(`All in all, it ${past ? "suited" : "suits"} your business a little ${f > 0 ? "better" : "less well"} than usual${g ? `, with ${g}` : ""}.`);
+    if (d.weather) { const p = Math.round((d.why.weather - 1) * 100); L.push(`${Math.abs(p) < 2 ? `The weather ${past ? "made" : "makes"} little difference` : p > 0 ? `The weather ${past ? "helped" : "should help"}` : `The weather ${past ? "cost you some" : "may cost you some"}`}: ${skyOf(d.weather, p <= -2)}.`); }
     const r = Math.round((d.why.reports - 1) * 100);
     if (!F.reports) L.push(F.own ? "You haven't reported any days yet. Once you do, these estimates get closer to how your days really go." : "For now, this is based on a typical vendor. Add your own sales details under YOUR DAYS, and report how your days go, and it gets closer to yours.");
     else if (Math.abs(r) >= 2) L.push(`Your own reports say days like this go ${r > 0 ? "better" : "worse"} for you than the crowds suggest, so they move this ${r > 0 ? "up" : "down"} by about ${Math.abs(r)}%.`);

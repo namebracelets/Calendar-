@@ -121,13 +121,23 @@ const Floaters = (() => {
   const base = window.fitToScreen;
   if (typeof base === "function") window.fitToScreen = function () { low(); const r = base.apply(this, arguments); if (low()) base.apply(this, arguments); return r; }; // twice where a computer's columns have only just been set up
 
+  // A window comes with its picture, never as an empty square first (on a slow connection, or while an iPhone gets the picture ready)
+  function withPicture(el) {
+    const img = el.querySelector("img"), on = () => { el.style.visibility = ""; };
+    if (img.complete) return el;
+    el.style.visibility = "hidden";
+    img.addEventListener("load", on);
+    img.addEventListener("error", on);
+    setTimeout(on, 4000);
+    return el;
+  }
   function makeApp(H) {
     const a = document.createElement("a"), { cap, dot } = appSize(H);
     a.className = "fl fl-app";
     a.href = "app/";
     a.setAttribute("aria-label", "Get the app");
-    a.innerHTML = `<span class="fl-dot" style="width:${dot}px;height:${dot}px"><img src="icons/icon-192.png" alt="" draggable="false"></span><span class="fl-cap" style="font-size:${cap.toFixed(1)}px">Get the app</span>`;
-    return a;
+    a.innerHTML = `<span class="fl-dot" style="width:${dot}px;height:${dot}px"><img src="icons/icon-192.png" alt="" draggable="false" decoding="sync"></span><span class="fl-cap" style="font-size:${cap.toFixed(1)}px">Get the app</span>`;
+    return withPicture(a);
   }
   function makeClaudia(W, H, n) {
     const b = document.createElement("button"), h = inside(H), w = widthOf.claudia(W, H, n); // room is left to drift sideways
@@ -137,8 +147,8 @@ const Floaters = (() => {
     b.dataset.askClaudia = "";
     b.setAttribute("aria-label", "Claudia: tap for AI");
     const px = Math.max(8, Math.min(15, (w - 6) / 5.3)), pic = w / (h - px * 1.12 - 4) > 1.02 ? "wide" : "tall"; // her whole face shows above the banner
-    b.innerHTML = `<span class="fl-pic" data-cut="${pic}"><img src="test-files/claudia-${pic}.webp" alt="" draggable="false"></span><span class="fl-band" style="font-size:${px.toFixed(1)}px">Tap for AI</span>`;
-    return b;
+    b.innerHTML = `<span class="fl-pic" data-cut="${pic}"><img src="test-files/claudia-${pic}.webp" alt="" draggable="false" decoding="sync"></span><span class="fl-band" style="font-size:${px.toFixed(1)}px">Tap for AI</span>`;
+    return withPicture(b);
   }
   // The street under the real weather. Its numbers and its light are kept up to date (assets/traffic.js, face)
   let scene = null;

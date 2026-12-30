@@ -47,6 +47,7 @@ const Faq = (() => {
   const big = (n) => (n < 1000 ? near(n) : n >= 1e5 ? `about ${(Math.round(n / 1000) * 1000).toLocaleString("en-US")}` : near(n));
   const people = (n) => `${big(n)} visitors`;
   const join = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
+  const clauses = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")}, and ${list[list.length - 1]}`); // whole sentences: "schools are on break, and it's a holiday weekend"
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const pctOf = (a, b) => Math.round((a / b - 1) * 100);
   const KIND = { Conventions: "conventions", "Cruise Ships": "cruise ships", Sports: "sports", Concerts: "concerts", "Youth Events": "youth events", Festivals: "festivals", Parades: "parades", "Tours/Charters": "tour groups" };
@@ -170,7 +171,7 @@ const Faq = (() => {
     L.push(d.weather ? `Weather: ${d.weather.text}.` : soon(d) ? MISSING : LATER);
     L.push(`Your sales: ${sales(d)}.`);
     const day = holiday(key), also = [day ? `it's ${day}` : "", ...d.labels.map((l) => ALSO[l])].filter(Boolean);
-    if (also.length) L.push(`Good to know: ${join(also)}.`);
+    if (also.length) L.push(`Good to know: ${clauses(also)}.`);
     return L.join("\n");
   }
   const wet = (d) => (!d.weather ? "" : d.weather.wet >= 4 ? ", rainy" : d.weather.wet ? ", some rain" : ", dry");
@@ -442,5 +443,5 @@ const Faq = (() => {
 
   // The plain words assets/guide.js shares, for what Claudia reads out
   const count1 = (n) => (n < 100 ? "fewer than a hundred" : (Math.round(n / 100) * 100).toLocaleString("en-US"));
-  return { list, question, answer, match, knows, count, refresh, holiday, eventsOn, shipsOn, KIND, ALSO, count1, _all: () => Object.entries(KINDS).flatMap(([k, K]) => K.times.flatMap((t) => (K.forms || [""]).map((f) => [k, t, f].filter(Boolean).join(":")))), _fits: fits, _times: TIMES };
+  return { list, question, answer, match, knows, count, refresh, holiday, eventsOn, shipsOn, KIND, ALSO, clauses, count1, _all: () => Object.entries(KINDS).flatMap(([k, K]) => K.times.flatMap((t) => (K.forms || [""]).map((f) => [k, t, f].filter(Boolean).join(":")))), _fits: fits, _times: TIMES };
 })();
