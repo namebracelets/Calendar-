@@ -1,0 +1,42 @@
+# One time only: the spare for the January 1, 2027 launch (Adam, 2026-12-30: "Please could launch it automatically at that
+# time, as long as nothing major and problematic remains"). Claude's own scheduled task puts the new version live just
+# after midnight in New Orleans; this does the same if that one can't run. GitHub starts timed jobs hours late here, so
+# it's set for every hour around midnight: before January 1, or once the version is live, it stops at once. It merges the
+# branch launch-2027-01 into main only if the safety scan finds nothing. Claude takes this file out after the launch.
+name: January 1 launch (spare)
+
+on:
+  schedule:
+    - cron: "25 19-23 31 12 *"
+    - cron: "25 0-16 1 1 *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: january-launch
+  cancel-in-progress: false
+
+jobs:
+  launch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Put the January version live, if it's January 1 and it isn't yet
+        run: |
+          set -eu
+          if [ "$(TZ=America/Chicago date +%F)" != 2027-01-01 ]; then echo "Not January 1 in New Orleans"; exit 0; fi
+          git fetch -q origin launch-2027-01 || { echo "No launch branch: nothing to do"; exit 0; }
+          NEW=$(git rev-parse FETCH_HEAD)
+          if git merge-base --is-ancestor "$NEW" HEAD; then echo "Already live"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git merge -q --no-ff -m "The January 1 version goes live (Adam, 2026-12-30: \"have it all go live on Jan 1st, along with the new month on the calendar\")" "$NEW"
+          git clone -q --depth 1 https://github.com/namebracelets/namebracelets.github.io.git "$RUNNER_TEMP/short-address"
+          python3 -I scripts/security_scan.py . "$RUNNER_TEMP/short-address"
+          git push -q origin HEAD:main
+          echo "::notice title=January 1 launch::the new version is on main"

@@ -39,7 +39,7 @@ KINDS = {".html", ".js", ".css", ".json", ".md", ".svg", ".png", ".webp", ".webm
 # Her code is a copy kept here; the large files of her face and voice come from Adam's own repository at the same address
 ADDS = {"assets/admin.js": ("assets/vendor/",), "assets/ask-claudia.js": ('"assets/claudia/claudia.js"',), "test-files/ask-claudia.js": ('"assets/claudia/claudia.js"', '"test-files/claudia/claudia.js"')}
 JOBS = {"build-weather-normals.yml": "write", "snapshot-pages.yml": "write", "station-weather.yml": "write",
-        "security-scan.yml": "read"}
+        "security-scan.yml": "read", "launch-2027-01.yml": "write"}  # the last one only until the January 1 launch is done
 EXCEL = ("assets/vendor/xlsx-0.20.3.full.min.js", "cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41")
 # Claudia's own files, by their SHA-256: her code (as in her repository, plus her resting face, 2026-12-27), the
 # worker that makes her voice, and the samples of the original Claudia's voice (data; .wasm is only the name)
