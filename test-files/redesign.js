@@ -223,12 +223,12 @@ const Redesign = (() => {
       endFlow();
       if (f2.kind === "setup" && !f2.edit) {
         setSetup({ outcome: "closed", closedAt: f2.steps ? f2.steps[f2.i] : "offer" });
-        setTimeout(() => toast("If you change your mind, tap YOUR DAYS at the bottom of the calendar."), 50);
+        setTimeout(() => toast("If you change your mind, the YOUR DAYS button has it any time."), 50);
       }
       // The ✕ on the recovery code that opens the setup's visit ends it there: the setup counts as offered
       if (f2.kind === "code") {
         if (!setupState()) setSetup({ offered: C.todayKey(), via: "in-place", outcome: "closed", closedAt: "code" });
-        setTimeout(() => toast("If you change your mind, tap YOUR DAYS at the bottom of the calendar."), 50);
+        setTimeout(() => toast("If you change your mind, the YOUR DAYS button has it any time."), 50);
       }
       if (f2.kind === "returning") setTimeout(() => Tour.playTutorial(), 50);
       return true;
@@ -275,7 +275,7 @@ const Redesign = (() => {
     const d = details(), b = d.bands, g = !!d.given.bands;
     C.showWindow(`${noteBox()}${stepHead(1)}
       <h2 class="mt-1 text-lg font-bold leading-snug pr-10">Busy and slow days</h2>
-      <p class="mt-2 text-sm text-stone-700">Say a normal day's sales are $100 (or 100 items). Where do busy and slow days start for you? Tap a number to change it, or keep the suggested ones.</p>
+      <p class="mt-2 text-sm text-stone-700">Say a normal day's sales are $100 (or 100 items). Where do busy and slow days start for you? ${tapWords("Tap")} a number to change it, or keep the suggested ones.</p>
       <div data-rd-bands class="mt-3 space-y-2 text-sm">
         <p><strong>Very busy:</strong> more than ${numInput("busy", b.busy, g, 'min="2" max="300"')}% above average <span class="text-stone-500" data-out="vb"></span></p>
         <p><strong>Somewhat busy:</strong> <span data-out="sb"></span></p>
@@ -327,7 +327,7 @@ const Redesign = (() => {
     }).join("");
     C.showWindow(`${noteBox()}${stepHead(2)}
       <h2 class="mt-1 text-lg font-bold leading-snug pr-10">Your week</h2>
-      <p class="mt-2 text-sm text-stone-700">Say your sales on a Saturday are $100 (or 100 items). What would you expect on the other days of that week? Tap a number to change it, and tick any day you rarely or never work.</p>
+      <p class="mt-2 text-sm text-stone-700">Say your sales on a Saturday are $100 (or 100 items). What would you expect on the other days of that week? ${tapWords("Tap")} a number to change it, and check any day you rarely or never work.</p>
       <div class="mt-3 space-y-1.5 text-sm">${rows}</div>
       <p data-rd-msg class="mt-2 text-sm text-red-700" aria-live="polite"></p>
       <div class="mt-3">${C.btn('data-rd="week-ok"', flow.edit ? "Save these numbers" : "Use these numbers", true)}</div>
@@ -371,7 +371,7 @@ const Redesign = (() => {
     C.showWindow(`${f.note ? `<p class="mb-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 p-2 text-sm">${escapeHtml(f.note)}</p>` : ""}
       <p class="text-2xl font-bold text-emerald-800">Thanks!</p>
       <p class="mt-2 text-base">These details help us point out the days that may bring the customers most likely to buy from you.</p>
-      <p class="mt-2 text-sm text-stone-700">Each time you report how a day went, the picture gets sharper. See your days any time with the YOUR DAYS button at the bottom of the calendar.</p>
+      <p class="mt-2 text-sm text-stone-700">Each time you report how a day went, the picture gets sharper. See your days any time with the YOUR DAYS button.</p>
       <div class="mt-4 grid grid-cols-2 gap-2">${inPlace ? C.btn('data-rd="report-recent"', "Report a recent day", true) + C.btn('data-rd="see-days"', "See my days")
         : C.btn('data-rd="see-days"', "See my days", true) + C.btn('data-rd="done"', "Back to the calendar")}</div>`);
   }
@@ -402,7 +402,7 @@ const Redesign = (() => {
         <p data-rd-msg class="mt-2 text-sm" aria-live="polite"></p>
         <div class="mt-2">${C.btn('data-rd="code-save"', "Save my code", true)}</div>
       </form>
-      ${inSetup ? `<div class="mt-3">${link('data-rd="code-skip"', "Use the app without a recovery code")}<p class="text-xs text-stone-500">(you can choose one later under YOUR DAYS, linked at the bottom of the calendar)</p></div>`
+      ${inSetup ? `<div class="mt-3">${link('data-rd="code-skip"', "Use the app without a recovery code")}<p class="text-xs text-stone-500">(you can choose one later under YOUR DAYS)</p></div>`
         : `<div class="mt-3">${link('data-rd="your-days"', "Back to YOUR DAYS")}</div>`}`);
   }
   async function saveCode() {
@@ -422,7 +422,7 @@ const Redesign = (() => {
     if (!code) return codeWindow();
     C.showWindow(`<h2 class="text-lg font-bold leading-snug pr-10">My recovery code</h2>
       <p class="mt-2 text-base">Your code: <strong>${escapeHtml(code)}</strong></p>
-      <p class="mt-2 text-sm text-stone-700">Keep it somewhere safe, like your phone's notes. On a new phone, or after clearing your browser, open the calendar and enter it to bring your days back.</p>
+      <p class="mt-2 text-sm text-stone-700">Keep it somewhere safe, like your phone's notes. On a new device, or after clearing your browser, open the calendar and enter it to bring your days back.</p>
       <div class="mt-4 space-y-2">${C.btn('data-rd="code-change"', "Change my code")}${C.btn('data-rd="your-days"', "Back to YOUR DAYS")}</div>`);
   }
 
@@ -430,7 +430,7 @@ const Redesign = (() => {
   function askReturning() {
     startFlow({ kind: "returning" });
     C.showWindow(`<h2 class="text-lg font-bold leading-snug pr-10">Have you used this calendar before?</h2>
-      <p class="mt-2 text-sm text-stone-700">If you have a recovery code, it brings your days back to this phone.</p>
+      <p class="mt-2 text-sm text-stone-700">If you have a recovery code, it brings your days back to this device.</p>
       <div class="mt-4 space-y-2">${C.btn('data-rd="ret-yes"', "Yes, I have a recovery code", true)}${C.btn('data-rd="ret-no"', "No, I'm new here")}</div>`);
   }
   function restoreWindow() {
@@ -485,7 +485,7 @@ const Redesign = (() => {
     try { localStorage.setItem("fm:tutorialSeen", new Date().toISOString()); } catch { /* storage blocked */ }
     const n = Object.keys(local).length;
     C.showWindow(`<p class="text-2xl font-bold text-emerald-800">Welcome back!</p>
-      <p class="mt-2 text-base">${n ? `Your ${n} day${n === 1 ? " is" : "s are"} on this phone again.` : "This phone now uses your code."}</p>
+      <p class="mt-2 text-base">${n ? `Your ${n} day${n === 1 ? " is" : "s are"} on this device again.` : "This device now uses your code."}</p>
       <div class="mt-4">${C.btn('data-rd="done"', "Go to the calendar", true)}</div>`);
     if (typeof renderCalendar === "function") renderCalendar();
     C.updateYourDaysLink();
@@ -997,13 +997,12 @@ const Redesign = (() => {
   function labelsLine(m, e) {
     if (!e.labels || !e.labels.size) return null;
     const ls = [...e.labels], names = ls.map(labelName);
-    const bits = ls.map((l) => {
-      const n = labelN(m, l, e.own);
-      if (!n) return `${labelDays(l, true)}: none yet`;
-      const p = Math.round((m.adjLabel(l, e.own) - 1) * 100);
-      return `${labelDays(l, true)} (${n} day${n === 1 ? "" : "s"}): ${p === 0 ? "about as expected" : `about ${Math.abs(p)}% ${p > 0 ? "better" : "worse"} than expected`}`;
+    const and = (l, w = "and") => (l.length > 1 ? `${l.slice(0, -1).join(", ")} ${w} ${l[l.length - 1]}` : l[0]), none = ls.filter((l) => !labelN(m, l, e.own)).map((l) => labelDays(l, true));
+    const bits = ls.filter((l) => labelN(m, l, e.own)).map((l) => {
+      const n = labelN(m, l, e.own), p = Math.round((m.adjLabel(l, e.own) - 1) * 100);
+      return `${labelDays(l, true)} went ${p === 0 ? "about as expected" : `about ${Math.abs(p)}% ${p > 0 ? "better" : "worse"} than expected`} (${n} day${n === 1 ? "" : "s"})`;
     });
-    return `Also on this day: ${names.join(", ")}. Your reports from such days: ${bits.join("; ")}.`;
+    return `Also on this day: ${and(names)}.${bits.length ? ` By your reports, ${bits.join("; ")}.` : ""}${none.length ? ` You haven't reported any ${and(none, "or")} yet.` : ""}`;
   }
   // The rankings the reports have adjusted (Adam, 2026-12-24), in words
   const nudgeWords = (g, v) => `${GROUP_WORDS[g]} suit your business ${Math.abs(v) >= 0.15 ? "noticeably" : "a little"} ${v > 0 ? "better" : "less well"} than you ranked them`;
@@ -1022,7 +1021,7 @@ const Redesign = (() => {
     // Each report is split across its day's crowds by size (Adam, 2026-12-24), so each kind of crowd has some days' worth
     const bits = Object.entries(kindShares(x)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([kd, sh]) => {
       const days = Math.round(m.kindDays(kd, own)), p = Math.round((Math.exp(m.kindLog(kd, own)) - 1) * 100);
-      const what = days < 1 ? "no reports yet" : `${p === 0 ? "about as their crowds suggested" : `about ${Math.abs(p)}% ${p > 0 ? "better" : "worse"} than their crowds suggested`} (${days} day${days === 1 ? "" : "s"}' worth)`;
+      const what = days < 1 ? "no reports yet" : `${p === 0 ? "about as their crowds suggested" : `about ${Math.abs(p)}% ${p > 0 ? "better" : "worse"} than their crowds suggested`} (${days} ${days === 1 ? "day's" : "days'"} worth)`;
       return `${kindWord(kd)} (${Math.round(sh * 100)}% of this day's crowd): ${what}`;
     });
     const labelled = [...(e.labels || [])].some((l) => labelN(m, l, own) > 0);
@@ -1126,7 +1125,7 @@ const Redesign = (() => {
       <h3 class="font-bold text-base">What your reports show</h3>
       ${repHtml}
       ${repBasis ? `<p class="mt-1 text-xs text-stone-500">${escapeHtml(repBasis)}</p>` : ""}
-      <p class="mt-2 text-xs text-stone-500">Worked out on this phone from your own answers and details.</p>`;
+      <p class="mt-2 text-xs text-stone-500">Worked out on this device from your own answers and details.</p>`;
   }
   // Fill the note once every rated month, the coming weeks and the forecast are in (or after 20 seconds with what's there)
   async function renderNote() {
@@ -1228,7 +1227,7 @@ const Redesign = (() => {
       <div class="cal-days grid grid-cols-7" style="--weeks:${weeks}">${pad.repeat(first)}`;
     for (let d = 1; d <= count; d++) html += salesCell(md, dateKey(y, m, d), d);
     html += `${pad.repeat(after)}</div>
-      <p class="rs-note">Estimated: anticipated sales compared to your average for the same day of the week that month. Actual: what you reported. Tap any day for details.</p>`;
+      <p class="rs-note">Estimated: anticipated sales compared to your average for the same day of the week that month. Actual: what you reported. ${tapWords("Tap")} any day for details.</p>`;
     cal.innerHTML = html;
     fitToScreen();
     requestAnimationFrame(() => requestAnimationFrame(fitToScreen));
@@ -1969,7 +1968,7 @@ const Redesign = (() => {
     endFlow();
     const list = Faq.list(), some = all ? list : list.slice(0, FAQ_FIRST);
     C.showWindow(`<div data-rd-askwin="faqs"><div class="rd-ask-intro"><div data-claudia></div><div><h2 class="pr-10"><span class="rd-serif rd-ask-title">FAQ's</span></h2>
-      <p class="mt-1 text-sm text-stone-700">Tap a question for its answer. There's no limit.</p></div></div>
+      <p class="mt-1 text-sm text-stone-700">${tapWords("Tap")} a question for its answer. There's no limit.</p></div></div>
       <div class="rd-faqs">${some.map((k) => `<button type="button" data-rd="faq" data-code="${k}">${escapeHtml(Faq.question(k))}</button>`).join("")}${all || list.length <= FAQ_FIRST ? "" : `<button type="button" data-rd="faq-more">Show ${list.length - FAQ_FIRST} more</button>`}</div>
       <div class="mt-3 flex justify-center text-sm text-stone-600">or</div><div class="rd-two" style="margin-top:6px"><button type="button" data-rd="ask-own">${askedToday() ? "See My Answer <small>(next one tomorrow)</small>" : "Ask My Own <small>(one per day)</small>"}</button></div></div>`);
     her().stand(C.box());
@@ -2086,7 +2085,7 @@ const Redesign = (() => {
     if (!t || t.disabled) return;
     const a = t.dataset.rd;
     if (a === "setup-go") return runSetup(false);
-    if (a === "setup-no") { setSetup({ outcome: "declined" }); endFlow(); C.closeWindow(); return toast("No problem. If you change your mind, tap YOUR DAYS at the bottom of the calendar."); }
+    if (a === "setup-no") { setSetup({ outcome: "declined" }); endFlow(); C.closeWindow(); return toast("No problem. If you change your mind, the YOUR DAYS button has it any time."); }
     if (a === "code-save") return saveCode();
     if (a === "code-skip") return flow && flow.kind === "code" ? afterCode(false) : next();
     if (a === "code-change") return codeWindow({ change: true });
@@ -2135,7 +2134,7 @@ const Redesign = (() => {
     if (a === "faq") return Faq.knows(t.dataset.code) ? faqWindow(t.dataset.code) : undefined;
     if (a === "view-sales" || a === "view-events") { endFlow(); C.closeWindow(); return showTab(a === "view-sales"); }
     if (a === "done") { endFlow(); return C.closeWindow(); }
-    if (a === "report-recent") { endFlow(); C.closeWindow(); if (!C.showFirstQuestion()) toast("You've reported every recent day. Tap any day on the calendar to report it."); else ls.set(C.K.day, C.todayKey()); return; }
+    if (a === "report-recent") { endFlow(); C.closeWindow(); if (!C.showFirstQuestion()) toast(tapWords("You've reported every recent day. Tap any day on the calendar to report it.")); else ls.set(C.K.day, C.todayKey()); return; }
     if (a === "report") { endFlow(); C.closeWindow(); return C.startPicking(); }
     if (a === "edit") return runSetup(true);
     if (a === "mycode") return myCodeWindow();

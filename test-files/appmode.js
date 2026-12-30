@@ -253,7 +253,7 @@ const AppMode = (() => {
     if (!t) return;
     const box = t.closest("[data-app-tip-box]"), what = t.dataset.appTip;
     if (what === "add") { e.preventDefault(); addApp(box); }
-    if (what === "have" || what === "no") { tipSet({ stop: true }); tipDone(box, what === "have" ? "Great, then you're all set." : "No problem. GET THE APP under the calendar has it any time."); }
+    if (what === "have" || what === "no") { tipSet({ stop: true }); tipDone(box, what === "have" ? "Great, then you're all set." : "No problem. You can add it any time with GET THE APP."); }
   });
   // checkin.js's "Thanks!" window asks for it (hooks.thanksTip); every script has run by DOMContentLoaded
   addEventListener("DOMContentLoaded", () => {
