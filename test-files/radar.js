@@ -5,11 +5,13 @@
 //    taken the birds, insects and echoes from the ground out of it. (The raw radar, used until then, painted those all over dry weather, so next to
 //    the forecast it looked like another day.)
 //  - What it's expected to see, hour by hour for a whole day: NOAA's HRRR model, in squares of 3 km. NOAA puts its numbers in public files, one
-//    for each hour; this reads the part of one that holds the radar (about a third of a megabyte), unpacks it and draws it.
+//    for each hour; this reads the part of one that holds the radar (about a third of a megabyte), unpacks it and draws it. For the next six hours
+//    there's also a picture every 15 minutes, from the same forecast, drawn sharper (Adam, 2026-12-30: "Could there be a toggle between the more
+//    hi-res 6-hour forecast and the current 24-hour one").
 // Checked against real radar (2026-12-30), over the two wettest stretches of December 2026: rain over the city or not was right 24 times of 27 an hour
 // ahead, 21 of 27 six and twelve hours ahead, and 19 of 27 seventeen hours ahead.
 const Radar = (() => {
-  const MIN = 60 * 1000, HOUR = 60 * MIN, SIZE = 256, RAD = Math.PI / 180;
+  const MIN = 60 * 1000, QUARTER = 15 * MIN, HOUR = 60 * MIN, SIZE = 256, RAD = Math.PI / 180;
 
   // ---------------------------------------------------------------- what it saw
   const SEEN = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows?service=WMS&version=1.1.1&request=GetMap&layers=conus_bref_qcd&styles=&srs=EPSG:3857&width=256&height=256&format=image/png&transparent=true";
@@ -22,7 +24,8 @@ const Radar = (() => {
 
   // ---------------------------------------------------------------- the forecast's files
   const FILES = "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/";
-  const file = (run, h) => { const d = new Date(run).toISOString(); return `${FILES}hrrr.${d.slice(0, 10).replace(/-/g, "")}/conus/hrrr.t${d.slice(11, 13)}z.wrfsfcf${String(h).padStart(2, "0")}.grib2`; };
+  // h: hours into the forecast; m: minutes, for a quarter hour (each of those files holds the four up to its hour)
+  const file = (run, h, m) => { const d = new Date(run).toISOString(); return `${FILES}hrrr.${d.slice(0, 10).replace(/-/g, "")}/conus/hrrr.t${d.slice(11, 13)}z.wrf${m ? "subh" : "sfc"}f${String(m ? Math.ceil(m / 60) : h).padStart(2, "0")}.grib2`; };
   // One request, given up after 20 seconds and made once more after a hiccup; null: that file isn't there (yet)
   async function ask(url, from, to) {
     for (let i = 0; ; i++) {
@@ -38,16 +41,22 @@ const Radar = (() => {
       } finally { clearTimeout(late); }
     }
   }
-  // Where the radar is in an hour's file, by the list NOAA puts beside it: [first byte, last byte]
-  const spots = new Map();
-  async function spot(run, h) {
-    const key = `${run}/${h}`;
+  // Where the radar is in a file, by the list NOAA puts beside it: [first byte, last byte]
+  const spots = new Map(), lists = new Map();
+  async function spot(run, h, m) {
+    const key = `${run}/${h}/${m || ""}`;
     if (spots.has(key)) return spots.get(key);
-    const list = await ask(`${file(run, h)}.idx`);
+    const url = `${file(run, h, m)}.idx`;
+    if (!lists.has(url)) lists.set(url, ask(url).catch((e) => { lists.delete(url); throw e; })); // four quarter hours share one
+    const list = await lists.get(url);
+    lists.delete(url);
     if (!list) return null;
-    const rows = list.split("\n"), i = rows.findIndex((l) => l.includes(":REFD:1000 m above ground:")), a = Number((rows[i] || "").split(":")[1]), b = Number((rows[i + 1] || "").split(":")[1]) - 1;
-    if (!(a >= 0 && b > a && b - a < 3e6)) throw new Error("the radar's forecast: its list has changed");
-    spots.set(key, [a, b]);
+    const rows = list.split("\n");
+    rows.forEach((l, i) => {
+      const at = /^\d+:(\d+):.*:REFD:1000 m above ground:(?:(\d+) min fcst:)?/.exec(l), to = Number((rows[i + 1] || "").split(":")[1]) - 1;
+      if (at && !m === !at[2] && to > at[1] && to - at[1] < 3e6) spots.set(m ? `${run}/${h}/${at[2]}` : key, [Number(at[1]), to]);
+    });
+    if (!spots.has(key)) throw new Error("the radar's forecast: its list has changed");
     return spots.get(key);
   }
   // The newest forecasts there are: one is worked out every hour and reaches 18 hours; those of midnight, 6 AM, noon and 6 PM universal time reach 48
@@ -68,6 +77,21 @@ const Radar = (() => {
       if (!run || h > 48) break;
       out.push({ at, run, h });
     }
+    return out;
+  }
+
+  // The same by quarter hours, for the next six hours: [{ at, run, h, m }], all from the newest forecast that reaches them
+  let quick = null;
+  async function quarters(now = Date.now(), ahead = 6) {
+    const end = Math.floor((now + ahead * HOUR) / QUARTER) * QUARTER, part = (run, at) => { const m = Math.round((at - run) / MIN); return { at, run, h: Math.ceil(m / 60), m }; };
+    if (!quick || now - quick.t >= 10 * MIN || now < quick.t) {
+      let run = Math.floor((now - 62 * MIN) / HOUR) * HOUR, i = 0;
+      for (; i < 5; i++, run -= HOUR) { const p = part(run, end); if (await spot(p.run, p.h, p.m).catch(() => null)) break; }
+      if (i === 5) throw new Error("the radar's forecast isn't there just now");
+      quick = { t: now, run };
+    }
+    const out = [];
+    for (let at = Math.ceil((now + 3 * MIN) / QUARTER) * QUARTER; at <= end; at += QUARTER) out.push(part(quick.run, at));
     return out;
   }
 
@@ -120,20 +144,20 @@ const Radar = (() => {
     const n = Math.sin(g.la1 * RAD), F = (((6371229 * Math.cos(g.la1 * RAD)) / n) * Math.tan(Math.PI / 4 + (g.la1 * RAD) / 2) ** n), far = (la) => F / Math.tan(Math.PI / 4 + (la * RAD) / 2) ** n, turn = (lo) => n * ((((lo - g.mid) % 360) + 540) % 360 - 180) * RAD;
     return { far, turn, d: g.d, x0: far(g.la) * Math.sin(turn(g.lo)), y0: -far(g.la) * Math.cos(turn(g.lo)) };
   }
-  const grids = new Map(), name = (p) => `${p.run}/${p.h}`; // each hour that was read: { p: a promise, g: what's in it }
+  const grids = new Map(), name = (p) => `${p.run}/${p.h}/${p.m || ""}`; // each one that was read: { p: a promise, g: what's in it }
   function read(p) {
     const key = name(p);
     let e = grids.get(key);
     if (!e) {
       e = { g: null };
       e.p = (async () => {
-        const s = await spot(p.run, p.h), b = s && (await ask(file(p.run, p.h), s[0], s[0] + Math.ceil((s[1] - s[0]) * 0.68)));
+        const s = await spot(p.run, p.h, p.m), b = s && (await ask(file(p.run, p.h, p.m), s[0], s[0] + Math.ceil((s[1] - s[0]) * 0.68)));
         if (!b) throw new Error("the radar's forecast: that hour isn't there");
         return (e.g = await unpack(b));
       })();
       e.p.catch(() => grids.delete(key)); // another try when it's asked for again
       grids.set(key, e);
-      if (grids.size > 40) grids.delete(grids.keys().next().value);
+      if (grids.size > 60) grids.delete(grids.keys().next().value);
     }
     return e.p;
   }
@@ -149,8 +173,8 @@ const Radar = (() => {
   const RAMP = [[5, 99, 118, 168], [10, 67, 94, 159], [15, 94, 173, 207], [20, 82, 214, 162], [25, 14, 214, 20], [30, 11, 136, 15], [35, 9, 94, 9], [40, 255, 226, 0], [50, 255, 128, 0], [50.1, 255, 0, 0], [60, 113, 0, 0], [60.1, 255, 255, 255], [65, 255, 117, 255], [70, 225, 11, 227], [75, 178, 0, 255], [85, 99, 0, 214]];
   const LOW = RAMP[0][0], COLORS = new Uint8Array(161 * 3); // every half dBZ
   for (let i = 0; i < 161; i++) { const v = LOW + i / 2, k = Math.max(1, RAMP.findIndex((r) => r[0] >= v)), a = RAMP[k - 1], b = RAMP[k], u = Math.min(1, (v - a[0]) / (b[0] - a[0])); for (let c = 0; c < 3; c++) COLORS[i * 3 + c] = Math.round(a[c + 1] + (b[c + 1] - a[c + 1]) * u); }
-  // One square of the map, 256 by 256 points; g: an hour that was read, or null for an empty square
-  function paint(ctx, g, z, x, y) {
+  // One square of the map, 256 by 256 points; g: an hour that was read, or null for an empty square; sharp: clean-cut steps of 5 dBZ, not blended
+  function paint(ctx, g, z, x, y, sharp) {
     ctx.clearRect(0, 0, SIZE, SIZE);
     if (!g) return;
     const { box, map: m } = g, n = 2 ** z * SIZE, W = BOX.w, right = W - 1, top = BOX.h - 1, ox = m.x0 / m.d + BOX.i, oy = m.y0 / m.d, S = new Float64Array(SIZE), C = new Float64Array(SIZE), img = ctx.createImageData(SIZE, SIZE), d = img.data;
@@ -167,7 +191,7 @@ const Radar = (() => {
         if (p < -10) p = -10; if (q < -10) q = -10; if (s < -10) s = -10; if (t < -10) t = -10;
         const fa = a - ia, fb = b - ib, v = (p + (q - p) * fa) * (1 - fb) + (s + (t - s) * fa) * fb;
         if (v < LOW) continue;
-        const o = (j * SIZE + i) * 4, c = Math.min(160, ((v - LOW) * 2) | 0) * 3;
+        const o = (j * SIZE + i) * 4, c = Math.min(160, sharp ? ((v - LOW) / 5 | 0) * 10 + 1 : ((v - LOW) * 2) | 0) * 3;
         d[o] = COLORS[c]; d[o + 1] = COLORS[c + 1]; d[o + 2] = COLORS[c + 2]; d[o + 3] = 255;
         any = true;
       }
@@ -175,5 +199,5 @@ const Radar = (() => {
     if (any) ctx.putImageData(img, 0, 0);
   }
 
-  return { seen, hours, read, got, readAll, paint, _unpack: unpack, _file: file, _COLORS: COLORS };
+  return { seen, hours, quarters, read, got, readAll, paint, _unpack: unpack, _file: file, _COLORS: COLORS };
 })();
