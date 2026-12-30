@@ -31,7 +31,9 @@
 //    talks with (5 MB, about 4 to download) load a few seconds after her face, so that she answers the first tap at once;
 //    not with data saver or a weak signal, where they wait for it.
 const AskClaudia = (() => {
-  const CODE = "/claudia/claudia.js", FILES = "/claudia/", REST = "/claudia/img/", VOICE = "/claudia/voice/", OWN = VOICE, KEY = "fm:claudia"; // OWN: where her samples and the list of her voice's files are (the test copy has its own)
+  // Her code, her resting face and the samples of her voice are copies of this calendar's own (assets/claudia/), so work on her in her repository
+  // can't change them here by surprise; only the large files of her face and voice come from there (/claudia/, their names never reused)
+  const V = document.currentScript ? new URL(document.currentScript.src).search : "", CODE = "assets/claudia/claudia.js" + V, FILES = "/claudia/", REST = "assets/claudia/", VOICE = "/claudia/voice/", OWN = "assets/claudia/", KEY = "fm:claudia";
   const CSS = `
     .cl-win, .fl-pic { position: relative; }
     .ac-win { position: relative; overflow: hidden; border-radius: 14px; background: #0b0c11; box-shadow: 0 0 0 2px #ffc72c; }
@@ -92,6 +94,7 @@ const AskClaudia = (() => {
   const load = () => (code ??= new Promise((ok, no) => {
     if (typeof Claudia !== "undefined") return ok();
     window.CLAUDIA_FILES = new URL(FILES, location.href).href;
+    window.CLAUDIA_VOICE = new URL("assets/claudia/speak15.js" + V, location.href).href;
     const s = document.createElement("script");
     s.src = CODE;
     s.onload = () => { eager(); ok(); };

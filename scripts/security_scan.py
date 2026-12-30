@@ -19,31 +19,33 @@ SCRIPT_HOSTS = HOSTS | {"api.anthropic.com"}                      # Ask AI, from
 CONNECT = {"index.html": {"api.open-meteo.com", "archive-api.open-meteo.com", "previous-runs-api.open-meteo.com",
                           "api.weather.gov", "docs.google.com", "script.google.com", "*.googleusercontent.com"},
            "admin/index.html": {"api.github.com"}, "app/index.html": set()}
-CONNECT["test.html"] = CONNECT["index.html"]                      # the test copy, for trying new features (2026-12-26; README, "The test copy")
-# WWOZ 90.7 FM on the test copy, behind the music note (Adam, 2026-12-28). Sound only: no script, picture or data comes from there
-MEDIA = {"test.html": {"wwoz.org", "www.wwoz.org", "*.streamguys1.com", "*.streamguys.com"}}
-# The Traffic & Weather page on the test copy (Adam, 2026-12-30): street and radar pictures, the city's 911 list, the state's roadwork list and
-# the parade routes, as pictures and figures only; and Waze's live map, in a closed frame of its own that opens only when somebody asks for it
-# (since t22 the radar is the Weather Service's own picture, and its forecast is read from NOAA's public files, as numbers)
+# The calendar and its test copy, for trying new features (2026-12-26; README, "The test copy"), may use the same addresses
+BOTH = ("index.html", "test.html")
+# WWOZ 90.7 FM, behind the music note (Adam, 2026-12-28). Sound only: no script, picture or data comes from there
+MEDIA = {page: {"wwoz.org", "www.wwoz.org", "*.streamguys1.com", "*.streamguys.com"} for page in BOTH}
+# The Traffic & Weather page (Adam, 2026-12-30): street and radar pictures, the city's 911 list, the state's roadwork list and the parade
+# routes, as pictures and figures only; and Waze's live map, in a closed frame of its own that opens only when somebody asks for it
+# (the radar is the Weather Service's own picture, and its forecast is read from NOAA's public files, as numbers)
 ROADS = {"tile.openstreetmap.org", "opengeo.ncep.noaa.gov", "noaa-hrrr-bdp-pds.s3.amazonaws.com", "eocgis.nola.gov:6443", "maps.dotd.la.gov", "services.arcgis.com"}
-PICTURES = {"test.html": {"tile.openstreetmap.org", "opengeo.ncep.noaa.gov"}}
-CONNECT["test.html"] = CONNECT["test.html"] | ROADS - PICTURES["test.html"]
-FRAMES = {"test.html": {"embed.waze.com", "www.waze.com"}}
-FRAME = {"test-files/traffic.js": ('const WAZE = "https://embed.waze.com/iframe?zoom=', "f.src = WAZE;", 'f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");', 'f.setAttribute("allow", "");')}
-TEST_HOSTS = {h.split(":")[0] for h in ROADS} | FRAMES["test.html"] | {"www.openstreetmap.org", "nola.gov", "streetwise.nola.gov", "ready.nola.gov", "511la.org", "radar.weather.gov"} # the last six are links
+PICTURES = {page: {"tile.openstreetmap.org", "opengeo.ncep.noaa.gov"} for page in BOTH}
+CONNECT["index.html"] |= ROADS - PICTURES["index.html"]
+CONNECT["test.html"] = CONNECT["index.html"]
+FRAMES = {page: {"embed.waze.com", "www.waze.com"} for page in BOTH}
+FRAME = {f"{folder}/traffic.js": ('const WAZE = "https://embed.waze.com/iframe?zoom=', "it.src = WAZE;", 'it.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");', 'it.setAttribute("allow", "");') for folder in ("assets", "test-files")}
+ROAD_HOSTS = {h.split(":")[0] for h in ROADS} | FRAMES["index.html"] | {"www.openstreetmap.org", "nola.gov", "streetwise.nola.gov", "ready.nola.gov", "511la.org", "radar.weather.gov"} # the last six are links
 KINDS = {".html", ".js", ".css", ".json", ".md", ".svg", ".png", ".webp", ".webmanifest", ".csv", ".gs", ".mjs", ".py", ".yml",
          ".pem", ".txt", ".nojekyll"}                             # .webp: Claudia's pictures (2026-12-26)
-# Scripts that may add one script to their page, and which: the admin page its Excel reader; the test copy's question window
-# Claudia (2026-12-26). Her pictures and voice come from Adam's own repository at the same address
-ADDS = {"assets/admin.js": "assets/vendor/", "test-files/ask-claudia.js": '"test-files/claudia.js?v='}
+# Scripts that may add one script to their page, and which: the admin page its Excel reader; the calendar Claudia (2026-12-26).
+# Her code is a copy kept here; the large files of her face and voice come from Adam's own repository at the same address
+ADDS = {"assets/admin.js": "assets/vendor/", "assets/ask-claudia.js": '"assets/claudia/claudia.js"', "test-files/ask-claudia.js": '/claudia/claudia.js"'}
 JOBS = {"build-weather-normals.yml": "write", "snapshot-pages.yml": "write", "station-weather.yml": "write",
         "security-scan.yml": "read"}
 EXCEL = ("assets/vendor/xlsx-0.20.3.full.min.js", "cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41")
-# Claudia's own files on the test copy, by their SHA-256: her code (as in her repository, plus her resting face, 2026-12-27), the
+# Claudia's own files, by their SHA-256: her code (as in her repository, plus her resting face, 2026-12-27), the
 # worker that makes her voice, and the samples of the original Claudia's voice (data; .wasm is only the name)
-CLAUDIA = {"test-files/claudia.js": "687060fe57ba9e1e74e1bf0a6f5363c80d016210ce260ceaaa4fc59f87dcdd88",
-           "test-files/speak15.js": "762660e434ff17535ac3fb4facb8e29517cc6aff17292f568751e1c4f74cd7d6",
-           "test-files/moods13.wasm": "79fa3e03896c3aecddba7a65ea3aad6333a6676decbeabe4f07559bd0bc0645a"}
+CLAUDIA = {"claudia/claudia.js": "687060fe57ba9e1e74e1bf0a6f5363c80d016210ce260ceaaa4fc59f87dcdd88",
+           "claudia/speak15.js": "762660e434ff17535ac3fb4facb8e29517cc6aff17292f568751e1c4f74cd7d6",
+           "claudia/moods13.wasm": "79fa3e03896c3aecddba7a65ea3aad6333a6676decbeabe4f07559bd0bc0645a"}
 # What she says when she's tapped, recorded (2026-12-28): sound, and the only .mp3 files here
 LINES = {"events-click": "d60ef6e6259b988f307826b8d8478a41a25d120dc6a73b4a8200bfeb06a55ef1",
          "events-first-click": "810c4421e42d3827250958b5c4dbb791cddeba92b2f0017b0c880edcf97f2421",
@@ -61,7 +63,8 @@ LINES = {"events-click": "d60ef6e6259b988f307826b8d8478a41a25d120dc6a73b4a8200bf
          "sales-first-tap": "cfa462a8e74d61d207bd8a2f8b9bdb385163fef99d4867b96ac10fc87ddbd493",
          "sales-tap": "b35e92b9c988622f407ffd62e77f8d17c9e8cf7248ae7deb53245402d28bcbe4",
          "soon": "365b4d9b88b41594e176bad2acab4d400b45de7565c18ecdf6bf57faffb5e039"}
-CLAUDIA |= {f"test-files/lines/{name}.mp3": sha for name, sha in LINES.items()}
+CLAUDIA |= {f"lines/{name}.mp3": sha for name, sha in LINES.items()}
+CLAUDIA = {f"{folder}/{name}": sha for folder in ("assets", "test-files") for name, sha in CLAUDIA.items()}
 # The short address's two pages each hold one small script (straight to the calendar), by its SHA-256
 INLINE = {"index.html": "723632e0b04b23dab50af943106d7de4ad1146a9e1104c20cdc7a96276fbbf57", "app/index.html": "4ffd5372696d307d2c67293bebd1d3ce8937feac8f92b4882b86df38efd60cf1"}
 
@@ -98,7 +101,7 @@ class Page(HTMLParser):
 
 def check_page(name, text, root):
     p = Page(); p.feed(text)
-    addresses(name, text, HOSTS | (TEST_HOSTS if name == "test.html" and not root else set()))
+    addresses(name, text, HOSTS | (ROAD_HOSTS if name in BOTH and not root else set()))
     for tag, a in p.tags:
         if tag in ("iframe", "frame", "object", "embed", "base", "applet", "portal", "fencedframe"): bad(name, f"a <{tag}> tag")
         for k, v in a.items():
@@ -126,7 +129,7 @@ def check_page(name, text, root):
 
 
 def check_script(name, text):
-    addresses(name, text, SCRIPT_HOSTS if name.endswith(".gs") else HOSTS | (TEST_HOSTS if name.startswith("test-files/") else set()))
+    addresses(name, text, SCRIPT_HOSTS if name.endswith(".gs") else HOSTS | ROAD_HOSTS)
     for pattern, what in ((r"\beval\s*\(", "eval"), (r"\bnew\s+Function\b|\bFunction\s*\(\s*[\"'`]", "new Function"), (r"document\.write", "document.write"),
                           (r"\bimportScripts\b|\bimport\s*\(", "a script loaded from elsewhere"), (r"\bset(Timeout|Interval)\s*\(\s*[\"'`]", "a timer that runs text"),
                           (r"\bsrcdoc\b|createElement\(\s*[\"'`](object|embed)", "a hidden frame"), (r"(\\x[0-9a-f]{2}){12}|(\\u[0-9a-f]{4}){12}", "hidden (encoded) text")):

@@ -3,7 +3,7 @@
 // street cleaning). Everything on it is free and needs no account, and only pictures and figures come from other sites, never code. The one
 // exception is Waze's live map, which runs in a closed frame of its own and only once somebody opens it (openMap).
 //  - Weather: the National Weather Service, as on the calendar (assets/weather.js), and the newest report from the airport's station.
-//  - Radar: the Weather Service's, every two minutes, and NOAA's forecast of it for the next 24 hours (assets/radar.js).
+//  - Radar: the Weather Service's, every two minutes, and NOAA's forecast of it for the next 6 or 24 hours (assets/radar.js).
 //  - Traffic: the city's live list of 911 calls (accidents, flooded and closed streets), and the state's roadwork list for the metro area.
 //  - Parades: the calendar's own listings. On a parade's route, no parking from two hours before it starts (nola.gov/find-parking-rules).
 //  - Street cleaning: Adam's list, 8 AM to noon (nola.gov/street-sweeping). Cars are towed.
@@ -237,6 +237,10 @@ const Traffic = (() => {
     .tw-play button:hover { background: #047857; } .tw-play svg { width: 19px; height: 19px; fill: currentColor; }
     .tw-play div { flex: 1; min-width: 0; } .tw-play input { display: block; width: 100%; margin: 0; height: 26px; accent-color: #065f46; cursor: pointer; }
     .tw-miss { margin: 5px 0 0 55px; font-size: 12.5px; line-height: 1.3; color: #9a3412; } .tw-miss[hidden] { display: none; }
+    .tw-span { display: flex; margin-top: 9px; border: 1.5px solid #065f46; border-radius: 12px; overflow: hidden; }
+    .tw-span button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 4px 6px; border: 0; background: #fff; color: #065f46; font-family: inherit; font-size: 13.5px; font-weight: 700; line-height: 1.2; cursor: pointer; }
+    .tw-span small { display: block; font-size: 11.5px; font-weight: 500; color: #57534e; }
+    .tw-span button[aria-pressed="true"] { background: #065f46; color: #fff; cursor: default; } .tw-span button[aria-pressed="true"] small { color: #d1fae5; }
     .tw-play p { display: flex; justify-content: space-between; margin: 0; font-size: 12px; line-height: 1.3; color: #57534e; } .tw-play p b { color: #065f46; }
     .tw-list { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 1.36; }
     .tw-list li { display: grid; grid-template-columns: 13px minmax(0, 1fr); gap: 9px; } .tw-list li > i { width: 12px; height: 12px; margin-top: 4px; border-radius: 50%; background: var(--c, #a8a29e); }
@@ -262,6 +266,7 @@ const Traffic = (() => {
     .tw-full { position: relative; flex: 1; min-height: 0; } .tw-full > * { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
     .tw-wait { display: grid; place-items: center; padding: 24px; box-sizing: border-box; text-align: center; color: #57534e; font-size: 15px; }
     .tw-under { flex: none; max-height: 34vh; overflow-y: auto; padding: 9px 12px calc(10px + env(safe-area-inset-bottom)); font-size: 13.5px; line-height: 1.4; box-shadow: 0 -2px 10px rgba(0,0,0,.14); z-index: 2; }
+    .tw-again { padding: 6px 0; border: 0; background: none; color: #065f46; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
     .tw-under p { margin: 0; } .tw-under .tw-play { margin-top: 0; }
     .tw-key { display: flex; flex-wrap: wrap; gap: 4px 13px; } .tw-key span { display: inline-flex; align-items: center; gap: 5px; } .tw-key i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); } .tw-key .bar { width: 18px; height: 5px; border-radius: 3px; }
     @media (min-width: 640px) { .tw-wrap { padding: 24px; } .tw-panel { padding: 20px 24px 22px; } .tw-map { height: 280px; } }
@@ -358,29 +363,40 @@ const Traffic = (() => {
     const now = Math.floor(Date.now() / (2 * MIN)) * 2 * MIN, mark = Math.floor((now - 4 * MIN) / (10 * MIN)) * 10 * MIN;
     return [...[5, 4, 3, 2, 1, 0].map((k) => mark - k * 10 * MIN), now].map((at) => ({ at, cast: false }));
   }
+  // The next 6 hours in quarter hours, sharper, or the next 24 by the hour (Adam, 2026-12-30: "Could there be a toggle between the more hi-res 6-hour
+  // forecast and the current 24-hour one"). The choice stays on the device, and holds for the small map and the whole-screen one
+  let reach = 24;
+  try { if (localStorage.getItem("fm:radar") === "6") reach = 6; } catch { /* storage blocked */ }
+  const radars = new Set();
+  function setSpan(n) {
+    if (n === reach) return;
+    reach = n;
+    try { localStorage.setItem("fm:radar", String(n)); } catch { /* storage blocked */ }
+    for (const r of radars) r.respan();
+  }
   async function coming() {
     try {
-      const h = await Radar.hours(), a = h[0], b = h[h.length - 1];
+      const h = await (reach === 6 ? Radar.quarters() : Radar.hours()), a = h[0], b = h[h.length - 1];
       if (!a) throw new Error("the radar's forecast isn't there just now");
       how.radar = `with its forecast from ${stampOf(a.run)}${b.run === a.run ? "" : ` and ${stampOf(b.run)}`}, up to ${stampOf(b.at)}`;
       return h.map((p) => ({ ...p, cast: true }));
     } catch (e) { how.radar = e.message; console.warn("Traffic:", e.message); return []; }
   }
   const stampOf = (ms) => { const c = clock(ms), t = time(c.h + c.m / 60); return c.key === clock().key ? t : `${t} ${DAY[c.wd].slice(0, 3)}`; }; // "3 AM Thu" once it's another day
-  const playBar = () => `<div class="tw-play"><button type="button" aria-label="Play the radar">${PLAY}</button><div><input type="range" min="0" max="5" value="5" step="1" aria-label="The radar's time"><p><span></span><b>Now</b><span></span></p></div></div><p class="tw-miss" hidden></p>`;
+  const playBar = () => `<div class="tw-play"><button type="button" aria-label="Play the radar">${PLAY}</button><div><input type="range" min="0" max="5" value="5" step="1" aria-label="The radar's time"><p><span></span><b>Now</b><span></span></p></div></div><p class="tw-miss" hidden></p><div class="tw-span" role="group" aria-label="How far ahead">${[[6, "Next 6 hours", "every 15 minutes"], [24, "Next 24 hours", "every hour"]].map(([n, t, u]) => `<button type="button" data-span="${n}" aria-pressed="${n === reach}">${t}<small>${u}</small></button>`).join("")}</div>`;
   function radarMap(el, live, box) {
     const map = TileMap.make(el, { base: STREETS, ...CITY, zoom: live ? 8 : 7.6, min: 6, max: 12, live, label: "Radar", tap: live ? null : () => openMap("radar") });
-    const bar = box.querySelector(".tw-play"), go = bar.querySelector("button"), slide = bar.querySelector("input"), [from, now, to] = bar.querySelector("p").children, miss = box.querySelector(".tw-miss");
+    const bar = box.querySelector(".tw-play"), go = bar.querySelector("button"), slide = bar.querySelector("input"), [from, now, to] = bar.querySelector("p").children, miss = box.querySelector(".tw-miss"), picks = [...box.querySelectorAll("[data-span]")];
     let pics = [], at = 0, playing = 0, turn = 0, gone = false, hour = null;
     map.pins([{ id: "market", ...MARKET, html: '<span class="tw-here" aria-hidden="true">⚜️</span>' }]);
     const seen = (p) => { p.set = map.layer({ url: Radar.seen(p.at), top: 8, show: false, opacity: 0.78 }); p.set.changed = () => { if (pics[at] && pics[at].set === p.set) say(); }; };
-    const cast = map.layer({ paint: (ctx, z, x, y) => Radar.paint(ctx, hour, z, x, y), top: 8, show: false, opacity: 0.78 }); // one layer for all of the forecast's hours
+    const cast = map.layer({ paint: (ctx, z, x, y) => Radar.paint(ctx, hour, z, x, y, !!(pics[at] && pics[at].m)), top: 8, show: false, opacity: 0.78 }); // one layer for all of the forecast's hours
     // Under the map: which moment it is, and whether all of it came
     function say(wait = "") {
       const p = pics[at], none = p.cast ? !Radar.got(p) : !!p.set && p.set.bad() > 0, coming = p.cast ? none && !p.late : !!p.set && p.set.wait() > 0;
       now.textContent = wait || `${p.cast || (pics[at + 1] && !pics[at + 1].cast) ? stampOf(p.at) : "Now"}${coming ? ", loading…" : p.cast ? ", forecast" : ""}`;
       miss.hidden = !none || (p.cast && !p.late);
-      miss.textContent = p.cast ? "This hour didn't load. Trying again…" : "Some of the radar didn't load. Trying again…"; // so a missing piece doesn't pass for dry weather
+      miss.textContent = p.cast ? "This part didn't load. Trying again…" : "Some of the radar didn't load. Trying again…"; // so a missing piece doesn't pass for dry weather
     }
     function show(i) {
       const p = pics[i];
@@ -399,9 +415,10 @@ const Traffic = (() => {
     }
     async function fresh() {
       if (!pics.length) use(past()); // the radar itself doesn't wait for its forecast
-      const h = await coming();
-      if (!gone) use([...past(), ...h]);
+      const want = reach, h = await coming();
+      if (!gone && want === reach) use([...past(), ...h]);
     }
+    function respan() { stop(); picks.forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.span) === reach))); say("Loading…"); fresh(); }
     function use(list) {
       const old = pics[at], before = pics, last = list.filter((p) => !p.cast).length - 1;
       pics = list;
@@ -409,9 +426,9 @@ const Traffic = (() => {
       slide.max = String(pics.length - 1);
       from.textContent = stampOf(pics[0].at);
       to.textContent = pics.length > last + 1 ? stampOf(pics[pics.length - 1].at) : "";
-      const far = pics.length - 1 - last, head = box.querySelector("h3 span");
+      const far = pics.length - 1 > last ? Math.ceil((pics[pics.length - 1].at - Date.now()) / (60 * MIN)) : 0, head = box.querySelector("h3 span");
       if (head) head.textContent = far ? `the past hour and the next ${far} hours` : "the past hour";
-      show(playing && old && !old.cast ? Math.min(at, last) : old && old.cast ? Math.max(last, pics.findIndex((p) => p.cast && p.at === old.at)) : last);
+      show(playing && old && !old.cast ? Math.min(at, last) : old && old.cast ? Math.max(last, pics.findIndex((p) => p.cast && p.at >= old.at)) : last);
       if (playing) load();
     }
     function stop() { clearTimeout(playing); playing = 0; turn++; go.innerHTML = PLAY; go.setAttribute("aria-label", "Play the radar"); }
@@ -449,16 +466,19 @@ const Traffic = (() => {
         since = 0;
         i = next;
         show(i);
-        playing = setTimeout(step, i === pics.length - 1 ? 1600 : pics[i].cast ? 430 : 340);
+        playing = setTimeout(step, i === pics.length - 1 ? 1600 : pics[i].m ? 280 : pics[i].cast ? 430 : 340);
       };
       step();
     }
     go.addEventListener("click", play);
     slide.addEventListener("input", () => { stop(); show(Number(slide.value)); load(); });
+    picks.forEach((b) => b.addEventListener("click", () => setSpan(Number(b.dataset.span))));
     if (!live) opener(el, () => openMap("radar"), "Full screen");
     fresh();
     const later = () => { if (!playing) fresh(); }; // newer pictures; someone looking at a coming hour stays there
-    return { map, fresh, later, end() { gone = true; stop(); map.end(); } };
+    const it = { map, fresh, later, respan, end() { gone = true; radars.delete(it); stop(); map.end(); } };
+    radars.add(it);
+    return it;
   }
   function opener(el, go, text) { const b = document.createElement("button"); b.type = "button"; b.className = "tw-open mp-over"; b.textContent = text; b.addEventListener("click", (e) => { e.stopPropagation(); go(); }); el.appendChild(b); }
 
@@ -533,17 +553,31 @@ const Traffic = (() => {
     if (tab === "speeds") {
       // Waze's own page, in a closed frame: it can't reach anything in this app, can't take the app elsewhere, and gets no permissions
       el.className = "tw-wait";
-      el.textContent = navigator.onLine === false ? "The live map needs a connection." : "Loading the live map…";
       full.appendChild(el);
-      const f = document.createElement("iframe");
-      f.title = "Live traffic, by Waze";
-      f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
-      f.setAttribute("allow", "");
-      f.setAttribute("credentialless", "");
-      f.src = WAZE;
-      if (navigator.onLine !== false) full.appendChild(f);
-      under.innerHTML = '<p>Live from drivers\' phones, by Waze: slow roads in color, crashes, hazards and closures. Pinch to zoom.</p>';
-      big.it = { end: () => f.remove() };
+      // One that hasn't come after 12 seconds is started over, once, by itself (Adam, 2026-12-30: "The waze app failed to load for me on the first attempt
+      // on the laptop, but worked on the second"). A page can't see into the frame, so there's always a button for a map that stays blank
+      let f = null, slow = 0;
+      const load = (tries) => {
+        clearTimeout(slow);
+        if (f) f.remove();
+        f = null;
+        const off = navigator.onLine === false;
+        el.textContent = off ? "The live map needs a connection." : tries > 1 ? "Still loading the live map…" : "Loading the live map…";
+        if (off) return;
+        const it = f = document.createElement("iframe");
+        it.title = "Live traffic, by Waze";
+        it.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+        it.setAttribute("allow", "");
+        it.setAttribute("credentialless", "");
+        it.addEventListener("load", () => { if (f === it) clearTimeout(slow); });
+        it.src = WAZE;
+        full.appendChild(it);
+        slow = setTimeout(() => { if (tries === 1) load(2); else el.textContent = "The live map is taking long. Your connection may be slow."; }, tries === 1 ? 12000 : 25000);
+      };
+      load(1);
+      under.innerHTML = `<p>Live from drivers' phones, by Waze: slow roads in color, crashes, hazards and closures. ${matchMedia("(hover: hover) and (pointer: fine)").matches ? "" : "Pinch to zoom. "}<button type="button" class="tw-again">Map blank? Load it again</button></p>`;
+      under.querySelector(".tw-again").addEventListener("click", () => load(1));
+      big.it = { end: () => { clearTimeout(slow); if (f) f.remove(); f = null; } };
     } else if (tab === "radar") {
       full.appendChild(el);
       under.innerHTML = playBar();
