@@ -30,6 +30,7 @@ const Radio = (() => {
     #radio svg { width: 32px; height: 32px; display: block; overflow: visible; filter: drop-shadow(0 2px 1.5px rgba(40,10,0,.42)); transition: transform .15s, filter .15s; }
     body.fit #radio svg { width: 28px; height: 28px; }
     #radio .air { display: block; --drift: 1.8px; animation: barely 6.5s ease-in-out infinite; }
+    body.covered #radio .air { animation-play-state: paused; }
     #radio:active svg { transform: translateY(1.5px) scale(.94); filter: drop-shadow(0 .5px .5px rgba(40,10,0,.5)); }
     #radio:hover { color: #7e22ce; }
     #radio:focus-visible { outline: 2px solid #1e3a8a; outline-offset: -2px; border-radius: 8px; }

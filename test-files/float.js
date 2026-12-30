@@ -39,6 +39,7 @@ const Floaters = (() => {
     #app-low img { display: block; width: 100%; height: 100%; }
     #app-low .fl-cap { font-weight: 700; font-size: 13px; line-height: 1.15; color: #065f46; white-space: nowrap; }
     #app-low > span { display: flex; flex-direction: column; align-items: center; gap: 5px; animation: barely 7s ease-in-out infinite; } /* index.html */
+    body.covered #app-low > span { animation-play-state: paused; }
     @media (prefers-reduced-motion: reduce) { #app-low > span { animation: none; } }
     @media (max-width: 639.98px) {
       body.fit.app-low main > section[aria-label="Legend"]:not(.hidden) { display: block; }
@@ -164,10 +165,18 @@ const Floaters = (() => {
     scene.b.setAttribute("aria-label", `Traffic and weather. ${f.temp ? `${f.temp}. ${f.line}` : ""}`);
     roll();
   }
-  // The cars rest while nobody can see them: the page is hidden, or a window lies over the calendar
+  // Everything rests while nobody can see it: the page is hidden, or a window lies over the calendar. (Easier on the battery, and
+  // smoother for whoever is reading or listening there)
   const COVERS = ["modal", "weather-modal", "checkin-modal", "traffic-modal"];
   const covered = () => COVERS.some((id) => { const m = document.getElementById(id); return m && !m.classList.contains("hidden"); });
-  function roll() { if (!scene || !scene.street) return; if (document.visibilityState === "hidden" || covered()) scene.street.pause(); else scene.street.play(); }
+  const unseen = () => document.visibilityState === "hidden" || covered();
+  let held = false; // still while Claudia talks (assets/guide.js)
+  function roll() {
+    const away = unseen();
+    for (const r of rooms) if (away || held) r.run.stop(); else r.run.go();
+    document.body.classList.toggle("covered", away); // the music note and the app's icon at the bottom
+    if (scene && scene.street) { if (away) scene.street.pause(); else scene.street.play(); }
+  }
 
   // The time until two windows touch, and along which axis (nothing if they won't)
   function meet(a, b) {
@@ -200,7 +209,7 @@ const Floaters = (() => {
       timer = setTimeout(() => { move(dt); items.forEach(put); runs.forEach((r) => r.cancel()); turn(); next(); }, dt * 1000);
     }
     const stop = () => { if (!going) return; going = false; clearTimeout(timer); move((performance.now() - since) / 1000); items.forEach(put); runs.forEach((r) => r.cancel()); runs = []; };
-    const go = () => { if (going || still() || document.visibilityState === "hidden") return; going = true; next(); };
+    const go = () => { if (going || still() || held || unseen()) return; going = true; next(); };
     items.forEach(put);
     for (const i of items) { // a window holds still under a finger, so a tap can't miss it
       i.el.addEventListener("pointerdown", stop);
@@ -249,12 +258,12 @@ const Floaters = (() => {
     const soon = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { raf = requestAnimationFrame(place); }); }; // after the month has been fitted to the screen
     new MutationObserver((list) => { if (list.some((m) => m.target === cal)) soon(); }).observe(cal, { childList: true }); // each new month or tab
     if (window.ResizeObserver) { let last = ""; new ResizeObserver(() => { const g = cal.querySelector(".cal-days"), k = g ? `${g.offsetWidth}x${g.offsetHeight}` : ""; if (k !== last) { last = k; soon(); } }).observe(cal); }
-    document.addEventListener("visibilitychange", () => { rooms.forEach((r) => (document.visibilityState === "hidden" ? r.run.stop() : r.run.go())); roll(); });
+    document.addEventListener("visibilitychange", roll);
     if (window.MutationObserver) { const m = new MutationObserver(roll); for (const id of COVERS) { const e = document.getElementById(id); if (e) m.observe(e, { attributes: true, attributeFilter: ["class"] }); } }
     document.addEventListener("traffic-face", face); // newer numbers (assets/traffic.js)
     addEventListener("appinstalled", () => { last.key = ""; window.fitToScreen(); soon(); });
     const pick = document.getElementById("pick-banner");
     if (pick) new MutationObserver(soon).observe(pick, { attributes: true, attributeFilter: ["class"] });
   }
-  return { plan, place, low, _scene: () => scene, hold: (v) => rooms.forEach((r) => (v ? r.run.stop() : r.run.go())), rooms: () => rooms }; // hold: still while Claudia talks (assets/guide.js)
+  return { plan, place, low, _scene: () => scene, hold: (v) => { held = !!v; roll(); }, rooms: () => rooms };
 })();
