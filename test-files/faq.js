@@ -284,6 +284,7 @@ const Faq = (() => {
   }
 
   // ---------------------------------------------------------------- how the app works: fixed answers
+  const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const HOW = {
     crowds: ["How are the crowd numbers worked out?", "They're estimates of how many people will walk through the Farmers and Flea Market sheds between 10 AM and 5 PM.\nEach event counts by how many people attend, when it's on, and how far it is from the market. Everyday visitors come from how full the downtown hotels are and the time of year. For the next two weeks, the weather forecast counts too.\nTap any day to see each crowd and how it was worked out."],
     sales: ["How are my estimated sales worked out?", "Each day is compared with your own average for that weekday in that month. So +16% on a Saturday means 16% above your average Saturday.\nFour things go into it: the size of the crowd, how well that crowd fits your customers, the weather, and your own reports. The more you report, the more your reports count: about 10% after 5 reports, 25% after 20, and half after 60.\nTap any day on the Estimated Sales calendar to see each part. These are estimates, not promises."],
@@ -292,7 +293,9 @@ const Faq = (() => {
     safe: ["Is the app safe to use?", "Yes. It's a web page, so there's nothing to download from an app store, no updates to install and no notifications.\nIt loads no code from other sites. Nothing in an event, a weather report or another vendor's report can run on your phone, because it's all shown as plain text. The app is checked for security problems every week.\nIt's still wise to keep your phone updated."],
     reports: ["Why should I report my days?", "Your reports teach the app which days really sell for you, so your own estimates get better.\nAfter about 10 reports, YOUR DAYS shows what your good days have in common. Once at least 3 vendors report the same day, everyone can see how that day went, with no names.\nIt takes one tap, and the app never asks for dollar amounts."],
     offline: ["Does the app work without a signal?", "Yes, once you've opened it with a signal. The calendars, the last weather forecast and these FAQ's stay on your phone, and a report you make is sent when the signal comes back.\nYou do need a signal to ask your own question."],
-    install: ["How do I put the app on my home screen?", "Tap GET THE APP below the calendar and follow the steps for your phone. It's free, it takes a few seconds, and nothing comes from an app store."],
+    install: ["How do I put the app on my home screen?", "Tap GET THE APP below the calendar and follow the steps for your phone. It's free, it takes a few seconds, and nothing comes from an app store."
+      // To iPhone users, the reasons always include this one (Adam, 2026-12-30)
+      + (IPHONE ? "\nIt also keeps your reports and settings saved. In the browser, iPhones can erase them after about a week without a visit." : "")],
     updates: ["How often is the calendar updated?", "The events are updated twice a month: on the Monday closest to the 15th, and on the last Monday, when a new month comes out.\nThe weather is refreshed whenever you open the app."],
     colors: ["What do the colors on the calendar mean?", "On the Event Calendar, each badge is a kind of crowd, and its number is about how many of those people will come through the market. The darker a day, the bigger its crowd. The Categories key shows which color is which.\nOn Estimated Sales, green days look better than your average and red days look slower."],
     free: ["Does the app cost anything?", "No. It's free for French Market vendors, with no ads. A fellow vendor makes it."],

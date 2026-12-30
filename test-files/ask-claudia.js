@@ -26,7 +26,7 @@
 //    talks with (5 MB, about 4 to download) load a few seconds after her face, so that she answers the first tap at once;
 //    not with data saver or a weak signal, where they wait for it.
 const AskClaudia = (() => {
-  const CODE = "test-files/claudia.js?v=t18", FILES = "/claudia/", REST = "test-files/", KEY = "fm:claudia", SIZE = "75 MB";
+  const CODE = "test-files/claudia.js?v=t19", FILES = "/claudia/", REST = "test-files/", KEY = "fm:claudia", SIZE = "75 MB";
   const CSS = `
     .cl-win, .fl-pic { position: relative; }
     .ac-win { position: relative; overflow: hidden; border-radius: 14px; background: #0b0c11; box-shadow: 0 0 0 2px #ffc72c; }
@@ -90,7 +90,7 @@ const AskClaudia = (() => {
   const load = () => (code ??= new Promise((ok, no) => {
     if (typeof Claudia !== "undefined") return ok();
     window.CLAUDIA_FILES = new URL(FILES, location.href).href;
-    window.CLAUDIA_VOICE = new URL("test-files/speak15.js?v=t18", location.href).href;
+    window.CLAUDIA_VOICE = new URL("test-files/speak15.js?v=t19", location.href).href;
     const s = document.createElement("script");
     s.src = CODE;
     s.onload = () => { eager(); ok(); };
