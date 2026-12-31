@@ -213,7 +213,7 @@ const AppMode = (() => {
   function afterThanksNo() {
     if (!tipActive || tipGet().stop || installed || standalone()) return false;
     tipActive = false;
-    Checkin._api.showWindow(tipBox(true));
+    Checkin._api.showWindow(tipBox(true), { fresh: true });
     return true;
   }
   function tipBox(only) {

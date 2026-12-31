@@ -354,6 +354,8 @@ const Traffic = (() => {
     .tw-tabs button[aria-selected="true"] { background: #ffc72c; color: #3b0764; }
     .tw-top .tw-x { position: static; float: none; margin: 0; box-shadow: none; flex: none; background: rgba(255,255,255,.16); color: #fff; }
     .tw-full { position: relative; flex: 1; min-height: 0; } .tw-full > * { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .tw-live { position: relative; overflow: hidden; background: #f5f5f4; } .tw-live > iframe, .tw-live > .tw-wait, .tw-live > .tw-cover { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .tw-cover { z-index: 2; padding: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
     .tw-wait { display: grid; place-items: center; padding: 24px; box-sizing: border-box; text-align: center; color: #57534e; font-size: 15px; }
     .tw-under { flex: none; max-height: 34vh; overflow-y: auto; padding: 9px 12px calc(10px + env(safe-area-inset-bottom)); font-size: 13.5px; line-height: 1.4; box-shadow: 0 -2px 10px rgba(0,0,0,.14); z-index: 2; }
     .tw-again { padding: 6px 0; border: 0; background: none; color: #065f46; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
@@ -382,15 +384,16 @@ const Traffic = (() => {
     m.innerHTML = `<div class="tw-back" data-tw="close"></div><div class="tw-wrap" data-tw="close"><div class="tw-panel">
       <button type="button" class="tw-x" data-tw="close" aria-label="Close">×</button><header class="tw-head"><h2 id="traffic-title">Traffic &amp; Weather</h2><p class="tw-sub"></p><button type="button" class="tw-ask" data-tw="ask" hidden><u aria-hidden="true">⛅</u><span>Want another day's forecast? ${T} any day below.</span></button><div class="tw-hear"></div></header><div class="tw-up" role="status"></div>
       <div class="tw-cols"><div><section class="tw-s" data-part="weather"></section><section class="tw-s" data-part="radar"></section></div>
-      <div><section class="tw-s" data-part="roads"></section><section class="tw-s" data-part="parades"></section><section class="tw-s" data-part="clean"></section></div></div><p class="tw-by"></p></div></div>`;
+      <div><section class="tw-s" data-part="live"></section><section class="tw-s" data-part="roads"></section><section class="tw-s" data-part="parades"></section><section class="tw-s" data-part="clean"></section></div></div><p class="tw-by"></p></div></div>`;
     m.querySelector('[data-part="radar"]').innerHTML = `<h3>Radar <span></span></h3><div class="tw-map"></div>${playBar()}`;
-    m.querySelector('[data-part="roads"]').innerHTML = `<h3>Traffic <span></span></h3><div class="tw-map"></div><div class="tw-reports"></div><button type="button" class="tw-btn" data-tw="map">Open the live traffic map</button>`;
+    m.querySelector('[data-part="live"]').innerHTML = `<h3>Traffic right now <span>from drivers, by Waze</span></h3><div class="tw-map tw-live"></div><p class="tw-foot">Orange and red streets are moving slowly.</p>`;
+    m.querySelector('[data-part="roads"]').innerHTML = `<h3>Crashes and closures <span></span></h3><div class="tw-map"></div><div class="tw-reports"></div>`;
     m.classList.remove("hidden");
     document.body.style.overflow = "hidden";
     m.scrollTop = 0;
     draw();
-    const [r, t] = m.querySelectorAll(".tw-map");
-    maps = [radarMap(r, false, m.querySelector('[data-part="radar"]')), roadMap(t, false)];
+    const at = (p) => m.querySelector(`[data-part="${p}"]`), mapOf = (p) => at(p).querySelector(".tw-map");
+    maps = [radarMap(mapOf("radar"), false, at("radar")), roadMap(mapOf("roads"), false), liveMap(mapOf("live"))];
     m.querySelector(".tw-x").focus({ preventScroll: true });
     const look = () => { for (const [k, p] of Object.entries(sources())) Promise.resolve(p).catch(() => {}).then(() => { came[k] = true; if (up) { draw(); maps[1].fresh(); tell(); } }); }; // each part as soon as it comes
     look();
@@ -460,9 +463,15 @@ const Traffic = (() => {
     const temp = now ? now.temp : cur.temp, feels = now ? now.feels : cur.feels, wind = now ? now.wind : cur.wind, sky = now && now.text ? now.text : (Weather.describe(cur.code) || {}).text || "";
     const today = h.filter((x) => x.key === c.key), rest = rainLine(today, true), then = rainLine(inDay(tom, 7, 19), false);
     return `<h3>Weather <span>${now ? `measured at ${time(((t) => t.h + t.m / 60)(clock(now.at)))}` : "forecast"}</span></h3>
-      <div class="tw-now"><b>${Math.round(temp)}°</b><p>${escapeHtml(sky)}${feels !== null && feels !== undefined && Math.abs(feels - temp) >= 3 ? `, feels like ${Math.round(feels)}°` : ""}<br>${day ? `High ${Math.round(day.hi)}°, low ${Math.round(day.lo)}°` : ""}${wind !== null && wind !== undefined ? `${day ? " · " : ""}${wind < 1.5 ? "no wind" : `wind ${Math.round(wind)} mph`}` : ""}</p></div>
+      <div class="tw-now"><b>${Math.round(temp)}°</b><p>${escapeHtml(sky)}${feels !== null && feels !== undefined && Math.abs(feels - temp) >= 3 ? `, feels like ${Math.round(feels)}°` : ""}<br>${day ? `High ${Math.round(day.hi)}°, low ${Math.round(day.lo)}°` : ""}${wind !== null && wind !== undefined ? `${day ? " · " : ""}${wind < 1.5 ? "no wind" : `wind ${Math.round(wind)} mph`}` : ""}${[now && now.rh ? `humidity ${Math.round(now.rh)}%` : "", sunLine(c).text].filter(Boolean).map((t, i) => (i ? ` · ${t}` : `<br>${upper(t)}`)).join("")}</p></div>
       <p class="tw-note">${rest ? (headsUp().some((x) => x.text === `${rest}.`) ? "" : `${rest}. `) : c.h >= 17 ? "No rain tonight. " : "No rain expected today. "}${then ? `Tomorrow: ${then.charAt(0).toLowerCase()}${then.slice(1)}.` : "Tomorrow looks dry."}</p>
       ${hoursHtml(h, cur)}${daysHtml(c)}`;
+  }
+  // Sunrise while it's still to come, sunset from noon on: { text, say }
+  function sunLine(c) {
+    if (typeof Weather === "undefined") return {};
+    const s = Weather.sun(c.key), t = c.h + c.m / 60;
+    return t < s.rise ? { text: `sunrise ${time(s.rise)}`, say: `The sun comes up at ${time(s.rise)}.` } : t >= 12 && t < s.set ? { text: `sunset ${time(s.set)}`, say: `The sun sets at ${time(s.set)}.` } : {};
   }
   const icon = (x) => { const d = Weather.describe(x.code); return !d ? "" : night({ key: x.key, h: x.hour, m: 0 }) && x.code <= 2 ? (x.code === 0 ? "🌙" : "☁️") : d.icon; };
 
@@ -777,8 +786,53 @@ const Traffic = (() => {
   const sweepKey = () => `<ul class="tw-list" style="margin:0">${cleaning().map((s) => `<li><i style="--c:${SWEEP[s.wd]}"></i><div><b>${DAY[s.wd]}s${s.key === clock().key ? " (today)" : s.key === after(clock().key) ? " (tomorrow)" : ""}, 8 AM to noon</b><small>${escapeHtml(join(s.streets))}</small></div></li>`).join("")}</ul>`;
 
   // ---------------------------------------------------------------- the whole-screen map: Waze's live speeds, the reports, street cleaning, or the radar
-  const WAZE = "https://embed.waze.com/iframe?zoom=12&lat=29.9606&lon=-90.0584&pin=1", TABS = [["speeds", "Live speeds"], ["roads", "Crashes, closures"], ["clean", "Street cleaning"], ["radar", "Radar"]];
+  const WAZE = "https://embed.waze.com/iframe?zoom=12&lat=29.9606&lon=-90.0584&pin=1", NEAR = WAZE.replace("zoom=12", "zoom=14"), TABS = [["speeds", "Live speeds"], ["roads", "Crashes, closures"], ["clean", "Street cleaning"], ["radar", "Radar"]];
   let big = null;
+  // Waze's own page, in a closed frame: it can't reach anything in this app, can't take the app elsewhere, and gets no permissions. near: closer up,
+  // around the market
+  function waze(full, near) {
+    const el = document.createElement("div");
+    el.className = "tw-wait";
+    full.prepend(el);
+    // One that hasn't come after 12 seconds is started over, once, by itself (Adam, 2026-12-30: "The waze app failed to load for me on the first attempt
+    // on the laptop, but worked on the second"). A page can't see into the frame, so on the whole screen there's a button for a map that stays blank
+    let f = null, slow = 0;
+    const load = (tries) => {
+      clearTimeout(slow);
+      if (f) f.remove();
+      f = null;
+      const off = navigator.onLine === false;
+      el.textContent = off ? "The live map needs a connection." : tries > 1 ? "Still loading the live map…" : "Loading the live map…";
+      if (off) return;
+      const it = f = document.createElement("iframe");
+      it.title = "Live traffic, by Waze";
+      it.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+      it.setAttribute("allow", "");
+      it.setAttribute("credentialless", "");
+      if (near) it.tabIndex = -1; // what's over it opens the big one
+      it.addEventListener("load", () => { if (f === it) clearTimeout(slow); });
+      it.src = near ? NEAR : WAZE;
+      el.after(it);
+      slow = setTimeout(() => { if (tries === 1) load(2); else el.textContent = "The live map is taking long. Your connection may be slow."; }, tries === 1 ? 12000 : 25000);
+    };
+    load(1);
+    return { again: () => load(1), end: () => { clearTimeout(slow); if (f) f.remove(); f = null; el.remove(); } };
+  }
+  // The same on the page itself, between the weather and the map of crashes and closures (Adam, 2026-12-31, 10:26 AM: "please put the Waze map between
+  // the weather details and the map of crashes and closures"). It's fetched as it comes near the screen (while a phone saves data, only the big one is),
+  // and it lies under a button, so that a finger on it moves the page: a tap opens the big one, which can be moved and zoomed
+  function liveMap(el) {
+    let it = null, eye = null, soon = 0;
+    const go = () => { if (eye) eye.disconnect(); if (!it) it = waze(el, true); }, thrifty = !!(navigator.connection && navigator.connection.saveData), b = document.createElement("button");
+    b.type = "button";
+    b.className = "tw-cover";
+    b.setAttribute("aria-label", "Open the live traffic map");
+    b.addEventListener("click", () => openMap("speeds"));
+    el.appendChild(b);
+    opener(el, () => openMap("speeds"), thrifty ? "Open the live map" : "Full screen");
+    if (!thrifty) { if (window.IntersectionObserver) { eye = new IntersectionObserver((l) => { if (l.some((x) => x.isIntersecting)) go(); }, { root: $("traffic-modal"), rootMargin: "300px 0px" }); soon = setTimeout(() => eye.observe(el), 1200); } else go(); } // once the parts above it have filled up
+    return { end: () => { clearTimeout(soon); if (eye) eye.disconnect(); if (it) it.end(); it = null; } };
+  }
   function openMap(tab) {
     let w = $("tw-big");
     if (!w) {
@@ -808,33 +862,9 @@ const Traffic = (() => {
     full.innerHTML = under.innerHTML = "";
     const el = document.createElement("div");
     if (tab === "speeds") {
-      // Waze's own page, in a closed frame: it can't reach anything in this app, can't take the app elsewhere, and gets no permissions
-      el.className = "tw-wait";
-      full.appendChild(el);
-      // One that hasn't come after 12 seconds is started over, once, by itself (Adam, 2026-12-30: "The waze app failed to load for me on the first attempt
-      // on the laptop, but worked on the second"). A page can't see into the frame, so there's always a button for a map that stays blank
-      let f = null, slow = 0;
-      const load = (tries) => {
-        clearTimeout(slow);
-        if (f) f.remove();
-        f = null;
-        const off = navigator.onLine === false;
-        el.textContent = off ? "The live map needs a connection." : tries > 1 ? "Still loading the live map…" : "Loading the live map…";
-        if (off) return;
-        const it = f = document.createElement("iframe");
-        it.title = "Live traffic, by Waze";
-        it.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
-        it.setAttribute("allow", "");
-        it.setAttribute("credentialless", "");
-        it.addEventListener("load", () => { if (f === it) clearTimeout(slow); });
-        it.src = WAZE;
-        full.appendChild(it);
-        slow = setTimeout(() => { if (tries === 1) load(2); else el.textContent = "The live map is taking long. Your connection may be slow."; }, tries === 1 ? 12000 : 25000);
-      };
-      load(1);
+      big.it = waze(full);
       under.innerHTML = `<p>Live from drivers' phones, by Waze: slow roads in color, crashes, hazards and closures. ${matchMedia("(hover: hover) and (pointer: fine)").matches ? "" : "Pinch to zoom. "}<button type="button" class="tw-again">Map blank? Load it again</button></p>`;
-      under.querySelector(".tw-again").addEventListener("click", () => load(1));
-      big.it = { end: () => { clearTimeout(slow); if (f) f.remove(); f = null; } };
+      under.querySelector(".tw-again").addEventListener("click", big.it.again);
     } else if (tab === "radar") {
       full.appendChild(el);
       under.innerHTML = playBar();
@@ -900,6 +930,25 @@ const Traffic = (() => {
   }
 
   // ---------------------------------------------------------------- what Claudia reads (assets/guide.js), like a radio report
+  // Crashes, closures and slow streets are for the drive to the market and back (Adam, 2026-12-31, 10:26 AM: "She might only give details of details of
+  // crashes, street closures, and nearby traffic slowdowns during the hours of 5am to 10am, and 3pm to 7pm, and skip them outside of those hours")
+  const driving = (c) => (c.h >= 5 && c.h < 10) || (c.h >= 15 && c.h < 19);
+  // "Claudia could actually give a few more details about the current weather and/or the day's forecast": how a stretch of hours looks, and how warm it gets
+  const cells = (l) => l.filter(Boolean).map((x) => `[data-part="weather"] [data-h="${x.key} ${x.hour}"]`);
+  function looks(list) { // its most usual sky; nothing where it may rain, which has a line of its own
+    if (list.length < 2 || list.some((x) => (x.pop || 0) >= 30)) return "";
+    const n = {}, dark = (x) => night({ key: x.key, h: x.hour, m: 0 });
+    for (const x of list) { const w = x.code === 45 || x.code === 48 ? "foggy" : x.code >= 3 ? "cloudy" : x.code === 2 ? "partly cloudy" : dark(x) ? (x.code ? "mostly clear" : "clear") : x.code ? "mostly sunny" : "sunny"; n[w] = (n[w] || 0) + 1; }
+    return Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+  }
+  function skies(list, c, now = "") { // "This afternoon looks partly cloudy, and this evening clear." now: how it looks at the moment
+    const P = [["morning", 6, 12], ["afternoon", 12, 17], ["evening", 17, 22]].map(([w, a, b]) => { const l = list.filter((x) => x.hour >= a && x.hour < b); return { w: !c ? `the ${w}` : c.h >= a ? `the rest of the ${w}` : `this ${w}`, l, look: looks(l) }; }).filter((p) => p.look);
+    if (!P.length) return null;
+    const same = P.length > 1 && P.every((p) => p.look === P[0].look), last = P[P.length - 1].w.replace(/^(?:the rest of the|this) /, "the ");
+    if (c && now === P[0].look && P.every((p) => p.look === now)) return { text: `It stays ${now} through ${last}.`, l: P.flatMap((p) => p.l) };
+    return { text: same ? `${upper(P[0].w)} looks ${P[0].look}, and so ${P.length > 2 ? `do ${join(P.slice(1).map((p) => p.w))}` : `does ${P[1].w}`}.` : `${upper(P[0].w)} looks ${P[0].look}${P.slice(1).map((p, i) => `${P.length > 2 && !i ? "," : ", and"} ${p.w} ${p.look}`).join("")}.`, l: P.flatMap((p) => p.l) };
+  }
+  const warmest = (l) => { const top = Math.max(...l.map((x) => x.temp)); return l.find((x) => x.temp >= top - 0.5); };
   function rows() {
     const c = clock(), L = [], add = (text, ...at) => { if (text) L.push(row("traffic-modal", text, ...at)); }, W = '[data-part="weather"] ', R = '[data-part="roads"] ';
     const now = typeof Weather !== "undefined" ? Weather.now() : null, h = hours(24), cur = h[0], day = typeof Weather !== "undefined" ? Weather.get(c.key) : null, late = c.h >= 17;
@@ -913,12 +962,33 @@ const Traffic = (() => {
     if (eve) {
       const H = dayHours(tom, c);
       add(`The forecast: ${td.text.charAt(0).toLowerCase()}${td.text.slice(1)}, with a high of ${Math.round(td.hi)} degrees and a low of ${Math.round(td.lo)}.`, `${W}.tw-now`);
+      const at = (hr) => H.find((x) => x.hour === hr), a = at(8), e = at(18), top = H.length > 12 && a && e ? warmest(H.filter((x) => x.hour >= 8 && x.hour <= 18)) : null;
+      if (top) add(top.temp - a.temp >= 3 ? `It's around ${Math.round(a.temp)} at 8 AM, gets up to ${Math.round(top.temp)} by ${hour(top.hour)}${top.hour < 17 && top.temp - e.temp >= 2 ? `, and is back to ${Math.round(e.temp)} by 6 PM` : ""}.` : `It stays around ${Math.round(a.temp)} from the morning on.`, cells([a, top, top.hour < 17 ? e : null]));
       add(rainOf(tom, c, true), `${W}.tw-note`, wetCells(H).map((q) => W + q), '.tw-up [data-k="rain"]');
+      const sky = skies(H.filter((x) => x.hour < 17), null), blow = Math.max(0, ...H.filter((x) => x.hour >= 8 && x.hour <= 18).map((x) => x.wind || 0));
+      if (sky && !td.text.toLowerCase().includes(looks(sky.l))) add(sky.text, cells(sky.l));
+      if (blow >= 12 && !extra(tom, c).some((x) => x.k === "wind")) add(`The wind gets up to about ${Math.round(blow)} miles an hour.`, `${W}.tw-now`);
+      const dusk = dayHours(c.key, c);
+      if (dusk.length) add(`As for tonight, it goes down to ${Math.round(Math.min(...dusk.map((x) => x.temp)))}. ${rainOf(c.key, c, true)}`, `${W}.tw-strip .eve`);
     } else if (now || cur) {
       const t = Math.round(now ? now.temp : cur.temp), sky = now && now.text ? now.text.toLowerCase() : ((Weather.describe(cur.code) || {}).text || "").toLowerCase();
-      add(`Right now it's ${t} degrees${sky ? ` ${/rain|drizzle|shower|storm|snow|sleet|fog|mist|haze|smoke/.test(sky) ? "with" : "and"} ${sky}` : ""}.${day && !late ? ` The high today is ${Math.round(day.hi)}.` : ""}`, `${W}.tw-now`);
-      const today = h.filter((x) => x.key === c.key), rest = rainLine(today, true), next = rainLine(inDay(tom, 7, 19), false), said = headsUp().some((x) => x.text === `${rest}.`);
+      const today = h.filter((x) => x.key === c.key), feels = now ? now.feels : cur.feels, wind = now ? now.wind : cur.wind, odd = feels !== null && feels !== undefined && Math.abs(feels - t) >= 3, ahead = today.filter((x) => x.hour > c.h);
+      add(`Right now it's ${t} degrees${sky ? ` ${/rain|drizzle|shower|storm|snow|sleet|fog|mist|haze|smoke/.test(sky) ? "with" : "and"} ${sky}` : ""}${odd ? `, and it feels like ${Math.round(feels)}` : ""}.`, `${W}.tw-now`);
+      const air = [wind === null || wind === undefined ? "" : wind < 1.5 ? "There's no wind" : `The wind is at about ${Math.round(wind)} mile${Math.round(wind) === 1 ? "" : "s"} an hour`, now && now.rh ? `the humidity is ${Math.round(now.rh)}%` : ""].filter(Boolean);
+      if (air.length) add(`${upper(air.join(", and "))}.`, `${W}.tw-now`);
+      // How warm it still gets, and where it goes from there
+      if (ahead.length > 1) {
+        const top = warmest(ahead), end = ahead.find((x) => x.hour === 19) || ahead.filter((x) => x.hour <= 22).pop(), back = end && top.temp - end.temp >= 3;
+        if (top.temp - t >= 2) add(`It should warm up to ${Math.round(top.temp)} by ${hour(top.hour)}${back && end.hour > top.hour ? `, and ease back to ${Math.round(end.temp)} by ${hour(end.hour)}` : ""}.`, cells([top, back && end.hour > top.hour ? end : null]));
+        else if (end && t - end.temp >= 3) add(`${late ? "It" : "That's about as warm as it gets today, and it"} goes down to ${Math.round(end.temp)} by ${hour(end.hour)}.`, cells([end]));
+        else if (end) add(`It stays about that warm through ${hour(end.hour)}.`, cells([end]));
+      }
+      const rest = rainLine(today, true), next = rainLine(inDay(tom, 7, 19), false), said = headsUp().some((x) => x.text === `${rest}.`);
       add(rest ? `${rest}.` : late ? "It stays dry tonight." : "No rain is expected today.", rest ? wetCells(today).map((q) => W + q) : "", rest && said ? '.tw-up [data-k="rain"]' : `${W}.tw-note`);
+      const sky2 = skies(ahead, c, sky), blow = ahead.filter((x) => x.hour < 19).reduce((a, x) => ((x.wind || 0) > (a ? a.wind : 0) ? x : a), null);
+      if (sky2) add(sky2.text, cells(sky2.l));
+      if (blow && blow.wind >= 12 && blow.wind - (wind || 0) >= 4 && !headsUp().some((x) => x.kind === "wind")) add(`The wind picks up to about ${Math.round(blow.wind)} miles an hour by ${hour(blow.hour)}.`, cells([blow]));
+      if (sunLine(c).say) add(sunLine(c).say, `${W}.tw-now`);
       if (late || next) add(`Tomorrow${td ? `, the high is ${Math.round(td.hi)}, and` : ":"} ${next ? next.charAt(0).toLowerCase() + next.slice(1) : "it looks dry"}.`, `${W}[data-day="${tom}"]`);
     } else add("I couldn't get the weather just now.", `${W}.tw-note`);
     // Then down the page: the roads, the parades, the street cleaning
@@ -932,7 +1002,8 @@ const Traffic = (() => {
       closed: (l) => (l.length === 1 ? `One street is closed, at ${where(l[0])}.` : l.length > 3 ? `${l.length} streets are closed, the last of them at ${where(l[0])}.` : `${l.length} streets are closed: ${spotsIn(l, "at", ["at", "at"])}.`),
     };
     const right = (t) => (eve ? `Right now, ${t.charAt(0).toLowerCase()}${t.slice(1)}` : t), spots = (l) => (m) => { const e = l.slice(0, l.length > 3 ? 1 : 3).map((r) => m.querySelector(`${R}[data-m="r${reports.indexOf(r)}"]`)).filter(Boolean); return e.length ? e : [m.querySelector(`${R}h3`)]; };
-    if (!asked || !answered) add("I couldn't get the city's traffic reports just now, but the live map on this page shows how the roads are moving.", `${R}.tw-btn`);
+    if (driving(c)) add(right("The orange and red streets on the live map are the slow ones."), '[data-part="live"] h3', '[data-part="live"] .tw-foot');
+    if (!driving(c)) { /* nothing about the roads then */ } else if (!asked || !answered) add("I couldn't get the city's list of crashes and closures just now.", `${R}h3`);
     else if (!live.length) add("On the roads, no crashes, flooding or closed streets are reported in the city right now.", `${R}.tw-note`);
     else for (const k of Object.keys(SAY)) if (of(k).length) add(right(SAY[k](of(k))), spots(of(k)));
     // Whenever a parade comes up, from when not to park along its route (Adam, 2026-12-31, 7:46 AM); several in a row each in words of their own

@@ -298,7 +298,7 @@ const AskClaudia = (() => {
   }
   // What her own code says she's doing
   function heard(s, p) {
-    if (s === "speaking" && saved().on == null) switchTo(1); // muted, only their own tap brings her back
+    if (s === "speaking" && saved().on == null && !aside) switchTo(1); // muted, only their own tap brings her back
     if (outside) { const f = outside; pace(s); radio(s === "speaking" || s === "breathing" ? "speaking" : "idle"); return f(s, p); }
     if (s === "loading") { pace(s); return; }
     pace(s);
@@ -310,6 +310,7 @@ const AskClaudia = (() => {
 
   // ---------------------------------------------------------------- outside the Ask AI window: assets/guide.js
   let outside = null; // told how it goes while she says something there
+  let aside = false; // what she's saying doesn't turn her on for the other pages: the introduction (Adam, 2026-12-31, 10:26 AM)
   // A tap asks for sound, so iPhones play it even with the ring switch off; done, the vendor's own music may go on
   const session = (type) => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* not offered */ } };
   let whole = null; // her own code's way of fetching her voice, set aside while she says a recorded line
@@ -348,10 +349,11 @@ const AskClaudia = (() => {
   }
   // She says something: files are its recordings, if it has any; on hears how it goes, word how far she is. Gives "spoken",
   // "captions" (no sound here), "failed" or "stopped"
-  async function tell(text, { files = null, on = () => {}, mood = "warm", word = null } = {}) { // "blocked": an iPhone wants another tap first
+  async function tell(text, { files = null, on = () => {}, mood = "warm", word = null, aside: apart = false } = {}) { // "blocked": an iPhone wants another tap first
     const me = ++turn;
     if (her) her.stop();
     outside = on;
+    aside = apart;
     session("playback");
     on("loading", 0);
     let how = "failed";
@@ -371,6 +373,7 @@ const AskClaudia = (() => {
     } catch (e) { console.warn("Claudia:", e && e.message); }
     if (me !== turn) return "stopped";
     outside = null;
+    aside = false;
     session("auto");
     radio("idle");
     pace("idle");
@@ -381,6 +384,7 @@ const AskClaudia = (() => {
     if (her) her.stop();
     if (!outside) return;
     outside = null;
+    aside = false;
     session("auto");
     radio("idle");
     pace("idle");
@@ -465,6 +469,7 @@ const AskClaudia = (() => {
       win.scrollTop = 0;
       const go = el.querySelector(".ac-go");
       if (!go.hidden) go.focus({ preventScroll: true });
+      if (typeof Back !== "undefined" && Back.returning()) return; // an answer they've come back to isn't read again by itself
       sure.then(() => { if (me === turn && open && words === answer && aloud() && can() && !busy()) load().then(() => { if (me === turn && open && (woken || !APPLE)) read(false); }, () => {}); });
     } else sure.then((v) => { if (v && open && !words && aloud()) warm(); });
   }

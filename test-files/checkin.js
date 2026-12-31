@@ -189,8 +189,10 @@ const Checkin = (() => {
   // ---------------------------------------------------------------- the check-in window
 
   const box = () => document.getElementById("checkin-modal");
-  function showWindow(html) {
+  // page: { key, again, from, fresh }: for the back button, which goes through these pages one by one (assets/back.js)
+  function showWindow(html, page) {
     const m = box();
+    if (typeof Back !== "undefined") Back.page(page);
     m.querySelector("[data-checkin-body]").innerHTML = html;
     m.classList.remove("hidden");
     document.body.style.overflow = "hidden";
@@ -233,20 +235,20 @@ const Checkin = (() => {
     const open = availableDays();
     if (!open.length) return false;
     if (new Date().getHours() >= EVENING_HOUR && open[0] === todayKey()) {
-      showWindow(`<h2 class="text-lg font-bold leading-snug pr-10">Did you work at the market today?</h2>${answerButtons(todayKey())}`);
+      showWindow(`<h2 class="text-lg font-bold leading-snug pr-10">Did you work at the market today?</h2>${answerButtons(todayKey())}`, { key: "first", again: showFirstQuestion });
     } else {
       showWindow(`<h2 class="text-lg font-bold leading-snug pr-10">How was your last day at the market?</h2>
         <p class="mt-2 text-sm text-stone-700">Would you like to share how your day was on the last day you worked? All submissions are anonymous, and no specific details are required. Sales patterns could help us to identify crowds that are more receptive to your merchandise, and we may be able to alert you to days with relevant events taking place downtown.</p>
-        <div class="mt-4 grid grid-cols-2 gap-2">${btn('data-go="pick"', "Yes", true)}${btn('data-go="close"', "No")}</div>`);
+        <div class="mt-4 grid grid-cols-2 gap-2">${btn('data-go="pick"', "Yes", true)}${btn('data-go="close"', "No")}</div>`, { key: "first", again: showFirstQuestion });
     }
     return true;
   }
 
-  function showRateDay(key) {
+  function showRateDay(key, from) { // from: what was open before it, for the back button
     const prev = ls.get(K.answers, {})[key];
     showWindow(`<h2 class="text-lg font-bold leading-snug pr-10">How was business on ${escapeHtml(fmtLong(key))}?</h2>
       ${prev ? `<p class="mt-2 text-sm text-stone-700">You answered: <strong>${escapeHtml(answerText(key, prev.answer))}</strong>. Pick a new answer to change it; it will replace your earlier one.</p>` : ""}
-      ${answerButtons(key, prev && prev.answer)}`);
+      ${answerButtons(key, prev && prev.answer)}`, { key: `rate:${key}`, again: () => showRateDay(key), from });
   }
   // Button wording for an answer code on a given day
   function answerText(key, code) {
@@ -270,7 +272,7 @@ const Checkin = (() => {
         <p class="mt-4 text-base font-semibold">Would you like to share your experience from any other day?</p>
         <div class="mt-3 grid grid-cols-2 gap-2">${btn('data-go="pick"', "Yes", true)}${btn('data-go="close" data-thanks-no', "No")}</div>
         ${hooks.thanksTip ? hooks.thanksTip() : ""}
-      </div>`);
+      </div>`, { fresh: true });
     setTimeout(() => { const el = box().querySelector("[data-later]"); if (el) el.classList.remove("opacity-0"); }, 900);
     updateYourDaysLink();
     if (!hooks.thanksNote && rated >= NOTE_AFTER) refreshNote(true);
@@ -306,6 +308,7 @@ const Checkin = (() => {
     Tour.stop();
     state.pick = null;
     document.getElementById("pick-banner").classList.add("hidden");
+    if (typeof Back !== "undefined") Back.soon();
     renderCalendar();
   }
   // Any day in the window can be picked; picking a reported day amends that answer.
@@ -313,7 +316,7 @@ const Checkin = (() => {
   function pickDay(key) {
     if (!canPick(key)) return;
     stopPicking();
-    showRateDay(key);
+    showRateDay(key, startPicking);
   }
 
   // ---------------------------------------------------------------- "Your days" note (worked out on the device)
@@ -446,14 +449,15 @@ const Checkin = (() => {
         : `<strong>Did you work this day?</strong> <span class="underline">Report how business was</span>`}</button>`;
   }
   function reportFromDetails(key) {
+    const day = !document.getElementById("modal").classList.contains("hidden");
     closeModal();
-    showRateDay(key);
+    showRateDay(key, day ? () => openModal(key) : null);
   }
 
   function showYourDays() {
     if (hooks.yourDays) return hooks.yourDays();
     const enough = ratedDays().length >= NOTE_AFTER;
-    showWindow(`<h2 class="text-lg font-bold pr-10">Your days</h2><div class="mt-2 text-sm" data-your-days>${enough ? LOOKING_BACK : yourDaysHtml(false)}</div>`);
+    showWindow(`<h2 class="text-lg font-bold pr-10">Your days</h2><div class="mt-2 text-sm" data-your-days>${enough ? LOOKING_BACK : yourDaysHtml(false)}</div>`, { key: "your-days", again: showYourDays });
     if (enough) refreshNote(false);
   }
   function updateYourDaysLink() {

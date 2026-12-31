@@ -26,14 +26,15 @@ BOTH = ("index.html", "test.html")
 MEDIA = {page: {"wwoz.org", "www.wwoz.org", "*.streamguys1.com", "blob:"} for page in BOTH}
 CONNECT["index.html"] |= {"wwoz-sc.streamguys1.com", "wwoz.streamguys1.com"}
 # The Traffic & Weather page (Adam, 2026-12-30): street and radar pictures, the city's 911 list, the state's roadwork list and the parade
-# routes, as pictures and figures only; and Waze's live map, in a closed frame of its own that opens only when somebody asks for it
+# routes, as pictures and figures only; and Waze's live map, in a closed frame of its own, on that page only
 # (the radar is the Weather Service's own picture, and its forecast is read from NOAA's public files, as numbers)
 ROADS = {"tile.openstreetmap.org", "opengeo.ncep.noaa.gov", "noaa-hrrr-bdp-pds.s3.amazonaws.com", "eocgis.nola.gov:6443", "maps.dotd.la.gov", "services.arcgis.com"}
 PICTURES = {page: {"tile.openstreetmap.org", "opengeo.ncep.noaa.gov"} for page in BOTH}
 CONNECT["index.html"] |= ROADS - PICTURES["index.html"]
 CONNECT["test.html"] = CONNECT["index.html"]
 FRAMES = {page: {"embed.waze.com", "www.waze.com"} for page in BOTH}
-FRAME = {f"{folder}/traffic.js": ('const WAZE = "https://embed.waze.com/iframe?zoom=', "it.src = WAZE;", 'it.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");', 'it.setAttribute("allow", "");') for folder in ("assets", "test-files")}
+NEAR = 'NEAR = WAZE.replace("zoom=12", "zoom=14")' # the same page, closer to the market (2026-12-31)
+FRAME = {f"{folder}/traffic.js": ('const WAZE = "https://embed.waze.com/iframe?zoom=', NEAR, "it.src = near ? NEAR : WAZE;", 'it.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");', 'it.setAttribute("allow", "");') for folder in ("assets", "test-files")}
 ROAD_HOSTS = {h.split(":")[0] for h in ROADS} | FRAMES["index.html"] | {"www.openstreetmap.org", "nola.gov", "streetwise.nola.gov", "ready.nola.gov", "511la.org", "radar.weather.gov"} # the last six are links
 KINDS = {".html", ".js", ".css", ".json", ".md", ".svg", ".png", ".webp", ".webmanifest", ".csv", ".gs", ".mjs", ".py", ".yml",
          ".pem", ".txt", ".nojekyll"}                             # .webp: Claudia's pictures (2026-12-26)
@@ -64,7 +65,18 @@ LINES = {"events-click": "d60ef6e6259b988f307826b8d8478a41a25d120dc6a73b4a8200bf
          "sales-first-click": "c12694e6b333ca712b6f1a7f7c032bc81c5d934106da4999b4e8f08bdba3824e",
          "sales-first-tap": "cfa462a8e74d61d207bd8a2f8b9bdb385163fef99d4867b96ac10fc87ddbd493",
          "sales-tap": "b35e92b9c988622f407ffd62e77f8d17c9e8cf7248ae7deb53245402d28bcbe4",
-         "soon": "365b4d9b88b41594e176bad2acab4d400b45de7565c18ecdf6bf57faffb5e039"}
+         "soon": "365b4d9b88b41594e176bad2acab4d400b45de7565c18ecdf6bf57faffb5e039",
+         # the introduction's captions, and before YOUR DAYS is read (2026-12-31)
+         "intro-day-click": "9ef6e8e586d220c8157888f3ff89e541ac58400cedb45764d1a4e8f008e2058a",
+         "intro-day-tap": "5174543ebb46dc3d76ef0fc13a4db72fd8fadbc9908d4dca90da63d0b1d0a512",
+         "intro-event-click": "16fc637dbcaab5349641af31dcf3757d76766365e61c24a6a4c65f4f54ebd756",
+         "intro-event-tap": "f7640ad94d19b4acea5c8feacda93444ceee326b64d25765a836e08868e68f48",
+         "intro-report": "5f8900642d5c34f58db62c2dd3aa284cfd572254d33759cdea998a8704a22582",
+         "intro-sales-click": "280bdae01397f0a16dba7db1c614090e97157814f4718490f5c4cd044a4f7761",
+         "intro-sales-day-click": "37095a337e0b2601d818f4399954a514a790ccd749489a92ef754d6835a13642",
+         "intro-sales-day-tap": "d3c20acf1f4c5d3ed91f982fab9b57e25777858d4f5a88dc5799cc97312fe694",
+         "intro-sales-tap": "550632130d434c8ba9fce1092e7773eda664e5a1b86a0980506d2133015c6a7d",
+         "moment-days": "0799e1bc4ca85b192a27cabacdcaa2ada197b3fd061655891aaa44f551ba0cbd"}
 CLAUDIA |= {f"lines/{name}.mp3": sha for name, sha in LINES.items()}
 CLAUDIA = {f"{folder}/{name}": sha for folder in ("assets", "test-files") for name, sha in CLAUDIA.items()}
 # The rest of her voice runs from Adam's own repository at the same address (namebracelets/claudia, files only), so a change there would run in the

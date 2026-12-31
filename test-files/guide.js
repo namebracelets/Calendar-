@@ -28,6 +28,8 @@
 //    (Adam, 2026-12-30, 10:56 PM). Each sentence comes with its place on the page: Traffic.rows and Traffic.dayRows.
 //  - Turned off with her speaker, she stays where she is and keeps following down the page, quiet (Adam, 2026-12-30, 2:48 AM: "I changed my
 //    mind about having Claudia disappear if she gets muted"). Held and swiped up, she goes back to her first place and stays there.
+//  - She tells the introduction (assets/tour.js), too, for a new vendor and with HOW IT WORKS, unless she's muted; and she reads YOUR DAYS
+//    (Adam, 2026-12-31, 10:26 AM; both further down).
 //  - What she says when tapped is recorded (assets/lines/), so it comes at once. A day is read in her own voice, made on the
 //    device. That comes by itself (assets/ask-claudia.js); asked before it's all there, she says so, and begins as soon as it is.
 //  - What she reads is worked out here from the calendar's figures, so it costs nothing (a first try: Adam will say how he wants it).
@@ -50,12 +52,19 @@ const Guide = (() => {
     soon: "I'm still getting my voice ready. I'll start as soon as it's here.",
     moment: "Sure, let me look at that day. One moment.",
     "moment-traffic": "Sure, let me check the traffic and weather. One moment.",
+    "moment-days": "Sure, let me look over your days. One moment.",
     more: "Would you like to hear more details about who's coming to the market?",
     "more-past": "Would you like to hear more details about who came to the market?",
     // Adam's own words (2026-12-29, 8:32 AM; he dropped the second sentence on 2026-12-30, 2:53 AM)
     method: `If you'd like to see the methodology of how we arrived at these predictions, you can ${t} the link at the bottom of the details.`,
+    // The introduction's captions, as she says them (assets/tour.js and redesign.js have them as they're written)
+    "intro-day": `${T} on any day to see events in the downtown area, and the estimated impact in the market.`,
+    "intro-event": `${T} on any event for further details: start times, expected attendance, demographics of the crowd, et cetera.`,
+    "intro-sales": `${T} Estimated Sales to see your own estimate for every day: how your sales may compare with your average for that day of the week.`,
+    "intro-sales-day": `${T} any day there to see how its estimate was worked out, and to report how your day went.`,
+    "intro-report": "No dollar amounts or names, just how the day went.",
   };
-  const file = (name) => (/^(?:hello|soon|moment|moment-traffic|more|more-past)$/.test(name) ? name : `${name}-${t}`);
+  const file = (name, word = t) => (/^(?:hello|soon|moment|moment-traffic|moment-days|more|more-past|intro-report)$/.test(name) ? name : `${name}-${word}`);
 
   const CSS = `
     .cl-says { position: fixed; z-index: 45; width: max-content; max-width: min(280px, calc(100vw - 20px)); padding: 9px 13px; border-radius: 14px; background: #fff; color: #1c1917; font-size: 14px; line-height: 1.4; box-shadow: 0 8px 26px rgba(0,0,0,.32), 0 0 0 2px #ffc72c; pointer-events: none; opacity: 0; transition: opacity .25s; }
@@ -107,7 +116,13 @@ const Guide = (() => {
     .cl-now { background: #fde68a; box-shadow: 0 0 0 5px #fde68a; border-radius: 5px; }
     span.cl-now { box-shadow: 0 0 0 3px #fde68a; -webkit-box-decoration-break: clone; box-decoration-break: clone; } /* along the words, not under her picture */
     .cl-link { outline: 2.5px solid #7e22ce; outline-offset: 3px; border-radius: 6px; }
-    @media (prefers-reduced-motion: reduce) { .cl-day.glide { transition: none; } .cl-yn { transition: none; } }`;
+    /* In the introduction: on its caption (phones), or the speaker alone on her window (computers). Her drifting window is empty meanwhile */
+    .cl-tour { --cw: clamp(78px, 23vw, 108px); position: absolute; right: 14px; bottom: calc(100% + 8px); width: var(--cw); pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    .cl-tour.at-left { right: auto; left: 14px; }
+    .cl-tour.at-desk { width: 0; height: 0; right: auto; bottom: auto; z-index: 3; }
+    .fl-claudia { transition: opacity .35s; }
+    body.cl-touring .fl-claudia { opacity: 0; pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) { .cl-day.glide, .cl-yn, .fl-claudia { transition: none; } }`;
   const SPEAKER = '<path d="M3.5 9.5h3.7L12 5.3v13.4l-4.8-4.2H3.5z" fill="currentColor"/>';
   const ICON = {
     // The music note's sign, with a speaker (Adam, 2026-12-29, 6:33 AM: "make the speaker icon larger, almost filling the circle; and
@@ -150,7 +165,7 @@ const Guide = (() => {
     talking = "guide";
     if (typeof Floaters !== "undefined") Floaters.hold(true); // she stays where she was tapped while she talks
     h.warm(); // the next tap is probably a day
-    const say = () => h.tell(text, { files: names.map(file) });
+    const say = () => h.tell(text, { files: names.map((n) => file(n)) });
     if (!h.muted()) return heard(says(text), text, say());
     const mine = says(text, () => { h.turn(1); talking = "guide"; heard(says(text), text, say()); });
     setTimeout(() => { if (talking === "guide" && bubble === mine) quiet(); }, 6000 + text.length * 45);
@@ -177,10 +192,11 @@ const Guide = (() => {
     if (typeof Floaters !== "undefined") Floaters.hold(false);
   }
   // What she said on the calendar no longer holds: they've gone somewhere else from it
-  function over() { called = null; if (talking !== "day") quiet(); }
+  function over() { called = null; if (talking !== "day" && talking !== "intro") quiet(); }
   // The calendar is closed, or left for another app or page (assets/ask-claudia.js says so)
   function gone() {
     over();
+    if (tour) hushed(); // the introduction waits (assets/tour.js), and goes on without her voice until they tap her speaker
     if (!day || !busy()) return;
     day.cut = true; // back again, she says how to go on
     if (talking === "day") { talking = null; her().hush(); }
@@ -221,10 +237,13 @@ const Guide = (() => {
   // Where she stands and what she reads there. head: the part her place is in, under title; x: the window's close button
   const PLACE = {
     events: { modal: "modal", head: () => $("modal-title").parentElement, title: () => $("modal-title"), x: "#modal-close", button: () => $("modal-row"), rows: (key) => eventRows(key), moment: "moment", name: "this day" },
-    sales: { modal: "checkin-modal", head: () => $("checkin-modal").querySelector("[data-checkin-body]"), title: () => $("checkin-modal").querySelector("[data-checkin-body] h2"), x: "[data-checkin-close]", button: () => $("checkin-modal").querySelector("[data-checkin-body] h2"), rows: (key) => salesRows(key), moment: "moment", name: "this day" },
+    sales: { modal: "checkin-modal", head: () => shared(), title: () => shared().querySelector("h2"), x: "[data-checkin-close]", button: () => shared().querySelector("h2"), rows: (key) => salesRows(key), moment: "moment", name: "this day" },
     traffic: { modal: "traffic-modal", head: () => $("traffic-modal").querySelector(".tw-head"), title: () => $("traffic-title"), x: ".tw-x", button: () => $("traffic-modal").querySelector(".tw-hear"), rows: () => Traffic.rows(), moment: "moment-traffic", name: "traffic and weather" },
     weather: { modal: "twday-modal", head: () => $("twday-modal").querySelector(".tw-head"), title: () => $("twday-title"), x: ".tw-x", button: () => $("twday-modal").querySelector(".tw-hear"), rows: (key) => Traffic.dayRows(key), moment: "moment", name: "this day's forecast" },
   };
+  const shared = () => $("checkin-modal").querySelector("[data-checkin-body]");
+  PLACE.days = { ...PLACE.sales, rows: () => Redesign.yourDays(), moment: "moment-days", name: "your days" }; // YOUR DAYS (Adam, 2026-12-31, 10:26 AM)
+  PLACE.report = { ...PLACE.sales, rows: () => [], name: "this" }; // the introduction's last step
   const ROADS = ["traffic", "weather"]; // the Traffic & Weather page, and one day's weather opened from it
   let day = null, stood = false; // stood: she was on the Traffic & Weather page when a day was opened from it
   // part: what she's reading there, the "summary" or the "details"; a tap on her speaker starts it from the beginning
@@ -233,17 +252,24 @@ const Guide = (() => {
   // asked: with the button in this window; hello: and that for the first time ever; back: the page was there all along, under a day's
   // weather that has just been closed, so she's back in her place there and reads nothing by herself
   function open(key, kind, asked, hello, back) {
+    if (tour) return void build(key, kind); // in the introduction she's telling something else, and stands in her place here
     if (kind === "weather" && !asked) stood = !!day && day.kind === "traffic";
     leave();
     document.querySelectorAll(".cl-ask").forEach((b) => b.remove());
-    const at = PLACE[kind], mine = asked || (!!her() && her().talks()) || (!!back && stood); // she's on, or this is the button's tap
+    const at = PLACE[kind], mine = asked || (!!her() && her().talks()) || (!!back && kind === "traffic" && stood); // she's on, or this is the button's tap
     if (!asked) over();
     if (!her() || !her().can()) return;
     style();
     if (!mine || (!asked && Tour.on())) return button(key, kind);
     if (asked) her().turn(1);
-    const modal = $(at.modal), head = at.head(), title = at.title();
-    if (!title) return;
+    if (!build(key, kind)) return;
+    if (!back) read(asked, hello, asked);
+  }
+  // Her box, in her place in that window
+  function build(key, kind) {
+    leave();
+    const at = PLACE[kind], modal = $(at.modal), head = at.head(), title = at.title();
+    if (!title) return false;
     const phone = innerWidth < 640, cw = phone ? Math.round(Math.max(60, Math.min(78, innerWidth * 0.18))) : 104;
     modal.style.setProperty("--cw", `${cw}px`);
     const slot = document.createElement("div"), b = document.createElement("div");
@@ -253,9 +279,10 @@ const Guide = (() => {
     slot.appendChild(b);
     title.after(slot);
     head.classList.add("cl-in");
-    day = { key, kind, sales: kind === "sales", at, modal, head, slot, box: b, cw, state: "idle", part: "summary", out: false, tucked: false, spot: null, see: null, watch: null };
+    if (tour) document.querySelectorAll(".cl-tour:not(.at-desk)").forEach((e) => e.remove()); // she's in one place at a time
+    day = { key, kind, sales: kind === "sales", shared: at.modal === "checkin-modal", at, modal, head, slot, box: b, cw, state: "idle", part: "summary", out: false, tucked: false, spot: null, see: null, watch: null };
     size();
-    b.querySelector(".cl-mute").addEventListener("click", (e) => { e.stopPropagation(); if (busy()) mute(false); else { her().turn(1); if (day) { day.tucked = false; day.head.classList.remove("cl-rest"); } read(true); } });
+    b.querySelector(".cl-mute").addEventListener("click", (e) => { e.stopPropagation(); if (tour) toggle(); else if (busy()) mute(false); else { her().turn(1); if (day) { day.tucked = false; day.head.classList.remove("cl-rest"); } read(true); } });
     hold(b.querySelector(".cl-day-win"));
     for (const e of ["click", "pointerdown"]) b.addEventListener(e, (x) => x.stopPropagation()); // the window behind closes on a click beside it
     // Always on screen: when the place she stands in scrolls away, she floats
@@ -266,7 +293,7 @@ const Guide = (() => {
     if (kind === "events") for (const ms of [120, 420]) setTimeout(() => { if (day && day.box === b && !day.out) size(); }, ms); // after the window's own last fitting
     draw();
     her().settle();
-    if (!back) read(asked, hello, asked);
+    return true;
   }
   // For somebody who has never heard her, or has muted her: a button near the top of the window
   function button(key, kind) {
@@ -291,15 +318,15 @@ const Guide = (() => {
       her().fetch([...(saved().hi ? [] : ["hello"]), have ? where.moment : "soon"]);
       if (have) her().warm();
     }, 350);
-    if (kind === "sales") at.after(b); else { at.append(b); if (kind === "events" && typeof fitModal === "function") fitModal(); }
+    if (where.modal === "checkin-modal") at.after(b); else { at.append(b); if (kind === "events" && typeof fitModal === "function") fitModal(); }
   }
   const busy = () => day && (day.state === "loading" || day.state === "speaking");
   // Room for her
   function size() {
     if (!day) return;
-    const { modal, slot, cw, kind, head, at } = day, events = kind === "events";
+    const { modal, slot, cw, kind, head, at, shared: one } = day, events = kind === "events";
     modal.style.setProperty("--ch", `${Math.round(cw * 1.22)}px`);
-    slot.style.marginRight = kind === "sales" ? "0px" : `${16 - parseFloat(getComputedStyle(head).paddingRight)}px`;
+    slot.style.marginRight = one ? "0px" : `${16 - parseFloat(getComputedStyle(head).paddingRight)}px`;
     // Under the X, with the speaker clear of it. A day's window may shrink to fit the screen, which moves both: a few turns settle it
     const under = () => {
       const x = modal.querySelector(at.x).getBoundingClientRect(), z = parseFloat(getComputedStyle(modal).getPropertyValue("--dd")) || 1, was = parseFloat(slot.style.marginTop) || 0;
@@ -334,6 +361,7 @@ const Guide = (() => {
   }
   function draw() {
     if (!day) return;
+    if (tour) return sign();
     const d = day, m = d.box.querySelector(".cl-mute"), quietNow = !busy(), label = quietNow ? `Hear Claudia read ${d.at.name}` : "Mute Claudia";
     m.classList.toggle("on", !quietNow); // the line across it
     m.setAttribute("aria-label", label);
@@ -360,7 +388,7 @@ const Guide = (() => {
     if (d.linger) { clearTimeout(d.linger); d.linger = 0; unpoint(d); }
     if (d.part === "details") return describe();
     const from = performance.now(), mine = () => d === day && talking === "day", hears = hearing(d);
-    const road = ROADS.includes(d.kind);
+    const road = ROADS.includes(d.kind) || d.kind === "days"; // nothing more to tell after it
     let text = "", say = [];
     const words = () => (text ||= (say = (d.rows = d.at.rows(d.key)).map((r) => h.spoken(r.text))).join("\n")); // each row with what it's about on screen
     talking = "day";
@@ -386,7 +414,7 @@ const Guide = (() => {
       if (!ok) return done(d, "failed");
       h.wake();
     }
-    const ready = road ? Traffic.ready() : Redesign.figuresReady ? Redesign.figuresReady() : null, figures = Promise.race([ready, new Promise((ok) => setTimeout(ok, 2500))]);
+    const ready = d.kind === "days" ? Redesign.yourDaysReady() : road ? Traffic.ready() : Redesign.figuresReady ? Redesign.figuresReady() : null, figures = Promise.race([ready, new Promise((ok) => setTimeout(ok, d.kind === "days" ? 21000 : 2500))]); // YOUR DAYS shows its own text then, too
     if (have && ((asked && fresh) || !h.warmed())) {
       const made = figures.then(() => h.prepare(words(), "warm", 1));
       await h.tell(LINES[d.at.moment], { files: [d.at.moment], ...hears });
@@ -505,7 +533,7 @@ const Guide = (() => {
     if (d.free) return;
     const strip = e.closest(".tw-hours, .tw-strip"); // the hours and the days slide sideways
     if (strip) { const s = strip.getBoundingClientRect(), x = e.getBoundingClientRect(); if (x.left < s.left + 4 || x.right > s.right - 4) strip.scrollBy({ left: x.left - s.left - Math.min(60, s.width / 4), behavior: calm() ? "auto" : "smooth" }); }
-    const roof = d.sales ? 58 : d.head.getBoundingClientRect().bottom + 10, floor = innerHeight - 14, card = e.closest("section, details"), one = e.getBoundingClientRect(), low = Math.max(...all.filter((x) => x.closest("section, details") === card).map((x) => x.getBoundingClientRect().bottom)), r = { top: one.top, height: one.height, bottom: low - one.top <= floor - roof ? low : one.bottom };
+    const roof = d.shared ? 58 : d.head.getBoundingClientRect().bottom + 10, floor = innerHeight - 14, card = e.closest("section, details"), one = e.getBoundingClientRect(), low = Math.max(...all.filter((x) => x.closest("section, details") === card).map((x) => x.getBoundingClientRect().bottom)), r = { top: one.top, height: one.height, bottom: low - one.top <= floor - roof ? low : one.bottom };
     if (!r.height) return; // its card has been folded again
     const top = card ? card.getBoundingClientRect().top : r.top;
     const from = r.bottom - top <= floor - roof ? top : r.top;
@@ -556,11 +584,11 @@ const Guide = (() => {
       win.style.transition = "transform .25s, opacity .25s";
       win.style.transform = win.style.opacity = "";
       setTimeout(() => { win.style.transition = ""; }, 260);
-      if (moved && e.type === "pointerup" && up > 34) mute(true);
+      if (moved && e.type === "pointerup" && up > 34) { if (!tour) mute(true); else if (!tour.silent) toggle(); }
     };
     win.addEventListener("pointerup", end);
     win.addEventListener("pointercancel", end);
-    win.addEventListener("click", () => { if (moved) { moved = false; return; } over(); if (day) unask(day); if (talking === "day") { talking = null; her().hush(); if (day) { day.state = "idle"; draw(); } } Redesign.askHome(); });
+    win.addEventListener("click", () => { if (moved) { moved = false; return; } if (tour) return Tour.end(); over(); if (day) unask(day); if (talking === "day") { talking = null; her().hush(); if (day) { day.state = "idle"; draw(); } } Redesign.askHome(); });
   }
 
   // ---- where she stands once her own place has scrolled away: the spot on screen that covers the least
@@ -607,6 +635,8 @@ const Guide = (() => {
       const much = n.parentElement.closest(".cl-now") ? 5 : 1; // the crowd she's describing stays in sight
       for (const r of g.getClientRects()) add(r, much);
     }
+    const says = tour && $("tour-caption");
+    if (says && !says.classList.contains("hidden")) { const r = says.getBoundingClientRect(); add({ left: r.left, right: r.right, width: r.width, top: innerHeight - r.height - 30, bottom: innerHeight, height: r.height + 30 }, 40); } // where it comes to rest
     for (const e of panel.querySelectorAll("button, a, summary, input, select")) add(e.getBoundingClientRect(), e.matches("[data-checkin-close], #modal-close, .tw-x") ? 40 : 2.5);
     let best = null;
     for (let y = top; y <= B; y += 9) for (let x = L; x <= R; x += 9) {
@@ -615,6 +645,115 @@ const Guide = (() => {
       if (!best || c < best.c) best = { x, y, c };
     }
     return best;
+  }
+
+  // ---------------------------------------------------------------- the introduction
+  // (Adam, 2026-12-31, 10:26 AM: "I would like Claudia to appear by default for a new vendor on their first visit while viewing the introductory
+  // simulation of using the app, as well as for anyone who hasn't muted Claudia clicking the "HOW IT WORKS" button.  The mute button can still be
+  // in the same place on her box, if anyone wants to watch without her.  Whether or not a new user muted her, when the introduction is finished, I
+  // would like the default on their next page to be the "Hear a summary" button, unless they click "Ask AI" first; then Claudia can continue to
+  // function as we have her set up.")
+  //  - She says its captions, which are recorded: standing on the caption, in her own window beside the calendar on a computer, and in her usual
+  //    place in the windows it opens. The next caption waits until she's done (told).
+  //  - It doesn't count for the other pages: whether she's on there (fm:claudia {on}) stays unset for somebody new. Muted in here by them, she's
+  //    muted for introductions only ({tour: 0}); by somebody who had her on, everywhere, as on every page.
+  //  - No sound without a tap: phones and most browsers want one first. Then she's there with her speaker off, and a tap on it starts her.
+  let tour = null, lately = null; // { silent, name, state, by, hello }: while it's on with her in it; and how the last one ended, for its Replay
+  const tapWord = () => (Tour.isTouch() ? "tap" : "click"), INTRO = ["intro-day", "intro-event", "intro-sales", "intro-sales-day", "intro-report"];
+  const intro = {
+    ready() { const h = her(); if (h && h.can()) h.fetch([...(saved().hi ? [] : ["hello"]), ...INTRO.map((n) => file(n, tapWord()))]); },
+    // again: with Replay. Gives whether she's in it
+    begin(again) {
+      intro.end();
+      const h = her(), s = saved(), was = again && lately;
+      lately = null;
+      if (!h || !h.can() || !(was || s.on === 1 || (s.on == null && s.tour !== 0))) return false;
+      style();
+      const touched = !navigator.userActivation || navigator.userActivation.hasBeenActive;
+      tour = { silent: was ? was.silent : !touched, name: "", state: "idle", by: 0, hello: !s.hi };
+      document.body.classList.add("cl-touring");
+      h.wake(); // while this still is their tap
+      intro.ready();
+      stand();
+      return true;
+    },
+    // A caption has just come up. at: what the pointer goes to next, which she keeps clear of
+    line(name, at) {
+      if (!tour) return;
+      tour.name = name;
+      stand(at);
+      if (tour.silent) sign(); else speak();
+    },
+    // Until she's said it. Not for long if she hasn't begun, on a slow connection
+    async told(sleep, signal) {
+      for (let t = 0, idle = 0; tour && !tour.silent && tour.state !== "idle" && t < 16000; t += 100) {
+        if (tour.state === "loading" && (idle += 100) > 2500) return;
+        await sleep(100, signal);
+      }
+    },
+    report() { if (tour) build("", "report"); },
+    end() {
+      if (!tour) return;
+      lately = { silent: tour.silent };
+      tour = null;
+      document.body.classList.remove("cl-touring");
+      document.querySelectorAll(".cl-tour").forEach((e) => e.remove());
+      if (talking === "intro") { talking = null; her().hush(); }
+      leave();
+      her().settle();
+    },
+  };
+  function speak() {
+    const me = tour, n = ++me.by, word = tapWord(), files = [...(me.hello ? ["hello"] : []), file(me.name, word)], text = [me.hello ? LINES.hello : "", LINES[me.name].replace(/^(?:Tap|Click)\b/, word === "tap" ? "Tap" : "Click")].filter(Boolean).join(" ");
+    const mine = () => tour === me && me.by === n;
+    talking = "intro";
+    me.state = "loading";
+    sign();
+    her().tell(text, { files, aside: true, on: (s) => { if (!mine() || s !== "speaking") return; me.state = "speaking"; if (me.hello) { me.hello = false; save({ hi: 1 }); } } }).then((how) => {
+      if (!mine() || how === "stopped") return;
+      me.state = "idle";
+      talking = null;
+      if (how === "captions" || how === "blocked") me.silent = true;
+      sign();
+    });
+  }
+  function hushed() { tour.silent = true; tour.by += 1; tour.state = "idle"; if (talking === "intro") { talking = null; her().hush(); } sign(); }
+  function toggle() { // her speaker, or a swipe up
+    const on = saved().on;
+    if (!tour.silent) { hushed(); if (on === 1) her().turn(0); else if (on == null) save({ tour: 0 }); return; }
+    tour.silent = false;
+    if (on === 0) her().turn(1); else if (on == null) save({ tour: 1 });
+    her().wake();
+    speak(); // from the beginning of what she had been saying
+  }
+  function sign() {
+    if (!tour) return;
+    for (const m of document.querySelectorAll(".cl-tour .cl-mute, .cl-day .cl-mute")) {
+      const label = tour.silent ? "Hear Claudia" : "Mute Claudia";
+      m.classList.toggle("on", !tour.silent); // the line across it
+      m.setAttribute("aria-label", label);
+      m.title = label;
+    }
+  }
+  // Her place while no window is open
+  function stand(at) {
+    if (day && day.slot.isConnected && !day.modal.classList.contains("hidden")) return;
+    leave(); // that window has just been closed
+    const col = document.querySelector("#desk-right .cl-win"), wide = !!col && col.getBoundingClientRect().width > 0, home = wide ? col.parentElement : $("tour-caption");
+    if (!home) return;
+    let b = home.querySelector(".cl-tour");
+    if (!b) {
+      b = document.createElement("div");
+      b.className = `cl-tour${wide ? " at-desk" : ""}`;
+      b.innerHTML = `${wide ? "" : '<button type="button" class="cl-day-win" aria-label="Claudia" tabindex="-1"><img src="test-files/claudia.webp" alt="" draggable="false"></button>'}<button type="button" class="cl-mute">${ICON.sign}</button>`;
+      b.querySelector(".cl-mute").addEventListener("click", (e) => { e.stopPropagation(); if (tour) toggle(); });
+      if (!wide) hold(b.querySelector(".cl-day-win"));
+      home.appendChild(b);
+    }
+    if (wide) { home.style.position = "relative"; b.style.left = `${col.offsetLeft + col.offsetWidth}px`; b.style.top = `${col.offsetTop}px`; } // the speaker, on her window's corner
+    else { const e = typeof at === "string" ? document.querySelector(at) : at, r = e && e.getBoundingClientRect(); b.classList.toggle("at-left", !!r && r.left + r.width / 2 > innerWidth / 2); }
+    sign();
+    her().settle();
   }
 
   // ---------------------------------------------------------------- the summary (Adam, 2026-12-29, 8:32 AM: "I like your instincts in general, and her brief mention of the "everyday visitors" ... is perfect")
@@ -684,7 +823,7 @@ const Guide = (() => {
     return L;
   }
 
-  document.addEventListener("day-window", (e) => { const o = e.detail; if (o) open(o.key || "", o.traffic ? "traffic" : o.weather ? "weather" : o.sales ? "sales" : "events", false, false, o.back); else leave(); });
+  document.addEventListener("day-window", (e) => { const o = e.detail; if (o) open(o.key || "", o.days ? "days" : o.traffic ? "traffic" : o.weather ? "weather" : o.sales ? "sales" : "events", false, false, o.back || (typeof Back !== "undefined" && Back.returning())); else leave(); });
   const next = () => { const s = saved(); return [...(s.hi ? [] : ["hello"]), ...["events", "sales"].map((w) => file(s[w] ? w : `${w}-first`)), "moment"]; }; // what a tap would bring
-  return { tap, hello, quiet, over, gone, leave, next, LINES, _status: () => ({ called, muted: !!her() && her().muted(), talking, took, ended, bubble: bubble ? bubble.textContent : "", day: day && { key: day.key, kind: day.kind, sales: day.sales, state: day.state, part: day.part, asks: !!day.asks, out: day.out, tucked: day.tucked, coming: !!day.coming, at: day.spot } }), _read: (key, sales) => (sales ? salesRows(key) : eventRows(key)).map((r) => r.text).join("\n"), _details: (key) => details(key).map((r) => r.text), _forget: () => { called = null; } };
+  return { tap, hello, quiet, over, gone, leave, next, intro, LINES, _status: () => ({ called, intro: tour && { ...tour }, muted: !!her() && her().muted(), talking, took, ended, bubble: bubble ? bubble.textContent : "", day: day && { key: day.key, kind: day.kind, sales: day.sales, state: day.state, part: day.part, asks: !!day.asks, out: day.out, tucked: day.tucked, coming: !!day.coming, at: day.spot } }), _read: (key, sales) => (sales ? salesRows(key) : eventRows(key)).map((r) => r.text).join("\n"), _details: (key) => details(key).map((r) => r.text), _forget: () => { called = null; } };
 })();
