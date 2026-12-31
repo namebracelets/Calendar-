@@ -23,6 +23,8 @@
 //  - The Traffic & Weather page (assets/traffic.js) works the same way, except that she reads it by herself if they've already had her
 //    speaking in this visit and haven't turned her off anywhere; otherwise there's the button (Adam, 2026-12-30, 2:17 AM). So does one day's
 //    weather, opened from that page; closed again, she's back on the page, quiet (7:32 PM).
+//  - What she's at is marked on screen there, the page moves along, and she stays at the top right with the page's head, as in a day's window
+//    (Adam, 2026-12-30, 10:56 PM). Each sentence comes with its place on the page: Traffic.rows and Traffic.dayRows.
 //  - Turned off with her speaker, she stays where she is and keeps following down the page, quiet (Adam, 2026-12-30, 2:48 AM: "I changed my
 //    mind about having Claudia disappear if she gets muted"). Held and swiped up, she goes back to her first place and stays there.
 //  - What she says when tapped is recorded (assets/lines/), so it comes at once. A day is read in her own voice, made on the
@@ -203,8 +205,8 @@ const Guide = (() => {
   const PLACE = {
     events: { modal: "modal", head: () => $("modal-title").parentElement, title: () => $("modal-title"), x: "#modal-close", button: () => $("modal-row"), text: (key) => readEvents(key), moment: "moment", name: "this day" },
     sales: { modal: "checkin-modal", head: () => $("checkin-modal").querySelector("[data-checkin-body]"), title: () => $("checkin-modal").querySelector("[data-checkin-body] h2"), x: "[data-checkin-close]", button: () => $("checkin-modal").querySelector("[data-checkin-body] h2"), text: (key) => readSales(key), moment: "moment", name: "this day" },
-    traffic: { modal: "traffic-modal", head: () => $("traffic-modal").querySelector(".tw-head"), title: () => $("traffic-title"), x: ".tw-x", button: () => $("traffic-modal").querySelector(".tw-hear"), text: () => Traffic.spoken(), moment: "moment-traffic", name: "traffic and weather" },
-    weather: { modal: "twday-modal", head: () => $("twday-modal").querySelector(".tw-head"), title: () => $("twday-title"), x: ".tw-x", button: () => $("twday-modal").querySelector(".tw-hear"), text: (key) => Traffic.dayText(key), moment: "moment", name: "this day's forecast" },
+    traffic: { modal: "traffic-modal", head: () => $("traffic-modal").querySelector(".tw-head"), title: () => $("traffic-title"), x: ".tw-x", button: () => $("traffic-modal").querySelector(".tw-hear"), rows: () => Traffic.rows(), moment: "moment-traffic", name: "traffic and weather" },
+    weather: { modal: "twday-modal", head: () => $("twday-modal").querySelector(".tw-head"), title: () => $("twday-title"), x: ".tw-x", button: () => $("twday-modal").querySelector(".tw-hear"), rows: (key) => Traffic.dayRows(key), moment: "moment", name: "this day's forecast" },
   };
   const ROADS = ["traffic", "weather"]; // the Traffic & Weather page, and one day's weather opened from it
   let day = null, muted = false, stood = false; // muted: until the speaker is tapped again; stood: she was on the Traffic & Weather page when a day was opened from it
@@ -236,7 +238,7 @@ const Guide = (() => {
     head.classList.add("cl-in");
     day = { key, kind, sales: kind === "sales", at, modal, head, slot, box: b, cw, state: "idle", part: "summary", out: false, tucked: false, spot: null, see: null, watch: null };
     size();
-    b.querySelector(".cl-mute").addEventListener("click", (e) => { e.stopPropagation(); if (busy()) mute(false); else { muted = false; if (day) day.tucked = false; read(true); } });
+    b.querySelector(".cl-mute").addEventListener("click", (e) => { e.stopPropagation(); if (busy()) mute(false); else { muted = false; if (day) { day.tucked = false; day.head.classList.remove("cl-rest"); } read(true); } });
     hold(b.querySelector(".cl-day-win"));
     for (const e of ["click", "pointerdown"]) b.addEventListener(e, (x) => x.stopPropagation()); // the window behind closes on a click beside it
     // Always on screen: when the place she stands in scrolls away, she floats
@@ -287,6 +289,12 @@ const Guide = (() => {
       slot.style.marginTop = `${Math.max(4, was + (x.bottom + 16 - slot.getBoundingClientRect().top) / z).toFixed(1)}px`;
     };
     slot.style.marginTop = "0px";
+    if (ROADS.includes(kind) && innerWidth >= 1000) { // on a computer she stands beside the X, which leaves more of the screen to the page
+      const x = modal.querySelector(at.x).getBoundingClientRect(), s = slot.getBoundingClientRect();
+      slot.style.marginTop = `${(head.getBoundingClientRect().top + 17 - s.top).toFixed(1)}px`;
+      slot.style.marginRight = `${(parseFloat(slot.style.marginRight) + s.right - (x.left - 24)).toFixed(1)}px`;
+      return;
+    }
     under();
     if (events && typeof fitModal === "function") for (let i = 0; i < 3; i++) { fitModal(); under(); }
   }
@@ -301,7 +309,7 @@ const Guide = (() => {
     clearTimeout(d.linger);
     unpoint(d);
     d.modal.removeEventListener("scroll", scrolled);
-    d.head.classList.remove("cl-in");
+    d.head.classList.remove("cl-in", "cl-rest");
     if (talking === "day") { talking = null; her().hush(); }
     d.slot.remove();
     d.box.remove();
@@ -335,8 +343,9 @@ const Guide = (() => {
     if (d.linger) { clearTimeout(d.linger); d.linger = 0; unpoint(d); }
     if (d.part === "details") return describe();
     const from = performance.now(), mine = () => d === day && talking === "day", hears = hearing(d);
-    let text = "";
-    const words = () => (text ||= h.spoken(d.at.text(d.key)));
+    const road = ROADS.includes(d.kind);
+    let text = "", say = [];
+    const words = () => (text ||= road ? (say = (d.rows = d.at.rows(d.key)).map((r) => h.spoken(r.text))).join("\n") : h.spoken(d.at.text(d.key)));
     talking = "day";
     d.state = "loading";
     draw();
@@ -358,7 +367,7 @@ const Guide = (() => {
       if (!ok) return done(d, "failed");
       h.wake();
     }
-    const ready = ROADS.includes(d.kind) ? Traffic.ready() : Redesign.figuresReady ? Redesign.figuresReady() : null, figures = Promise.race([ready, new Promise((ok) => setTimeout(ok, 2500))]);
+    const ready = road ? Traffic.ready() : Redesign.figuresReady ? Redesign.figuresReady() : null, figures = Promise.race([ready, new Promise((ok) => setTimeout(ok, 2500))]);
     if (have && ((asked && fresh) || !h.warmed())) {
       const made = figures.then(() => h.prepare(words(), "warm", 1));
       await h.tell(LINES[d.at.moment], { files: [d.at.moment], ...hears });
@@ -369,9 +378,12 @@ const Guide = (() => {
     } else await figures;
     if (!mine()) return;
     took = 0;
-    if (!ROADS.includes(d.kind)) h.fetch([more(d), file("method")]);
-    const how = await h.tell(words(), { on: (s) => { if (s === "speaking" && !took) took = Math.round(performance.now() - from); hears.on(s); } });
-    if (how === "spoken" && mine() && !ROADS.includes(d.kind)) { d.rows = details(d.key); if (d.rows.some((r) => r.gs.some((g) => g.text || g.parts))) return question(d); }
+    if (!road) h.fetch([more(d), file("method")]);
+    const all = words();
+    if (road) hands(d);
+    const how = await h.tell(all, { on: (s) => { if (s === "speaking" && !took) took = Math.round(performance.now() - from); hears.on(s); }, ...(road ? { word: along(d, say) } : {}) });
+    if (road && d === day && how !== "stopped") unpoint(d); // the marks stay where she was stopped
+    if (how === "spoken" && mine() && !road) { d.rows = details(d.key); if (d.rows.some((r) => r.gs.some((g) => g.text || g.parts))) return question(d); }
     done(d, how);
   }
   const hearing = (d) => ({ on: (s) => { if (d === day && talking === "day") { d.state = s === "speaking" ? "speaking" : "loading"; draw(); } } });
@@ -421,10 +433,8 @@ const Guide = (() => {
     h.wake();
     if (!d.rows) d.rows = details(d.key);
     unfold(d);
-    const say = d.rows.map((r) => h.spoken(r.text)), from = [];
-    say.reduce((n, x) => { from.push(n); return n + x.split(/\s+/).filter(Boolean).length; }, 0); // the word each one starts with
-    let at = -1;
-    const how = await h.tell(say.join("\n"), { ...hears, word: (n) => { if (d !== day) return; let k = 0; while (k + 1 < from.length && from[k + 1] <= n) k++; if (k !== at) { at = k; point(d, d.rows[k]); } } });
+    const say = d.rows.map((r) => h.spoken(r.text));
+    const how = await h.tell(say.join("\n"), { ...hears, word: along(d, say) });
     if (d !== day || how === "stopped") return; // the marks stay where she stopped
     if (how === "spoken" && talking === "day") {
       link(d);
@@ -437,6 +447,17 @@ const Guide = (() => {
     unpoint(d);
     done(d, how);
   }
+  // As she speaks, what she's at is marked on screen, and in view. say: the words of each row, as she gets them
+  function along(d, say) {
+    const from = [];
+    let at = -1;
+    say.reduce((n, x) => { from.push(n); return n + x.split(/\s+/).filter(Boolean).length; }, 0); // the word each one starts with
+    return (n) => { if (d !== day) return; let k = 0; while (k + 1 < from.length && from[k + 1] <= n) k++; if (k !== at) { at = k; point(d, d.rows[k]); } };
+  }
+  function hands(d) { // whether they've scrolled by themselves: then she leaves the page where they want it
+    d.free = false;
+    if (!d.hands) { d.hands = () => { d.free = true; }; for (const e of ["wheel", "touchmove"]) d.modal.addEventListener(e, d.hands, { passive: true }); }
+  }
   // The crowds' own words on screen: the day's cards unfold. The Estimated Sales window has none, so there they're added
   function unfold(d) {
     if (d.sales && !d.modal.querySelector(".cl-who")) {
@@ -447,20 +468,25 @@ const Guide = (() => {
     }
     for (const r of d.rows) for (const e of (r.els = r.gs.map((g) => spotOf(d, g)).filter(Boolean))) for (let x = e.closest("details"); x; x = x.parentElement.closest("details")) x.open = true;
     d.rows.sort((a, b) => (a.els[0] && b.els[0] && a.els[0] !== b.els[0] ? (a.els[0].compareDocumentPosition(b.els[0]) & 4 ? -1 : 1) : 0)); // from the top down, also where one kind's listings share a card
-    d.free = false; // whether they've scrolled by themselves: then she leaves the page where they want it
-    if (!d.hands) { d.hands = () => { d.free = true; }; for (const e of ["wheel", "touchmove"]) d.modal.addEventListener(e, d.hands, { passive: true }); }
+    hands(d);
   }
   const spotOf = (d, g) => { const w = d.modal.querySelector(`[data-who-of="${listingNo(g.ev)}"]`); return w && (g.i < 0 ? w : w.querySelector(`[data-who="${g.i}"]`) || w); };
-  function point(d, row) {
+  function point(d, row, again) { // again: the page has been drawn anew, so only the mark is missing
     d.modal.querySelectorAll(".cl-now").forEach((e) => e.classList.remove("cl-now"));
-    for (const e of row.els || []) e.classList.add("cl-now");
-    if (row.els && row.els[0]) see(d, row.els[0]);
+    d.row = row;
+    const els = (typeof row.els === "function" ? row.els() : row.els) || [];
+    for (const e of els) e.classList.add("cl-now");
+    if (again) return;
+    if (els[0]) see(d, els[0], els);
     if (d.out) { clearTimeout(d.wait); d.wait = setTimeout(drift, 180); } // out of its way, also where the page stays put
   }
-  // In view, with its card's name and number above it where there's room
-  function see(d, e) {
+  document.addEventListener("traffic-drawn", () => { if (day && day.kind === "traffic" && talking === "day" && day.row) point(day, day.row, true); });
+  // In view, with its card's name and number above it where there's room. all: what else belongs to it, in view too if it fits
+  function see(d, e, all = [e]) {
     if (d.free) return;
-    const roof = d.sales ? 14 : d.head.getBoundingClientRect().bottom + 10, floor = innerHeight - 14, r = e.getBoundingClientRect(), card = e.closest("section, details");
+    const strip = e.closest(".tw-hours, .tw-strip"); // the hours and the days slide sideways
+    if (strip) { const s = strip.getBoundingClientRect(), x = e.getBoundingClientRect(); if (x.left < s.left + 4 || x.right > s.right - 4) strip.scrollBy({ left: x.left - s.left - Math.min(60, s.width / 4), behavior: calm() ? "auto" : "smooth" }); }
+    const roof = d.sales ? 14 : d.head.getBoundingClientRect().bottom + 10, floor = innerHeight - 14, card = e.closest("section, details"), one = e.getBoundingClientRect(), low = Math.max(...all.filter((x) => x.closest("section, details") === card).map((x) => x.getBoundingClientRect().bottom)), r = { top: one.top, height: one.height, bottom: low - one.top <= floor - roof ? low : one.bottom };
     if (!r.height) return; // its card has been folded again
     const top = card ? card.getBoundingClientRect().top : r.top;
     const from = r.bottom - top <= floor - roof ? top : r.top;
@@ -475,6 +501,7 @@ const Guide = (() => {
   }
   function unpoint(d) {
     d.modal.querySelectorAll(".cl-now, .cl-link").forEach((e) => e.classList.remove("cl-now", "cl-link"));
+    d.row = null;
     if (d.hands) { for (const e of ["wheel", "touchmove"]) d.modal.removeEventListener(e, d.hands); d.hands = null; }
   }
 
@@ -489,7 +516,7 @@ const Guide = (() => {
     day.state = "idle";
     note("");
     draw();
-    if (tuck) { day.tucked = true; goHome(); }
+    if (tuck) { day.tucked = true; day.head.classList.add("cl-rest"); goHome(); }
   }
 
   // Held and swiped up: quiet. A tap: a question
@@ -619,7 +646,7 @@ const Guide = (() => {
     L.push(Math.abs(d.pct) < 1 ? `Your estimated sales ${past ? "were" : "are"} about the same as your usual ${name} in ${mon}.` : `Your estimated sales ${past ? "were" : "are"} about ${Math.abs(d.pct)}% ${d.pct > 0 ? "above" : "below"} your usual ${name} in ${mon}.`);
     if (d.reported) L.push(d.reported === "didn't work" ? "You reported that you didn't work." : `You reported it as ${d.reported}.`);
     const c = Math.round((d.dry / d.usual - 1) * 100);
-    L.push(Math.abs(c) < 3 ? `The crowd ${past ? "was" : "is"} about the usual size, around ${Faq.count1(d.dry)} visitors.` : `The crowd ${past ? "was" : "is"} ${c > 0 ? "bigger" : "smaller"} than usual, about ${Faq.count1(d.dry)} visitors against ${Faq.count1(d.usual)}.`);
+    L.push(Math.abs(c) < 3 ? `The crowd at the market ${past ? "was" : "should be"} about the usual size, around ${Faq.count1(d.dry)} visitors.` : `The crowd at the market ${past ? "was" : "should be"} ${c > 0 ? "bigger" : "smaller"} than usual, about ${Faq.count1(d.dry)} visitors against ${Faq.count1(d.usual)}.`);
     L.push(...crowds(F, key).lines);
     const f = Math.round((d.why.fit - 1) * 100), g = (d.why.group || "").replace("adults 26–65", "adults from 26 to 65");
     if (Math.abs(f) >= 1) L.push(`All in all, it ${past ? "suited" : "suits"} your business a little ${f > 0 ? "better" : "less well"} than usual${g ? `, with ${g}` : ""}.`);
