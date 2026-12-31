@@ -21,7 +21,8 @@
 //    assets/crowds.js.
 //  - She's quiet as soon as the calendar is closed or left. Back again, a tap has her start that part from its beginning.
 //  - The Traffic & Weather page (assets/traffic.js) works the same way, except that she reads it by herself if they've already had her
-//    speaking in this visit and haven't turned her off anywhere; otherwise there's the button (Adam, 2026-12-30, 2:17 AM).
+//    speaking in this visit and haven't turned her off anywhere; otherwise there's the button (Adam, 2026-12-30, 2:17 AM). So does one day's
+//    weather, opened from that page; closed again, she's back on the page, quiet (7:32 PM).
 //  - Turned off with her speaker, she stays where she is and keeps following down the page, quiet (Adam, 2026-12-30, 2:48 AM: "I changed my
 //    mind about having Claudia disappear if she gets muted"). Held and swiped up, she goes back to her first place and stays there.
 //  - What she says when tapped is recorded (assets/lines/), so it comes at once. A day is read in her own voice, made on the
@@ -130,7 +131,7 @@ const Guide = (() => {
   function watch() {
     if (watch.on || !window.MutationObserver) return;
     watch.on = new MutationObserver((l) => { if (called && l.some((m) => !m.target.classList.contains("hidden"))) over(); });
-    for (const id of ["modal", "checkin-modal", "weather-modal", "traffic-modal"]) if ($(id)) watch.on.observe($(id), { attributes: true, attributeFilter: ["class"] });
+    for (const id of ["modal", "checkin-modal", "weather-modal", "traffic-modal", "twday-modal"]) if ($(id)) watch.on.observe($(id), { attributes: true, attributeFilter: ["class"] });
   }
   // Called for every tap on her: ask opens the Ask AI window
   function tap(ask) {
@@ -203,21 +204,25 @@ const Guide = (() => {
     events: { modal: "modal", head: () => $("modal-title").parentElement, title: () => $("modal-title"), x: "#modal-close", button: () => $("modal-row"), text: (key) => readEvents(key), moment: "moment", name: "this day" },
     sales: { modal: "checkin-modal", head: () => $("checkin-modal").querySelector("[data-checkin-body]"), title: () => $("checkin-modal").querySelector("[data-checkin-body] h2"), x: "[data-checkin-close]", button: () => $("checkin-modal").querySelector("[data-checkin-body] h2"), text: (key) => readSales(key), moment: "moment", name: "this day" },
     traffic: { modal: "traffic-modal", head: () => $("traffic-modal").querySelector(".tw-head"), title: () => $("traffic-title"), x: ".tw-x", button: () => $("traffic-modal").querySelector(".tw-hear"), text: () => Traffic.spoken(), moment: "moment-traffic", name: "traffic and weather" },
+    weather: { modal: "twday-modal", head: () => $("twday-modal").querySelector(".tw-head"), title: () => $("twday-title"), x: ".tw-x", button: () => $("twday-modal").querySelector(".tw-hear"), text: (key) => Traffic.dayText(key), moment: "moment", name: "this day's forecast" },
   };
-  let day = null, muted = false; // muted: until the speaker is tapped again
+  const ROADS = ["traffic", "weather"]; // the Traffic & Weather page, and one day's weather opened from it
+  let day = null, muted = false, stood = false; // muted: until the speaker is tapped again; stood: she was on the Traffic & Weather page when a day was opened from it
   // part: what she's reading there, the "summary" or the "details"; a tap on her speaker starts it from the beginning
   const box = () => day && day.box;
-  // key: the day; kind: "events", "sales" or "traffic". Called when that window has just been drawn
-  // asked: with the button in this window; hello: and that for the first time ever
-  function open(key, kind, asked, hello) {
+  // key: the day; kind: "events", "sales", "traffic" or "weather". Called when that window has just been drawn
+  // asked: with the button in this window; hello: and that for the first time ever; back: the page was there all along, under a day's
+  // weather that has just been closed, so she's back in her place there and reads nothing by herself
+  function open(key, kind, asked, hello, back) {
+    if (kind === "weather" && !asked) stood = !!day && day.kind === "traffic";
     leave();
     document.querySelectorAll(".cl-ask").forEach((b) => b.remove());
-    const at = PLACE[kind], mine = asked || (kind === "traffic" ? !!her() && her().talks() : called === kind);
+    const at = PLACE[kind], mine = asked || (ROADS.includes(kind) ? !!her() && (her().talks() || (!!back && stood)) : called === kind);
     if (!asked) over();
     if (!her() || !her().can()) return;
     style();
     if (!mine) return button(key, kind);
-    muted = false;
+    if (!back) muted = false;
     const modal = $(at.modal), head = at.head(), title = at.title();
     if (!title) return;
     const phone = innerWidth < 640, cw = phone ? Math.round(Math.max(60, Math.min(78, innerWidth * 0.18))) : 104;
@@ -242,7 +247,7 @@ const Guide = (() => {
     if (kind === "events") for (const ms of [120, 420]) setTimeout(() => { if (day && day.box === b && !day.out) size(); }, ms); // after the window's own last fitting
     draw();
     her().settle();
-    read(asked, hello, asked);
+    if (!back) read(asked, hello, asked);
   }
   // For somebody who hasn't called her yet: a button near the top of the window
   function button(key, kind) {
@@ -353,7 +358,7 @@ const Guide = (() => {
       if (!ok) return done(d, "failed");
       h.wake();
     }
-    const ready = d.kind === "traffic" ? Traffic.ready() : Redesign.figuresReady ? Redesign.figuresReady() : null, figures = Promise.race([ready, new Promise((ok) => setTimeout(ok, 2500))]);
+    const ready = ROADS.includes(d.kind) ? Traffic.ready() : Redesign.figuresReady ? Redesign.figuresReady() : null, figures = Promise.race([ready, new Promise((ok) => setTimeout(ok, 2500))]);
     if (have && ((asked && fresh) || !h.warmed())) {
       const made = figures.then(() => h.prepare(words(), "warm", 1));
       await h.tell(LINES[d.at.moment], { files: [d.at.moment], ...hears });
@@ -364,9 +369,9 @@ const Guide = (() => {
     } else await figures;
     if (!mine()) return;
     took = 0;
-    if (d.kind !== "traffic") h.fetch([more(d), file("method")]);
+    if (!ROADS.includes(d.kind)) h.fetch([more(d), file("method")]);
     const how = await h.tell(words(), { on: (s) => { if (s === "speaking" && !took) took = Math.round(performance.now() - from); hears.on(s); } });
-    if (how === "spoken" && mine() && d.kind !== "traffic") { d.rows = details(d.key); if (d.rows.some((r) => r.gs.some((g) => g.text || g.parts))) return question(d); }
+    if (how === "spoken" && mine() && !ROADS.includes(d.kind)) { d.rows = details(d.key); if (d.rows.some((r) => r.gs.some((g) => g.text || g.parts))) return question(d); }
     done(d, how);
   }
   const hearing = (d) => ({ on: (s) => { if (d === day && talking === "day") { d.state = s === "speaking" ? "speaking" : "loading"; draw(); } } });
@@ -626,7 +631,7 @@ const Guide = (() => {
     return L.join("\n");
   }
 
-  document.addEventListener("day-window", (e) => { const o = e.detail; if (o) open(o.key || "", o.traffic ? "traffic" : o.sales ? "sales" : "events"); else leave(); });
+  document.addEventListener("day-window", (e) => { const o = e.detail; if (o) open(o.key || "", o.traffic ? "traffic" : o.weather ? "weather" : o.sales ? "sales" : "events", false, false, o.back); else leave(); });
   const next = () => { const s = saved(); return [...(s.hi ? [] : ["hello"]), ...["events", "sales"].map((w) => file(s[w] ? w : `${w}-first`)), "moment"]; }; // what a tap would bring
   return { tap, hello, quiet, over, gone, leave, next, LINES, _status: () => ({ called, muted, talking, took, ended, bubble: bubble ? bubble.textContent : "", day: day && { key: day.key, kind: day.kind, sales: day.sales, state: day.state, part: day.part, asks: !!day.asks, out: day.out, tucked: day.tucked, coming: !!day.coming, at: day.spot } }), _read: (key, sales) => (sales ? readSales(key) : readEvents(key)), _details: (key) => details(key).map((r) => r.text), _forget: () => { called = null; muted = false; } };
 })();
