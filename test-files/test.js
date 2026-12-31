@@ -127,7 +127,7 @@
       if ("sky" in b.dataset) { Traffic._pretend(SKY[b.dataset.sky] || null); return open(false); }
       if ("meet" in b.dataset) { // what she has said here before is forgotten; her voice stays on the device
         const c = JSON.parse(localStorage.getItem("fm:claudia") || "{}");
-        for (const k of ["hi", "events", "sales", "voice", "aloud", "auto"]) delete c[k];
+        for (const k of ["hi", "events", "sales", "voice", "aloud", "auto", "on"]) delete c[k];
         localStorage.setItem("fm:claudia", JSON.stringify(c));
         return location.reload();
       }

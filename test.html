@@ -197,6 +197,10 @@
        screen at full size; the close button keeps its size */
     #modal .max-w-lg { zoom: var(--dd, 1); }
     #modal-close { zoom: calc(1 / var(--dd, 1)); }
+    /* The X of every window stays in its top right corner however far the page behind it scrolls (Adam, 2026-12-31, 8:31 AM). It takes no room of its
+       own, and has a white edge where words pass under it. A day's window keeps its X in its head, which stays at the top by itself; Traffic &
+       Weather has the same in its own styles */
+    #checkin-modal [data-checkin-close], #weather-close { position: sticky; z-index: 30; top: 8px; right: auto; float: right; margin: -8px -8px -32px 0; box-shadow: 0 0 0 3px rgba(255,255,255,.92); }
     /* The "Methodology" link keeps a 40 px tall tap area however much the window shrinks */
     #modal details details > summary { min-height: calc(40px / var(--dd, 1)); }
   </style>
@@ -290,9 +294,9 @@
     <div class="fixed inset-0 bg-black/40" data-weather-close></div>
     <div class="relative min-h-full flex items-end sm:items-center justify-center p-2 sm:p-6" data-weather-close>
       <div class="relative w-full max-w-sm bg-white rounded-2xl shadow-xl p-4 pr-4">
-        <h2 id="weather-title" class="text-base font-bold leading-snug pr-12"></h2>
         <button id="weather-close" aria-label="Close weather"
           class="absolute top-2 right-2 h-10 w-10 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-2xl leading-none font-bold flex items-center justify-center">×</button>
+        <h2 id="weather-title" class="text-base font-bold leading-snug pr-12"></h2>
         <div id="weather-body" class="mt-2"></div>
       </div>
     </div>
@@ -314,24 +318,26 @@
     </div>
   </div>
 
-  <script src="test-files/test.js?v=t29"></script>
-  <script src="test-files/appmode.js?v=t29"></script>
-  <script src="test-files/shared.js?v=t29"></script>
-  <script src="test-files/weather.js?v=t29"></script>
-  <script src="test-files/app.js?v=t29"></script>
-  <script src="test-files/tour.js?v=t29"></script>
-  <script src="test-files/checkin.js?v=t29"></script>
-  <script src="test-files/radio.js?v=t29"></script>
-  <script src="test-files/faq.js?v=t29"></script>
-  <script src="test-files/redesign.js?v=t29"></script>
-  <script src="test-files/desk.js?v=t29"></script>
-  <script src="test-files/street.js?v=t29"></script>
-  <script src="test-files/map.js?v=t29"></script>
-  <script src="test-files/radar.js?v=t29"></script>
-  <script src="test-files/traffic.js?v=t29"></script>
-  <script src="test-files/float.js?v=t29"></script>
-  <script src="test-files/ask-claudia.js?v=t29"></script>
-  <script src="test-files/crowds.js?v=t29"></script>
-  <script src="test-files/guide.js?v=t29"></script>
+  <script src="test-files/test.js?v=t31"></script>
+  <script src="test-files/appmode.js?v=t31"></script>
+  <script src="test-files/shared.js?v=t31"></script>
+  <script src="test-files/weather.js?v=t31"></script>
+  <script src="test-files/app.js?v=t31"></script>
+  <script src="test-files/tour.js?v=t31"></script>
+  <script src="test-files/checkin.js?v=t31"></script>
+  <script src="test-files/radio.js?v=t31"></script>
+  <script src="test-files/faq.js?v=t31"></script>
+  <script src="test-files/redesign.js?v=t31"></script>
+  <script src="test-files/back.js?v=t31"></script>
+  <script src="test-files/desk.js?v=t31"></script>
+  <script src="test-files/street.js?v=t31"></script>
+  <script src="test-files/map.js?v=t31"></script>
+  <script src="test-files/radar.js?v=t31"></script>
+  <script src="test-files/routes.js?v=t31"></script>
+  <script src="test-files/traffic.js?v=t31"></script>
+  <script src="test-files/float.js?v=t31"></script>
+  <script src="test-files/ask-claudia.js?v=t31"></script>
+  <script src="test-files/crowds.js?v=t31"></script>
+  <script src="test-files/guide.js?v=t31"></script>
 </body>
 </html>
