@@ -178,7 +178,7 @@ const Floaters = (() => {
   }
   // Everything rests while nobody can see it: the page is hidden, or a window lies over the calendar. (Easier on the battery, and
   // smoother for whoever is reading or listening there)
-  const COVERS = ["modal", "weather-modal", "checkin-modal", "traffic-modal"];
+  const COVERS = ["modal", "weather-modal", "checkin-modal", "traffic-modal", "twday-modal"];
   const covered = () => COVERS.some((id) => { const m = document.getElementById(id); return m && !m.classList.contains("hidden"); });
   const unseen = () => document.visibilityState === "hidden" || covered();
   let held = false; // still while Claudia talks (assets/guide.js)
