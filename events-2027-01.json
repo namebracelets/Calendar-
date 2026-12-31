@@ -2495,17 +2495,17 @@
       "category": "Parades",
       "startDate": "2027-01-14",
       "totalAttendance": 10000,
-      "marketVisitors": 2788,
+      "marketVisitors": 3088,
       "impactWindow": "2:00 PM",
       "location": "Elysian Fields Ave. (Marigny) to N. Peters and Decatur, past the French Market, to Canal St.",
       "proximity": "Direct Market Proximity (1200 Block N. Peters)",
-      "whosComing": "Sugar Bowl Parade: locals and families, plus fans of the two semifinalists arriving for Friday's game. About 2,788 expected through the market today.",
+      "whosComing": "Sugar Bowl Parade: locals and families, plus fans of the two semifinalists arriving for Friday's game. About 3,088 expected through the market today.",
       "crowdMix": {
         "women": 0.52,
         "reach": {
-          "out": 0.383,
-          "regional": 0.185,
-          "local": 0.432
+          "out": 0.346,
+          "regional": 0.196,
+          "local": 0.458
         },
         "age": {
           "families": 0.25,
@@ -2515,7 +2515,7 @@
           "retirees": 0.12
         }
       },
-      "notes": "About 2,788 expected through the sheds from this listing today. • Allstate Sugar Bowl Parade: about 10,000 onlookers along the route. Timing: Thursday, tentatively at 2 PM (the Sugar Bowl's own page; frenchquarter.com's January guide says 3 PM). It starts in the Marigny on Elysian Fields, turns onto N. Peters along the sheds, runs down Decatur past Café du Monde and Jackson Square and ends at Canal St. Market estimate (figured for a 3 PM start): a large parade through the Quarter, so its onlookers are split by where they watch and when the parade has passed them (the large-parade rule with the start-by limits): Elysian Fields from N. Rampart to N. Peters (about 1,500): the regular Quarter estimate, 1 in 20 of the half not staying overnight, let go between 3 and 6 PM, about 38; N. Peters along the sheds (the 1300–1100 blocks) (about 1,500, let go around 3:20 PM): 100%, about 1,500; Dutch Alley and the 1000–900 blocks of N. Peters (about 800, let go around 3:30 PM): 50%, about 400; Café du Monde and Decatur toward the market (about 700, let go around 3:35 PM): 35%, about 245; Jackson Square and the 700–500 blocks of Decatur (about 1,500, let go around 3:40 PM): 35%, about 525; Decatur from Toulouse to Canal (about 2,500): the regular Quarter estimate, 1 in 20 of the half not staying overnight, let go between 3 and 6 PM, about 62; the CBD stretch (Canal St. and the Warehouse District, about 1,500 onlookers): the CBD parade rule, 2 in 100 of the 60% who are locals and day-trippers, about 18. About 2,788 in all. The riders and marchers aren't counted. Most of these people are locals and day-trippers (about 1,700), so about half the day's usual locals are counted here rather than in the Locals and regional visitors listing; visitors in town for something else who watch it near the sheds are counted with the parade too.",
+      "notes": "About 3,088 expected through the sheds from this listing today. • Allstate Sugar Bowl Parade: about 10,000 onlookers along the route. Timing: Thursday, tentatively at 2 PM (the Sugar Bowl's own page; frenchquarter.com's January guide says 3 PM). It starts in the Marigny on Elysian Fields, turns onto N. Peters along the sheds, runs down Decatur past Café du Monde and Jackson Square and ends at Canal St. Market estimate: a large parade through the Quarter, so its onlookers are split by where they watch and when the parade has passed them (the large-parade rule with the start-by limits): Elysian Fields from N. Rampart to N. Peters (about 1,500): the regular Quarter estimate, 1 in 5 of the half not staying overnight, let go before 3 PM, about 150; N. Peters along the sheds (the 1300–1100 blocks) (about 1,500, let go around 2:20 PM): 100%, about 1,500; Dutch Alley and the 1000–900 blocks of N. Peters (about 800, let go around 2:30 PM): 50%, about 400; Café du Monde and Decatur toward the market (about 700, let go around 2:35 PM): 35%, about 245; Jackson Square and the 700–500 blocks of Decatur (about 1,500, let go around 2:40 PM): 35%, about 525; Decatur from Toulouse to Canal (about 2,500): the regular Quarter estimate, 1 in 5 of the half not staying overnight, let go before 3 PM, about 250; the CBD stretch (Canal St. and the Warehouse District, about 1,500 onlookers): the CBD parade rule, 2 in 100 of the 60% who are locals and day-trippers, about 18. About 3,088 in all. The riders and marchers aren't counted. Most of these people are locals and day-trippers (about 2,000), so about half the day's usual locals are counted here rather than in the Locals and regional visitors listing; visitors in town for something else who watch it near the sheds are counted with the parade too.",
       "sources": [
         "https://allstatesugarbowl.org/sports/2022/4/20/allstate-sugar-bowl-parade",
         "https://www.frenchquarter.com/january-in-new-orleans/",
