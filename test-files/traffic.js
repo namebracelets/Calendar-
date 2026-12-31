@@ -262,7 +262,7 @@ const Traffic = (() => {
     .tw-wrap { position: relative; min-height: 100%; display: flex; align-items: flex-start; justify-content: center; padding: 8px; }
     .tw-panel { position: relative; width: 100%; max-width: 512px; box-sizing: border-box; padding: 14px 16px 18px; border-radius: 16px; background: #fff; color: #1c1917; box-shadow: 0 20px 45px rgba(0,0,0,.35); }
     /* It stays in the corner however far the page scrolls (Adam, 2026-12-31, 8:31 AM), above everything else, and takes no room of its own */
-    .tw-x { position: sticky; z-index: 12; top: 8px; float: right; margin: -6px -8px -34px 0; box-shadow: 0 0 0 3px rgba(255,255,255,.92); width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: #f5f5f4; color: #292524; font-family: inherit; font-size: 24px; font-weight: 700; line-height: 1; cursor: pointer; }
+    .tw-x { position: sticky; z-index: 12; top: 8px; display: block; margin: -6px -8px -48px auto; /* no float: the page's head would stand beside it */ box-shadow: 0 0 0 3px rgba(255,255,255,.92); width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: #f5f5f4; color: #292524; font-family: inherit; font-size: 24px; font-weight: 700; line-height: 1; cursor: pointer; }
     .tw-x:hover { background: #e7e5e4; }
     .tw-head { position: relative; margin: -14px -16px 0; padding: 14px 16px 0; border-radius: 16px 16px 0 0; background: #fff; }
     /* With Claudia in it, it stays at the top of the screen, and she with it, as in a day's window (Adam, 2026-12-30, 10:56 PM). Held and
@@ -361,7 +361,7 @@ const Traffic = (() => {
     .tw-again { padding: 6px 0; border: 0; background: none; color: #065f46; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
     .tw-under p { margin: 0; } .tw-under .tw-play { margin-top: 0; }
     .tw-key { display: flex; flex-wrap: wrap; gap: 4px 13px; } .tw-key span { display: inline-flex; align-items: center; gap: 5px; } .tw-key i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); } .tw-key .bar { width: 18px; height: 5px; border-radius: 3px; }
-    @media (min-width: 640px) { .tw-wrap { padding: 24px; } .tw-panel { padding: 20px 24px 22px; } .tw-x { margin: -12px -16px -28px 0; } .tw-head { margin: -20px -24px 0; padding: 20px 24px 0; } .tw-map { height: 280px; } .tw-strip { margin: 0 -24px; padding: 2px 24px 5px; scroll-padding: 0 24px; } }
+    @media (min-width: 640px) { .tw-wrap { padding: 24px; } .tw-panel { padding: 20px 24px 22px; } .tw-x { margin: -12px -16px -48px auto; } .tw-head { margin: -20px -24px 0; padding: 20px 24px 0; } .tw-map { height: 280px; } .tw-strip { margin: 0 -24px; padding: 2px 24px 5px; scroll-padding: 0 24px; } }
     @media (hover: hover) and (pointer: fine) { .tw-strip { margin: 0; padding: 2px 1px 5px; scroll-padding: 0; } } /* a mouse has its arrows, at the ends of the row */
     @media (prefers-reduced-motion: reduce) { .tw-strip.look button { animation: none; } }
     /* Computers: weather and radar on the left, the streets on the right */
@@ -963,7 +963,7 @@ const Traffic = (() => {
       const H = dayHours(tom, c);
       add(`The forecast: ${td.text.charAt(0).toLowerCase()}${td.text.slice(1)}, with a high of ${Math.round(td.hi)} degrees and a low of ${Math.round(td.lo)}.`, `${W}.tw-now`);
       const at = (hr) => H.find((x) => x.hour === hr), a = at(8), e = at(18), top = H.length > 12 && a && e ? warmest(H.filter((x) => x.hour >= 8 && x.hour <= 18)) : null;
-      if (top) add(top.temp - a.temp >= 3 ? `It's around ${Math.round(a.temp)} at 8 AM, gets up to ${Math.round(top.temp)} by ${hour(top.hour)}${top.hour < 17 && top.temp - e.temp >= 2 ? `, and is back to ${Math.round(e.temp)} by 6 PM` : ""}.` : `It stays around ${Math.round(a.temp)} from the morning on.`, cells([a, top, top.hour < 17 ? e : null]));
+      if (top) add(top.temp - a.temp >= 3 ? `It's around ${Math.round(a.temp)} at 8 AM${top.hour < 17 && top.temp - e.temp >= 2 ? `, gets up to ${Math.round(top.temp)} by ${hour(top.hour)}, and is back to ${Math.round(e.temp)} by 6 PM` : ` and gets up to ${Math.round(top.temp)} by ${hour(top.hour)}`}.` : `It stays around ${Math.round(a.temp)} from the morning on.`, cells([a, top, top.hour < 17 ? e : null]));
       add(rainOf(tom, c, true), `${W}.tw-note`, wetCells(H).map((q) => W + q), '.tw-up [data-k="rain"]');
       const sky = skies(H.filter((x) => x.hour < 17), null), blow = Math.max(0, ...H.filter((x) => x.hour >= 8 && x.hour <= 18).map((x) => x.wind || 0));
       if (sky && !td.text.toLowerCase().includes(looks(sky.l))) add(sky.text, cells(sky.l));
@@ -1001,11 +1001,11 @@ const Traffic = (() => {
       flood: (l) => (l.length === 1 ? `High water is reported in one spot, at ${where(l[0])}.` : l.length > 3 ? `High water is reported in ${l.length} spots, most recently at ${where(l[0])}.` : `High water is reported in ${l.length} spots: ${spotsIn(l, "at", ["at", "at"])}.`),
       closed: (l) => (l.length === 1 ? `One street is closed, at ${where(l[0])}.` : l.length > 3 ? `${l.length} streets are closed, the last of them at ${where(l[0])}.` : `${l.length} streets are closed: ${spotsIn(l, "at", ["at", "at"])}.`),
     };
-    const right = (t) => (eve ? `Right now, ${t.charAt(0).toLowerCase()}${t.slice(1)}` : t), spots = (l) => (m) => { const e = l.slice(0, l.length > 3 ? 1 : 3).map((r) => m.querySelector(`${R}[data-m="r${reports.indexOf(r)}"]`)).filter(Boolean); return e.length ? e : [m.querySelector(`${R}h3`)]; };
-    if (driving(c)) add(right("The orange and red streets on the live map are the slow ones."), '[data-part="live"] h3', '[data-part="live"] .tw-foot');
+    const spots = (l) => (m) => { const e = l.slice(0, l.length > 3 ? 1 : 3).map((r) => m.querySelector(`${R}[data-m="r${reports.indexOf(r)}"]`)).filter(Boolean); return e.length ? e : [m.querySelector(`${R}h3`)]; };
+    if (driving(c)) add(`${eve ? "As for the roads right now, the" : "The"} orange and red streets on the live map are the slow ones.`, '[data-part="live"] h3', '[data-part="live"] .tw-foot');
     if (!driving(c)) { /* nothing about the roads then */ } else if (!asked || !answered) add("I couldn't get the city's list of crashes and closures just now.", `${R}h3`);
     else if (!live.length) add("On the roads, no crashes, flooding or closed streets are reported in the city right now.", `${R}.tw-note`);
-    else for (const k of Object.keys(SAY)) if (of(k).length) add(right(SAY[k](of(k))), spots(of(k)));
+    else for (const k of Object.keys(SAY)) if (of(k).length) add(SAY[k](of(k)), spots(of(k)));
     // Whenever a parade comes up, from when not to park along its route (Adam, 2026-12-31, 7:46 AM); several in a row each in words of their own
     const all = parades(c), P = all.map((p, i) => ({ ...p, at2: `[data-part="parades"] [data-m="p${i}"]` })).filter((p) => !p.walk), soon = P.filter((p) => p.i <= 1);
     const from = (p) => (p.clear === null ? "two hours before" : time(p.clear)), its = (p) => (p.many ? "their routes" : "its route"), go = (p, one, many) => (p.many ? many : one);
