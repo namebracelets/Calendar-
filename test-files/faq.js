@@ -127,6 +127,9 @@ const Faq = (() => {
   }
   const onNow = (F, key, n = 3) => eventsOn(F, [key]).sort((a, b) => b.n - a.n).slice(0, n).map((e) => `${e.name}${e.place ? ` (${e.place})` : ""}`);
 
+  // The people at the market, not everybody at an event (Adam, 2026-12-30, 10:56 PM; assets/crowds.js says how)
+  const fromWhere = (l, was) => `The biggest crowd${l.length > 1 ? "s" : ""} at the market ${was ? "likely came" : "should come"} from ${join(l)}.`;
+
   // ---------------------------------------------------------------- the answers
   // Each gets the figures (F: assets/redesign.js, figures) and its time, and gives plain sentences, which Claudia can read out
   const known = (F, t) => TIMES[t].days().map((k) => F.day(k)).filter((d) => d.known);
@@ -138,7 +141,7 @@ const Faq = (() => {
     if (form === "1" || list.length === 1) {
       const [a, b, c] = list, crowd = crowds(a), on = onNow(F, a.key);
       L.push(`${rest && list.length > 1 ? `Of the days left in ${monthName(keys[0])}: ` : ""}${date(a.key)}, with ${people(a.visitors)} at the market. That${was ? " was" : "'s"} ${against(a)}.`);
-      if (!slow && crowd.length) L.push(`Its biggest crowds${was ? " were" : ""}: ${join(crowd)}.${on.length ? ` ${was ? "What was on" : "What's on"}: ${on.join("; ")}.` : ""}`);
+      if (!slow && crowd.length) L.push(`${fromWhere(crowd, was)}${on.length ? ` ${was ? "What was on" : "What's on"}: ${on.join("; ")}.` : ""}`);
       if (slow && !crowd.length) L.push(`There ${was ? "were" : "are"} no big events that day, so ${was ? "it was" : "it's"} mostly everyday visitors.`);
       if (b) L.push(`Next ${was ? "came" : c ? "come" : "comes"} ${date(b.key)} (${big(b.visitors)})${c ? ` and ${date(c.key)} (${big(c.visitors)})` : ""}.`);
     } else {
@@ -167,7 +170,7 @@ const Faq = (() => {
     const d = F.day(key);
     if (!d.known) return unknown("today", [key]);
     const c = crowds(d), on = onNow(F, key), L = [`${lead}: ${people(d.visitors)} at the market, ${against(d)}.`];
-    L.push(c.length ? `The biggest crowds: ${join(c)}.${on.length ? ` What's on: ${on.join("; ")}.` : ""}` : "There are no big events, so it's mostly everyday visitors.");
+    L.push(c.length ? `${fromWhere(c)}${on.length ? ` What's on: ${on.join("; ")}.` : ""}` : "There are no big events, so it's mostly everyday visitors.");
     L.push(d.weather ? `Weather: ${d.weather.text}.` : soon(d) ? MISSING : LATER);
     L.push(`Your sales: ${sales(d)}.`);
     const day = holiday(key), also = [day ? `it's ${day}` : "", ...d.labels.map((l) => ALSO[l])].filter(Boolean);
