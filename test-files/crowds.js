@@ -77,9 +77,9 @@ const Crowds = (() => {
 
   // ---------------------------------------------------------------- naming a group
   const EVENT = /\b(?:Festival|Fest|Championships?|Conference|Convention|Meeting|Congress|Show|Shows|Parades?|parades?|Bowl|Finals?|finals|Nationals|Marathon|Classic|Symposium|Association|Academy|Society|Event|Party|Tour|Revival|Fair|Gala|Ball|Blastoff|Lighting|League|show|Trade Show|Summit|Forum|Invitational|Tournament|Weekend|second line|Krewe of .+|Krewe de .+|Krewe du .+)$/;
-  // "the" in front of a name that wants one: the Sugar Bowl, but Matt Rife, Monster Jam and Every Woman's Marathon
+  // "the" in front of a name that wants one: the Sugar Bowl, but Matt Rife, Monster Jam and Every Woman's Marathon. A title keeps its own: The Notebook
   function the(name) {
-    if (/^The\s/.test(name)) return `the ${name.slice(4)}`;
+    if (/^The\s/.test(name)) return EVENT.test(name.split(", ")[0]) ? `the ${name.slice(4)}` : name;
     if (/^An?\s/.test(name)) return name;
     if (/^(?:Wedding|Private|Anniversary|Engagement|Vow-renewal|Second)\b/i.test(name)) return `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
     if (/^Evening Carnival/.test(name)) return `the evening Carnival${name.slice(16)}`;
@@ -217,8 +217,8 @@ const Crowds = (() => {
   function summary(list, past) {
     const sum = (l) => l.reduce((t, g) => t + g.n, 0), by = (l) => [...l].sort((a, b) => b.n - a.n), items = (l) => join(l.map((g, i) => short(g, past, i > 0)));
     const sea = by(list.filter((g) => g.kind === "ship")), meet = by(list.filter((g) => ["convention", "meetings", "family"].includes(g.kind))), rest = by(list.filter((g) => !sea.includes(g) && !meet.includes(g)));
-    let also = 0; // the first of the others: "The market should also draw ..."; from the second on: "... should pass through, too"
-    const more = (l) => (also++ ? `${cap(items(l))} ${pass(past)}, too.` : `The market ${past ? "likely also drew" : "should also draw"} ${items(l)}.`);
+    let also = 0; // the first of the others: "The market should also draw ..."; from the second on: "... should come by the market, too"
+    const more = (l) => (also++ ? `${cap(items(l))} ${pass(past, 2)}, too.` : `The market ${past ? "likely also drew" : "should also draw"} ${items(l)}.`);
     // Conventions make a sentence of their own once there are two of them; the families come last
     const own = meet.filter((g) => g.kind !== "family").length > 1 || (meet.length > 1 && meet.some((g) => g.kind === "family")), segs = [];
     if (own) { const m = [...meet.filter((g) => g.kind !== "family"), ...meet.filter((g) => g.kind === "family")]; segs.push({ n: sum(m), text: (first) => [first ? `the market ${past ? "likely drew" : "should draw"} ${items(m)}.` : more(m)] }); } else rest.push(...meet.map((g) => (g.kind === "family" ? { ...g, alone: true } : g)));
@@ -327,11 +327,12 @@ const Crowds = (() => {
   }
   // In the summary too, whatever goes on right by the market is pointed out, however small: "Right across the street, the Balcony
   // Show should bring about 75 people, starting at 5 PM."
+  const act = (g, name) => g.kind === "show" && !/^(?:the|an?) /i.test(name) && !EVENT.test(name) && !/\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)days\b|\b(?:Concerts?|Recital|Music|Series|Nights?|Jam|Sessions?|Live|Workshop|Talk|Songbook)\b/.test(name); // only somebody's name: "Kateri Farrell's show is right across the street"
   function closeBy(all, picks, past) {
     const is = past ? "was" : "is", WHERE = ["", "within two blocks", "right across the street", "right at the market"], out = [];
     let was = 0;
     for (const { g, x } of all.map((g) => ({ g, x: near(g) })).filter((y) => y.x).sort((a, b) => b.x.tier - a.x.tier || b.g.n - a.g.n).slice(0, 3)) {
-      const told = picks.some((y) => y === g || (y.ev === g.ev && y.i === g.i) || (y.together || []).includes(g)), what = phrase(g, false, true).what, hours = x.on ? (x.on.end ? `, from ${x.on.start} to ${x.on.end}` : `, starting at ${x.on.start}`) : "";
+      const told = picks.some((y) => y === g || (y.ev === g.ev && y.i === g.i) || (y.together || []).includes(g)), name = phrase(g, false, true).what, what = act(g, name) ? `${name}${/s$/.test(name) ? "'" : "'s"} show` : name, hours = x.on ? (x.on.end ? `, from ${x.on.start} to ${x.on.end}` : `, starting at ${x.on.start}`) : "";
       if (g.kind === "tour") out.push(`${cap(beside(g, x, what, past).replace(/, (?:which|who) /, " "))}${told ? "" : whole(g) ? `, about ${say(g.n)} people in all` : `, and about ${say(g.n)} of them ${pass(past)}`}.`);
       else if (g.kind === "parade") { const by = (x.est.match(/along the sheds[^;]*?let go around ([\d:]+ [AP]M)/) || [])[1]; out.push(`${cap(beside(g, x, what, past).replace(/, which /, " "))}${by ? `, and ${past ? "was" : "should be"} past it by about ${by}` : hours}.`); }
       else if (!told) out.push(`${cap(WHERE[x.tier])}, ${what}${hours ? `${hours},` : ""} ${past ? "likely brought" : "should bring"} the market about ${say(g.n)} people.`);
@@ -498,19 +499,32 @@ const Crowds = (() => {
   }
   const FROM = [[/Mostly locals and regional theatergoers/, ", mostly from around here"], [/Mostly locals and regional fans/, ", mostly locals and regional fans"], [/[Aa] mix of locals, regional fans/, ", a mix of locals, regional fans and people traveling in"], [/Mostly locals(?=\.|$)/, ", mostly locals"]];
   // size: "big" for the day's largest groups (a couple of facts more), "small" for a few words only
-  const few = (w) => { const l = w.split(", "); let t = l[0]; for (const x of l.slice(1)) { if (`${t}, ${x}`.split(" ").length > 11) break; t += `, ${x}`; } return t; }; // about ten words of it
+  // about ten words of it. Cut in the middle of a list, its last two are joined ("history professors and teachers"), and half a list within a phrase goes ("older couples from church, senior-center and club groups")
+  const few = (w) => {
+    const l = w.split(", "), kept = [l[0]];
+    for (const x of l.slice(1)) { if ([...kept, x].join(", ").split(" ").length > 11) break; kept.push(x); }
+    const last = kept.length - 1;
+    if (last && /^(?!(?:with|from|on|in|at|plus|mostly|likely|many|some|a|an|the|including)\b)[\w'&-]+(?: [\w'&-]+){0,3} and /.test(l[last + 1] || "")) {
+      const cut = kept[last].replace(/ (?:from|for|in|of|on) [\w-]+$/, "");
+      if (/^a mix of\b/.test(kept[last])) kept.pop();
+      else if (cut !== kept[last]) kept[last] = cut;
+      else if (/^[a-z'&-]+(?: [a-z'&-]+){0,2}$/.test(kept[last]) && !/^(?:mostly|likely|many|some|all|plus|with|from|on|in)\b| (?:and|in|mostly) /.test(kept[last])) kept.splice(last - 1, 2, `${kept[last - 1]} and ${kept[last]}`);
+    }
+    return kept.join(", ");
+  };
   // turn: how many groups before it, for pass(); before: the one just before it, whose sentence it may lean on; nth: its place among several in a few
   // words each, one right after the other: "So should about 35 of those seeing Trae Crowder", "About 20 of those from the American Melody should, too"
-  function long(g, past, F = {}, size = "", turn = 3, before = null, nth = 0) {
+  // leans: is the sentence before this one still about who passes through? After "The ship gets back that morning.", "So should ..." would say something else
+  function long(g, past, F = {}, size = "", turn = 3, before = null, nth = 0, leans = true) {
     const x = near(g), p = phrase(g, true, !!(x && x.spot)), N = cap(about(g.n)), t = g.text || "", will = x ? `${past ? "likely came" : "should come"} through${x.tier === 3 ? "" : " the market"}` : pass(past, turn), [so, too] = past ? ["So did", "likely did, too"] : ["So should", "should, too"];
-    const said = (who, names) => { const end = names || (who.match(/,(?!\d)/g) || []).length % 2 ? "," : ""; return !nth ? `${N} ${who}${end} ${will}` : nth % 2 ? `${so} ${about(g.n)} ${who}` : `${N} ${who}${end} ${too}`; }; // a name that opened with a comma closes with one
+    const said = (who, names) => { const end = names || (who.match(/,(?!\d)/g) || []).length % 2 ? "," : ""; return !nth ? `${N} ${who}${end} ${will}` : !leans ? `${N} ${who}${end} ${will}, too` : nth % 2 ? `${so} ${about(g.n)} ${who}` : `${N} ${who}${end} ${too}`; }; // a name that opened with a comma closes with one
     if (g.kind === "everyday" || g.kind === "locals") p.what = `${N} ${before && everyday(before) ? "more" : "of the people at the market"} ${past ? "were" : "should be"} ${p.what}`;
     else if (x) p.what = beside(g, x, p.what, past);
     else if (/^(?:show|festival|parade|other)$/.test(g.kind) && g.i >= 0 && partsOf(g).some((a) => /in the Jackson Square group/.test(estimate(a)))) p.what += ", a few blocks from the market";
     // "About 105 of the people going to the Pelicans game against the New York Knicks should stop by"
     const names = !!(p.names && p.names.length), what = `${p.what.replace(/,$/, "")}${names ? `, ${join(p.names)}` : ""}`;
     const lead = everyday(g) ? what : x && g.kind === "tour" ? `${cap(what.replace(/, (?:which|who) /, " "))}, ${whole(g) ? `${about(g.n)} people in all` : `and ${about(g.n)} of them ${will}`}`
-      : g.kind === "family" && !g.alone && before && /^(?:convention|meetings)$/.test(before.kind) ? `${N} of the ${what} ${too}` : said(people(g, past, { full: true, again: nth > 0, what: g.alone ? "family members traveling with convention-goers" : what }), names);
+      : g.kind === "family" && !g.alone && before && /^(?:convention|meetings)$/.test(before.kind) ? `${N} of the ${what} ${will}, too` : said(people(g, past, { full: true, again: nth > 0, what: g.alone ? "family members traveling with convention-goers" : what }), names);
     if (g.kind === "everyday") {
       const age = t.match(/average age (\d+)/), inc = t.match(/average household income about \$([\d,]+)/), kids = /few have kids along/.test(t), first = t.match(/(about [a-z ]+?) are on their first trip to (\w+)/);
       const they = [age && `${past ? "were" : "are"} ${age[1]} years old on average`, inc && `${age ? "with" : "have"} an average household income of about $${inc[1]}`].filter(Boolean).join(", ");
@@ -548,12 +562,13 @@ const Crowds = (() => {
   // "however small the crowd might be (even under 50 people) ... a couple extra details for the larger groups of the day, or a more
   // abbreviated mention of the smaller ones"): the two largest at length, those of the summary as they are, the others in a few
   // words, and the small ones of one listing together. Whatever is right by the market gets more, however small: see near()
+  const LEANS = /^So (?:did|should)\b|\b(?:should|likely) (?:pass|stop|come|came|did)|\bshould, too/;
   function details(all, picks, F, past) {
     let turn = 0, before = null;
     const out = [], events = all.filter((g) => !everyday(g)), main = new Set([...picks.filter((g) => !g.together), ...events.filter((g) => g.i < 0)]), big = new Set([...events].sort((a, b) => b.n - a.n).slice(0, 2).filter((g) => g.n > LIMIT));
     const meets = all.some((g) => g.kind === "convention" || g.kind === "meetings"), river = (g) => /river cruise|small-ship|^Viking|^American /.test(`${g.name}: ${g.text}`);
     for (const g of all) {
-      const size = everyday(g) || main.has(g) ? (big.has(g) ? "big" : "") : "small", x = g.kind === "family" && !meets ? { ...g, alone: true } : g, was = out[out.length - 1], few = size === "small" && !near(g), next = few && was && was.small && was.gs[0].ev === g.ev, text = long(x, past, F, size, turn, before, next && g.kind !== "family" ? was.gs.length : 0);
+      const size = everyday(g) || main.has(g) ? (big.has(g) ? "big" : "") : "small", x = g.kind === "family" && !meets ? { ...g, alone: true } : g, was = out[out.length - 1], few = size === "small" && !near(g), next = few && was && was.small && was.gs[0].ev === g.ev, leans = !next || LEANS.test(was.text.split(/(?<=[.!?])\s+(?=[A-Z])/).pop()), text = long(x, past, F, size, turn, before, next && g.kind !== "family" ? was.gs.length : 0, leans);
       if (!everyday(g)) turn++;
       before = g;
       if (next) { // two ships in the same way: one sentence
