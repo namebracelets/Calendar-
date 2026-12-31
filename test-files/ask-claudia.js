@@ -298,7 +298,7 @@ const AskClaudia = (() => {
   }
   // What her own code says she's doing
   function heard(s, p) {
-    if (s === "speaking" && saved().on == null && !aside) switchTo(1); // muted, only their own tap brings her back
+    if ((s === "speaking" || s === "breathing") && saved().on == null && !aside) switchTo(1); // muted, only their own tap brings her back
     if (outside) { const f = outside; pace(s); radio(s === "speaking" || s === "breathing" ? "speaking" : "idle"); return f(s, p); }
     if (s === "loading") { pace(s); return; }
     pace(s);

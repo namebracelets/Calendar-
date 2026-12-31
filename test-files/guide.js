@@ -594,9 +594,9 @@ const Guide = (() => {
   // ---- where she stands once her own place has scrolled away: the spot on screen that covers the least
   const put = (d, x, y, glide) => { d.spot = { x, y }; setTimeout(() => { if (d === day) side(d); }, glide ? 780 : 0); d.box.classList.toggle("glide", !!glide && !calm()); d.box.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; };
   function floatOut() {
-    if (!day || day.out || day.tucked) return;
+    if (!day || day.tucked) return;
+    if (day.out) { if (day.back) { clearTimeout(day.back); day.back = 0; drift(); } return; } // she was on her way home, and the page has moved on again
     const r = day.box.getBoundingClientRect();
-    clearTimeout(day.back);
     day.out = true;
     day.box.classList.add("out");
     day.modal.appendChild(day.box);
@@ -610,7 +610,7 @@ const Guide = (() => {
     clearTimeout(d.wait);
     clearTimeout(d.back);
     put(d, r.left, r.top, true);
-    d.back = setTimeout(() => { if (d !== day) return; d.out = false; d.box.classList.remove("out", "glide"); d.box.style.transform = ""; d.slot.appendChild(d.box); her().settle(); }, calm() ? 0 : 760);
+    d.back = setTimeout(() => { d.back = 0; if (d !== day) return; const q = d.slot.getBoundingClientRect(); if (!d.tucked && (q.bottom < 20 || q.top > innerHeight - 20)) return drift(); d.out = false; d.box.classList.remove("out", "glide"); d.box.style.transform = ""; d.slot.appendChild(d.box); her().settle(); }, calm() ? 0 : 760);
   }
   function scrolled() { if (day && day.out) { clearTimeout(day.wait); day.wait = setTimeout(drift, 160); } }
   function drift() {
