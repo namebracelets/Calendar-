@@ -79,26 +79,32 @@ const Traffic = (() => {
     for (let i = 0; i < 8 && out.length < 2; i++) { const key = after(c.key, i), wd = weekday(key); if (CLEAN[wd] && !(i === 0 && c.h >= HALF)) out.push({ key, wd, streets: CLEAN[wd], soon: i <= 1 }); }
     return out;
   }
-  const STARTS = /^(\d{1,2})(?::(\d\d))? ?([AP])M/i;
-  function clockTime(s) { const m = STARTS.exec(String(s || "").trim()); return m ? (Number(m[1]) % 12) + (/p/i.test(m[3]) ? 12 : 0) + Number(m[2] || 0) / 60 : null; }
   const time = (t) => { const h = Math.floor(t + 1e-6), m = Math.round((t - h) * 60); return m ? `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")}\u00a0${h % 24 < 12 ? "AM" : "PM"}` : hour(h); };
-  // The parades on the calendar for the next three weeks: [{ key, name, where, at, clear, walk, near }]. clear: from when their route has to be empty;
-  // walk: a private second line, which only stops the traffic as it passes
+  // The parades on the calendar for the next three weeks, one for each route (assets/routes.js): [{ key, id, name, who, many, where, when, at, clear,
+  // walk, near, routes, missing }]. clear: from when the route has to be empty; walk: a private second line, which only stops the traffic as it passes
   function parades(c = clock()) {
     const F = typeof Redesign !== "undefined" && Redesign.figures ? Redesign.figures() : null, out = [];
     if (!F) return out;
     for (let i = 0; i < 22; i++) {
       const key = after(c.key, i), d = F.day(key);
-      if (!d.known) continue;
-      for (const { ev } of d.items) {
-        if (ev.category !== "Parades") continue;
-        const at = clockTime(ev.impactWindow), walk = /second[- ]?line/i.test(ev.title);
-        if ((i === 0 && at !== null && c.h > at + 3) || (walk && i > 1)) continue;
-        out.push({ key, name: String(ev.title).replace(/^Parades?:\s*/i, ""), where: String(ev.location || ""), when: at === null ? String(ev.impactWindow || "").toLowerCase() : time(at), at, clear: at === null || walk ? null : at - 2, walk, near: /direct market|riverfront|french quarter/i.test(ev.proximity || ""), i });
-      }
+      if (d.known) for (const { ev } of d.items) out.push(...paradesOf(ev, key, c, i));
     }
     return out;
   }
+  // Those of one listing that are still to come, or on their way
+  function paradesOf(ev, key, c = clock(), i = away(key, c)) {
+    if (ev.category !== "Parades" || i < 0) return [];
+    return Routes.parts(ev, cityLines).map((p, n) => ({ ...p, key, i, id: `${key}|${n}|${ev.id || ""}`, where: p.who || String(ev.location || ""), when: p.at === null ? String(ev.impactWindow || "").toLowerCase() : `${p.many ? "from " : ""}${time(p.at)}`, near: /direct market|riverfront|french quarter/i.test(ev.proximity || "") }))
+      .filter((p) => !(i === 0 && p.at !== null && c.h > p.at + 3) && !(p.walk && i > 1));
+  }
+  const atTime = (p) => (p.at === null ? "" : ` ${/^from /.test(p.when) ? p.when : `at ${p.when}`}`); // " at 7:30 PM", or " from 11:30 AM" for several
+  // The way somebody would call it: "the Joan of Arc parade", "the Krewe of Barkus dog parade", "Krewe Mosaïque", "the Uptown parades"
+  function called(p) {
+    const n = p.name, m = /^(.*?)\s*\(([^()]*parade)\)$/i.exec(n);
+    if (m) return /^(?:dog|walking|children's|night|evening)\b/i.test(m[2]) ? `the ${m[1]} ${m[2]}` : `the ${m[2]}`;
+    return /^the /i.test(n) || !/ parades?$|krewe of\b/i.test(n) ? n : `the ${n}`;
+  }
+  const rolling = (p, c) => p.i === 0 && p.at !== null && c.h + c.m / 60 >= p.at; // on its way right now
   const dayWord = (key, c) => (key === c.key ? "today" : key === after(c.key) ? "tomorrow" : `${DAY[weekday(key)]}, ${date(key)}`);
 
   // ---------------------------------------------------------------- the heads-up at the top: what could get in the way today
@@ -115,7 +121,7 @@ const Traffic = (() => {
     else if (w.length && cold <= 42) out.push({ kind: "cold", text: `${lead}${late ? "it" : "It"} will feel as cold as ${Math.round(cold)}° in market hours.` });
     const s = cleaning(c)[0];
     if (s && s.soon) out.push({ kind: "clean", text: `${s.key === c.key ? (c.h >= 8 ? "Street cleaning until noon" : "Street cleaning today, 8\u00a0AM to noon") : "Street cleaning tomorrow, 8\u00a0AM to noon"}: no parking on ${join(s.streets)}.` });
-    for (const p of parades(c)) if (p.i <= 1 && !p.walk) out.push({ kind: "parade", text: `${p.name} ${dayWord(p.key, c)}${p.at === null ? "" : ` at ${p.when}`}: no parking on its route ${p.clear === null ? "from two hours before" : `from ${time(p.clear)}`}.` });
+    for (const p of parades(c)) if (p.i <= 1 && !p.walk) out.push({ kind: "parade", text: `${p.name} ${dayWord(p.key, c)}${atTime(p)}: no parking on ${p.many ? "their routes" : "its route"} ${p.clear === null ? "from two hours before" : `from ${time(p.clear)}`}.` });
     return out;
   }
   const close2 = (r) => !!r.lat && Math.hypot((r.lat - MARKET.lat) * 69, (r.lon - MARKET.lon) * 59.8) < 0.5; // within half a mile of the market
@@ -133,6 +139,42 @@ const Traffic = (() => {
   }
   const alertSaid = (a, c) => `There's ${/^[aeiou]/i.test(a.event) ? "an" : "a"} ${alertText(a, c)}.`;
   function until(at, c) { const e = clock(typeof at === "number" ? at : Date.parse(at)); return e.key === c.key ? time(e.h + e.m / 60) : `${time(e.h + e.m / 60)} ${dayWord(e.key, c)}`; }
+  // ---------------------------------------------------------------- names of streets
+  // The city's dispatchers write "CHEF MENTEUR HWY / CHANTILLY DR (7C02)", "ELYSIAN FIELDS AV", "ST CLAUDE AV", "I-10 E / AFTER FRANKLIN ONRAMP". place: the way
+  // people write it. inFull: the way Claudia says it (Adam, 2026-12-31: ""Road" for "Rd", "Drive" for "Dr", "Street" for "St" ... New Orleans has a fair number of
+  // streets named after saints"). ST is Street at the end of a name, or before an exit, a bridge or a direction; anywhere else it's a saint
+  const SIGN = { av: "Ave", ave: "Ave", avenue: "Ave", bl: "Blvd", blv: "Blvd", blvd: "Blvd", boulevard: "Blvd", street: "St", road: "Rd", drive: "Dr", hw: "Hwy", hwy: "Hwy", highway: "Hwy", pkw: "Pkwy", pkwy: "Pkwy", parkway: "Pkwy", expy: "Expy", expwy: "Expy", aly: "Alley", cir: "Circle", ter: "Terrace", trl: "Trail", plz: "Plaza", cswy: "Causeway", exi: "exit", exit: "exit", onramp: "on-ramp", offramp: "off-ramp", ramp: "ramp", overpass: "overpass", underpass: "underpass", highrise: "High Rise", twinspan: "Twin Span", hov: "HOV lane", mlk: "MLK", gen: "General", rev: "Reverend", gov: "Gov.", saint: "St.", us: "US", la: "LA", tchoup: "Tchoupitoulas", degaulle: "De Gaulle", xiv: "XIV", eastbound: "eastbound", westbound: "westbound", northbound: "northbound", southbound: "southbound" };
+  const FULL = { Ave: "Avenue", Blvd: "Boulevard", St: "Street", "St.": "Saint", Rd: "Road", Dr: "Drive", "Dr.": "Doctor", Hwy: "Highway", Pkwy: "Parkway", Expy: "Expressway", Ln: "Lane", Ct: "Court", Pl: "Place", Jr: "Junior", Sr: "Senior", "Gov.": "Governor", "N.": "North", "S.": "South", "E.": "East", "W.": "West", XIV: "the Fourteenth" };
+  const TYPE = /^(?:Ave|Blvd|St|Rd|Dr|Hwy|Pkwy|Expy|Ln|Ct|Pl|Way|Circle|Alley|Terrace|Trail|Plaza)$/, WAY = { N: "North", S: "South", E: "East", W: "West" }, ON = /^(?:EXI?T?|ON-?RAMP|OFF-?RAMP|RAMP|OVERPASS|UNDERPASS|BRIDGE|[NSEW]|(?:NORTH|SOUTH|EAST|WEST)(?:BOUND)?)$/;
+  const SMALL = /^(at|and|near|of|the|on|to|in|from|by|after|before|between|block)$/, ROUTE = /^(?:I-\d+|US \d+\w?|LA \d+|Twin Span|High Rise|Hwy \d+)$/;
+  function road(s) {
+    const t = s.replace(/\bUS[- ]?(\d+)\s?([AB])?([NSEW])?\b/gi, (m, n, b = "", d = "") => `US_${n}${b} ${d}`).replace(/\bLA[- ]?(\d+)\b/gi, "LA_$1").replace(/\bI[- ]?(\d{2,3})\b/gi, "I-$1").replace(/\bHIGH\s?RISE\b/gi, "HIGHRISE").replace(/\bTWIN\s?SPAN\b/gi, "TWINSPAN").replace(/\b(ON|OFF)[- ]RAMP\b/gi, "$1RAMP")
+      .replace(/^0*(\d+)X+\s+/i, (m, n) => `${n.length > 2 ? n : `${n}00`} block of `).replace(/^(\d+) (?:BLK|BLOCK)(?: OF)?\s+/i, "$1 block of ").trim().split(/\s+/).filter(Boolean), out = [];
+    t.forEach((w, i) => {
+      const u = w.toUpperCase(), k = w.toLowerCase(), last = i === t.length - 1, next = (t[i + 1] || "").toUpperCase(), prev = out[out.length - 1] || "", first = !out.length || /^of$/.test(prev), over = /^(?:overpass|Bridge|High Rise|Twin Span)$/.test(prev);
+      if (over && /^(?:[NSEW]|NORTH|SOUTH|EAST|WEST)$/.test(u)) return out.push(`${WAY[u[0]].toLowerCase()}bound`);
+      if (/^(?:3rd|7th)$/.test(k) && /bound$/.test(prev)) return; // the police district
+      if (/^(?:in|out)$/.test(k) && last && prev === "Expy") return out.push(`${k}bound`);
+      if (k === "after") return first ? 0 : out.push("after the");
+      if (/^(US|LA)_/.test(u)) out.push(u.replace("_", " "));
+      else if (/^I-\d/.test(u)) out.push(u);
+      else if (k === "st" || k === "st.") out.push(!first && !/^[NSEW]\.$/.test(prev) && (last || ON.test(next)) ? "St" : "St.");
+      else if (k === "dr" || k === "dr.") out.push(!first && !/^[NSEW]\.$/.test(prev) && (last || ON.test(next) || TYPE.test(prev)) ? "Dr" : "Dr.");
+      else if (/^[NSEW]\.?$/.test(u)) out.push(first && !last ? `${u[0]}.` : last && u === "S" && !ROUTE.test(prev) && !TYPE.test(prev) && !/^(?:overpass|bridge)$/.test(prev) ? "St" : WAY[u[0]]); // "CANAL S" is cut off
+      else if (u === "A" && last && !first && prev !== "Avenue") out.push("Ave"); // cut off, too
+      else if (/^avenue$/.test(k) && !last && t.length === i + 2 && /^[A-Z]$/.test(next)) out.push("Avenue"); // Avenue B
+      else if (SIGN[k] && !(first && /^(?:la|us|gen|xiv|ter)$/.test(k) && k !== "gen")) out.push(SIGN[k]);
+      else if (/^\d+(?:st|nd|rd|th)$/.test(k)) out.push(k);
+      else if (/\d/.test(w)) out.push(u);
+      else if (SMALL.test(k) && !first) out.push(k);
+      else out.push(k.replace(/(^|[-'’(])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()).replace(/^Mc([a-z])/, (m, a) => `Mc${a.toUpperCase()}`).replace(/'S$/, "'s"));
+    });
+    return out;
+  }
+  const roads = (s) => String(s || "").replace(/\([^()]*\)/g, " ").replace(/^\s*APPROX\.? LOC\s*:?\s*/i, "").replace(/\s*[/@&]\s*(?=(?:AFTER|BEFORE|NEAR|AT)\b)/gi, " ").split(/\s*[/@&]\s*/).map((x) => road(x.trim())).filter((x) => x.length);
+  const place = (s) => roads(s).map((t) => t.join(" ")).join(" & ");
+  const inFull = (s) => roads(s).map((t) => `${/(?:exit|-ramp|pass|Bridge|bound|High Rise|Twin Span|lane)$/.test(t[t.length - 1]) && !/ after the /.test(t.join(" ")) && !/^(?:The|Westbank|I-\d+|US \d+\w?)$/.test(t[0]) ? "the " : ""}${t.map((w) => FULL[w] || w.replace(/^US 90B$/, "US 90 Business")).join(" ")}`).join(" and ");
+
   // ---------------------------------------------------------------- what's reported on the streets
   // Live: the city's list of 911 calls, the same one its page Streetwise shows (accidents, flooded and closed streets, underpasses under water).
   // Its times are New Orleans' own, written as if they were UTC. Then the state's (511): its open copy is hours old, so only roadwork and closures
@@ -140,12 +182,10 @@ const Traffic = (() => {
   // city's Routewise, once it has this season's.
   const CITY911 = "https://eocgis.nola.gov:6443/arcgis/rest/services/", STATE = "https://maps.dotd.la.gov/gdw/rest/services/Road_Closures/511_Road_Closures/MapServer/1/query", ROUTES = "https://services.arcgis.com/VhMjCzR3cIjEkh7L/arcgis/rest/services/routewise_public/FeatureServer/0/query";
   const KIND = { crash: { color: "#dc2626", sign: "!", key: "crash" }, flood: { color: "#2563eb", sign: "≈", key: "high water" }, closed: { color: "#1c1917", sign: "×", key: "closed" }, work: { color: "#ea580c", sign: "–", key: "roadwork" } };
-  const HR = 3600e3, SMALL = /^(at|and|near|of|the|on|to|in|from|by)$/;
+  const HR = 3600e3;
   const how = {}; // what each source answered, for the test copy
   let reports = [], routes = [], asked = 0, going = null, answered = false; // answered: the city's list came
-  // "ELYSIAN FIELDS AVE (7Y01)/ N CLAIBORNE AVE (5A04)" the way people write it
-  const place = (s) => String(s || "").replace(/\([^()]*\)/g, " ").replace(/\s*[/@&]\s*/g, " & ").replace(/\bI-?\s?(10|510|610|310|12)\b/gi, "I-$1").replace(/\s+/g, " ").trim().split(" ")
-    .map((w) => (/\d/.test(w) || /^(US|LA)$/i.test(w) ? (/^\d+(st|nd|rd|th)$/i.test(w) ? w.toLowerCase() : w.toUpperCase()) : /^[NSEW]$/i.test(w) ? `${w.toUpperCase()}.` : SMALL.test(w.toLowerCase()) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(" ").replace(/^& |( &)+$/g, "").replace(/\b(I-\d+|US \d+) ([NSEW])\./g, (m, a, b) => `${a} ${{ N: "North", S: "South", E: "East", W: "West" }[b]}`);
+  let cityLines = [], sought = 0; // the city's lines for the parades to come (routes: only those of the next day and a half, for the map of crashes), and when it was asked
   const ask = async (url, o) => {
     const r = await fetch(`${url}?${new URLSearchParams({ outSR: "4326", f: "json", ...o })}`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -161,15 +201,15 @@ const Traffic = (() => {
     if (crash.status === "rejected") throw crash.reason;
     const out = [], when = (ms) => { const d = new Date(ms); return time(d.getUTCHours() + d.getUTCMinutes() / 60); };
     for (const [kind, got, say, old] of [["crash", crash, "Crash at", 6], ["flood", flood, "Street flooding at", 12], ["closed", closed, "Street closed at", 24]]) for (const { attributes: a, geometry: g } of got.value || []) {
-      const at = Number(a.TimeCreate) || here, where = place(a.Address) || String(a.CommonName || "");
+      const at = Number(a.TimeCreate) || here, raw = place(a.Address) ? a.Address : a.CommonName, where = place(raw);
       if (!where || here - at > old * HR) continue;
-      out.push({ id: `${kind}-${a.Incident || where}`, kind, live: true, at, lat: g && g.y, lon: g && g.x, text: `${say} ${where}`, small: `Reported ${when(at)}` });
+      out.push({ id: `${kind}-${a.Incident || where}`, kind, live: true, at, lat: g && g.y, lon: g && g.x, text: `${say} ${where}`, said: inFull(raw), small: `Reported ${when(at)}` });
     }
     for (const { attributes: a, geometry: g } of under.value || []) {
       const at = Number(a.reading_time) || here;
       if (here - at > 3 * HR) continue;
-      const where = place(String(a.Site || "").replace(/\s*master.*$/i, ""));
-      out.push({ id: `under-${where}`, kind: "flood", live: true, at, lat: g && g.y, lon: g && g.x, text: `Underpass closed by water: ${where}`, small: `Measured ${when(at)}` });
+      const site = String(a.Site || "").replace(/\s*master.*$/i, ""), where = place(site);
+      out.push({ id: `under-${where}`, kind: "flood", live: true, at, lat: g && g.y, lon: g && g.x, text: `Underpass closed by water: ${where}`, said: `the ${inFull(site)} underpass`, small: `Measured ${when(at)}` });
     }
     return out.map((r) => (r.lat && inMetro(r.lat, r.lon) ? r : { ...r, lat: null })).sort((x, y) => y.at - x.at);
   }
@@ -191,8 +231,12 @@ const Traffic = (() => {
   }
   async function fromRoutes() {
     const from = Date.now() - 6 * HR, got = await ask(ROUTES, { where: `StartTime > TIMESTAMP '${new Date(from).toISOString().slice(0, 19).replace("T", " ")}'`, outFields: "EventName,StartTime" });
-    return got.map(({ attributes: a, geometry: g }) => ({ name: String(a.EventName || ""), at: Number(a.StartTime), d: ((g && g.paths) || []).map((p) => p.map(([x, y]) => [y, x])) })).filter((r) => r.d.length && r.at < Date.now() + 36 * HR);
+    cityLines = got.map(({ attributes: a, geometry: g }) => ({ name: String(a.EventName || ""), at: Number(a.StartTime), d: ((g && g.paths) || []).map((p) => p.map(([x, y]) => [y, x])) })).filter((r) => r.d.length);
+    sought = Date.now();
+    return cityLines.filter((r) => r.at < Date.now() + 36 * HR);
   }
+  // For a day's window opened before this page: whether the city has this season's lines yet, asked at most every half hour
+  const seek = () => (Date.now() - sought < 30 * 60e3 ? Promise.resolve(false) : fromRoutes().then(() => cityLines.length > 0, () => { sought = Date.now(); return false; }));
   const loadReports = () => (Date.now() - asked < 2 * 60e3 ? Promise.resolve() : (going ??= (async () => {
     const [city, state, parade] = await Promise.allSettled([fromCity(), fromState(), fromRoutes()]);
     answered = city.status === "fulfilled";
@@ -217,7 +261,8 @@ const Traffic = (() => {
     .tw-back { position: fixed; inset: 0; background: rgba(0,0,0,.5); }
     .tw-wrap { position: relative; min-height: 100%; display: flex; align-items: flex-start; justify-content: center; padding: 8px; }
     .tw-panel { position: relative; width: 100%; max-width: 512px; box-sizing: border-box; padding: 14px 16px 18px; border-radius: 16px; background: #fff; color: #1c1917; box-shadow: 0 20px 45px rgba(0,0,0,.35); }
-    .tw-x { position: absolute; z-index: 5; top: 8px; right: 8px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: #f5f5f4; color: #292524; font-family: inherit; font-size: 24px; font-weight: 700; line-height: 1; cursor: pointer; }
+    /* It stays in the corner however far the page scrolls (Adam, 2026-12-31, 8:31 AM), above everything else, and takes no room of its own */
+    .tw-x { position: sticky; z-index: 12; top: 8px; float: right; margin: -6px -8px -34px 0; box-shadow: 0 0 0 3px rgba(255,255,255,.92); width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: #f5f5f4; color: #292524; font-family: inherit; font-size: 24px; font-weight: 700; line-height: 1; cursor: pointer; }
     .tw-x:hover { background: #e7e5e4; }
     .tw-head { position: relative; margin: -14px -16px 0; padding: 14px 16px 0; border-radius: 16px 16px 0 0; background: #fff; }
     /* With Claudia in it, it stays at the top of the screen, and she with it, as in a day's window (Adam, 2026-12-30, 10:56 PM). Held and
@@ -290,6 +335,7 @@ const Traffic = (() => {
     .tw-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 46px; margin-top: 11px; padding: 8px 14px; border: 0; border-radius: 12px; background: #065f46; color: #fff; font-family: inherit; font-size: 15.5px; font-weight: 700; line-height: 1.25; cursor: pointer; text-decoration: none; box-sizing: border-box; }
     .tw-btn:hover { background: #047857; }
     .tw-more { min-height: 40px; margin-top: 4px; padding: 0; border: 0; background: none; color: #065f46; font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1.3; text-decoration: underline; cursor: pointer; }
+    .tw-list .tw-more { min-height: 38px; margin: -4px 0 -7px; } /* a parade's map */
     .tw-clean { border: 1px solid #e7e5e4; border-radius: 13px; overflow: hidden; font-size: 14.5px; line-height: 1.4; } .tw-clean p { margin: 0; padding: 9px 12px; } .tw-clean p + p { border-top: 1px solid #e7e5e4; } .tw-clean b { display: block; } .tw-clean .soon { background: #fef3c7; }
     .tw-foot { margin: 9px 0 0; font-size: 13px; line-height: 1.45; color: #57534e; } .tw-foot a, .tw-by a { color: #065f46; text-decoration: underline; }
     .tw-by { margin: 18px 0 0; padding-top: 10px; border-top: 1px solid #e7e5e4; font-size: 11.5px; line-height: 1.5; color: #78716c; }
@@ -297,40 +343,44 @@ const Traffic = (() => {
     .tw-spot::before { content: ""; position: absolute; inset: -12px; }
     .tw-here { left: -13px; top: -26px; font-size: 24px; line-height: 1; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.6)); }
     /* The whole-screen map */
-    #tw-big { position: fixed; inset: 0; z-index: 75; display: flex; flex-direction: column; background: #fff; }
-    #tw-big[hidden] { display: none; }
+    .tw-whole { position: fixed; inset: 0; z-index: 75; display: flex; flex-direction: column; background: #fff; }
+    .tw-whole[hidden] { display: none; }
+    .tw-top p { flex: 1; min-width: 0; margin: 0; padding: 0 4px; font-size: 16px; font-weight: 700; line-height: 1.25; }
+    .tw-small { margin-top: 5px !important; font-size: 12.5px; color: #57534e; }
+    .tw-end { left: 0; top: 0; transform: translate(-50%, -50%); padding: 3px 8px 4px; border-radius: 999px; background: #15803d; border: 2px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.5); color: #fff; font: 700 12px/1.2 system-ui, sans-serif; white-space: nowrap; } .tw-end.last { background: #44403c; }
     .tw-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #581c87; color: #fff; }
     .tw-tabs { flex: 1; display: flex; gap: 5px; min-width: 0; }
     .tw-tabs button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 4px 3px; border: 0; border-radius: 11px; background: rgba(255,255,255,.14); color: #fff; font-family: inherit; font-size: clamp(11.5px, 3.3vw, 14px); font-weight: 700; line-height: 1.15; cursor: pointer; }
     .tw-tabs button[aria-selected="true"] { background: #ffc72c; color: #3b0764; }
-    .tw-top .tw-x { position: static; flex: none; background: rgba(255,255,255,.16); color: #fff; }
+    .tw-top .tw-x { position: static; float: none; margin: 0; box-shadow: none; flex: none; background: rgba(255,255,255,.16); color: #fff; }
     .tw-full { position: relative; flex: 1; min-height: 0; } .tw-full > * { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
     .tw-wait { display: grid; place-items: center; padding: 24px; box-sizing: border-box; text-align: center; color: #57534e; font-size: 15px; }
     .tw-under { flex: none; max-height: 34vh; overflow-y: auto; padding: 9px 12px calc(10px + env(safe-area-inset-bottom)); font-size: 13.5px; line-height: 1.4; box-shadow: 0 -2px 10px rgba(0,0,0,.14); z-index: 2; }
     .tw-again { padding: 6px 0; border: 0; background: none; color: #065f46; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
     .tw-under p { margin: 0; } .tw-under .tw-play { margin-top: 0; }
     .tw-key { display: flex; flex-wrap: wrap; gap: 4px 13px; } .tw-key span { display: inline-flex; align-items: center; gap: 5px; } .tw-key i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); } .tw-key .bar { width: 18px; height: 5px; border-radius: 3px; }
-    @media (min-width: 640px) { .tw-wrap { padding: 24px; } .tw-panel { padding: 20px 24px 22px; } .tw-head { margin: -20px -24px 0; padding: 20px 24px 0; } .tw-map { height: 280px; } .tw-strip { margin: 0 -24px; padding: 2px 24px 5px; scroll-padding: 0 24px; } }
+    @media (min-width: 640px) { .tw-wrap { padding: 24px; } .tw-panel { padding: 20px 24px 22px; } .tw-x { margin: -12px -16px -28px 0; } .tw-head { margin: -20px -24px 0; padding: 20px 24px 0; } .tw-map { height: 280px; } .tw-strip { margin: 0 -24px; padding: 2px 24px 5px; scroll-padding: 0 24px; } }
     @media (hover: hover) and (pointer: fine) { .tw-strip { margin: 0; padding: 2px 1px 5px; scroll-padding: 0; } } /* a mouse has its arrows, at the ends of the row */
     @media (prefers-reduced-motion: reduce) { .tw-strip.look button { animation: none; } }
     /* Computers: weather and radar on the left, the streets on the right */
     @media (min-width: 1000px) { .tw-panel { max-width: 1040px; } .tw-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 30px; } .tw-map { height: 320px; } }`;
   const PLAY = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.500 3v14a.8.8 0 0 0 1.200.7l11-7a.8.8 0 0 0 0-1.400l-11-7A.8.8 0 0 0 5.500 3z"/></svg>', PAUSE = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="4.500" height="14" rx="1.200"/><rect x="11.500" y="3" width="4.500" height="14" rx="1.200"/></svg>';
-  const list = (rows, none) => (rows.length ? `<ul class="tw-list">${rows.map((r) => `<li class="${r.hot ? "hot" : ""}" data-m="${escapeHtml(r.mark)}"><i style="--c:${r.color}"></i><div>${escapeHtml(r.text)}${r.small ? `<small>${escapeHtml(r.small)}</small>` : ""}</div></li>`).join("")}</ul>` : `<p class="tw-note">${none}</p>`);
+  const list = (rows, none) => (rows.length ? `<ul class="tw-list">${rows.map((r) => `<li class="${r.hot ? "hot" : ""}" data-m="${escapeHtml(r.mark)}"><i style="--c:${r.color}"></i><div>${escapeHtml(r.text)}${r.small ? `<small>${escapeHtml(r.small)}</small>` : ""}${r.map ? `<button type="button" class="tw-more" data-route="${escapeHtml(r.map)}">Map of the route${r.maps ? "s" : ""}</button>` : ""}</div></li>`).join("")}</ul>` : `<p class="tw-note">${none}</p>`);
 
   let up = false, focus = null, timer = 0, maps = [], drawn = ""; // drawn: the weather part as it's on the page
   let came = {}; // which of them have answered since the page was opened, well or not
   const sources = () => ({ reports: loadReports(), calendar: typeof Redesign !== "undefined" && Redesign.figuresReady ? Redesign.figuresReady() : null, weather: typeof Weather !== "undefined" ? Weather.load().then(() => Weather.loadNow()) : null });
   const ready = () => Promise.allSettled(Object.values(sources()));
+  function css() { if (!$("tw-css")) { const st = document.createElement("style"); st.id = "tw-css"; st.textContent = CSS; document.head.appendChild(st); } }
   function open() {
     const m = $("traffic-modal");
     if (!m || up) return;
-    if (!$("tw-css")) { const st = document.createElement("style"); st.id = "tw-css"; st.textContent = CSS; document.head.appendChild(st); }
+    css();
     up = true;
     came = {};
     focus = document.activeElement;
     m.innerHTML = `<div class="tw-back" data-tw="close"></div><div class="tw-wrap" data-tw="close"><div class="tw-panel">
-      <header class="tw-head"><button type="button" class="tw-x" data-tw="close" aria-label="Close">×</button><h2 id="traffic-title">Traffic &amp; Weather</h2><p class="tw-sub"></p><button type="button" class="tw-ask" data-tw="ask" hidden><u aria-hidden="true">⛅</u><span>Want another day's forecast? ${T} any day below.</span></button><div class="tw-hear"></div></header><div class="tw-up" role="status"></div>
+      <button type="button" class="tw-x" data-tw="close" aria-label="Close">×</button><header class="tw-head"><h2 id="traffic-title">Traffic &amp; Weather</h2><p class="tw-sub"></p><button type="button" class="tw-ask" data-tw="ask" hidden><u aria-hidden="true">⛅</u><span>Want another day's forecast? ${T} any day below.</span></button><div class="tw-hear"></div></header><div class="tw-up" role="status"></div>
       <div class="tw-cols"><div><section class="tw-s" data-part="weather"></section><section class="tw-s" data-part="radar"></section></div>
       <div><section class="tw-s" data-part="roads"></section><section class="tw-s" data-part="parades"></section><section class="tw-s" data-part="clean"></section></div></div><p class="tw-by"></p></div></div>`;
     m.querySelector('[data-part="radar"]').innerHTML = `<h3>Radar <span></span></h3><div class="tw-map"></div>${playBar()}`;
@@ -348,8 +398,8 @@ const Traffic = (() => {
     document.dispatchEvent(new CustomEvent("day-window", { detail: { traffic: true } })); // Claudia may read it (assets/guide.js)
   }
   function close() {
-    if (!up) return false;
     if (big) { closeMap(); return true; }
+    if (!up) return false;
     up = false;
     shutDay();
     clearInterval(timer);
@@ -381,14 +431,21 @@ const Traffic = (() => {
     const R = m.querySelector('[data-part="roads"]');
     R.querySelector("h3 span").textContent = reportsAge();
     R.querySelector(".tw-reports").innerHTML = reportsHtml();
-    const P = parades(c).slice(0, 5);
-    at("parades").innerHTML = `<h3>Parades <span>the next three weeks</span></h3>${list(P.map((p, i) => ({ mark: `p${i}`, color: p.near ? "#dc2626" : "#f59e0b", hot: p.i <= 1, text: `${p.name}: ${p.i <= 1 ? dayWord(p.key, c) : short(p.key)}${p.when ? `, ${p.when}` : ""}`, small: `${p.where}${p.walk ? " · traffic stops as it passes" : ` · no parking on the route from ${p.clear === null ? "two hours before" : time(p.clear)}`}` })), has.calendar || P.length ? "None on the calendar." : came.calendar ? "The calendar couldn't be loaded." : "Looking at the calendar…")}`;
+    const P = parades(c).slice(0, 6);
+    at("parades").innerHTML = `<h3>Parades <span>the next three weeks</span></h3>${list(P.map((p, i) => ({ mark: `p${i}`, color: p.near ? "#dc2626" : "#f59e0b", hot: p.i <= 1, text: `${p.name}: ${p.i <= 1 ? dayWord(p.key, c) : short(p.key)}${p.when ? `, ${p.when}` : ""}`, small: `${p.where}${p.walk ? " · traffic stops as it passes" : ` · ${noParking(p)}`}`, map: p.routes.length ? p.id : "", maps: p.many })), has.calendar || P.length ? "None on the calendar." : came.calendar ? "The calendar couldn't be loaded." : "Looking at the calendar…")}`;
     const S = cleaning(c);
     at("clean").innerHTML = `<h3>Street cleaning <span>8 AM to noon, cars get towed</span></h3><div class="tw-clean">${S.map((s) => `<p class="${s.soon ? "soon" : ""}" data-wd="${s.wd}"><b>${DAY[s.wd]}s${s.key === c.key ? " (today)" : s.key === after(c.key) ? " (tomorrow)" : ""}</b>${escapeHtml(join(s.streets))}</p>`).join("")}</div>
       <p class="tw-foot">Meters run Monday to Saturday, 8 AM to 7 PM. Most other spots in the Quarter: two hours without a permit, 7 AM to 7 PM. <a href="https://nola.gov/find-parking-rules/" target="_blank" rel="noopener">Parking rules</a></p>`;
     at("clean").querySelector(".tw-clean").insertAdjacentHTML("afterend", '<button type="button" class="tw-more" data-tw="streets">See these streets on the map</button>');
     if (up) setTimeout(() => document.dispatchEvent(new CustomEvent("traffic-drawn")), 0); // Claudia may be marking something there (assets/guide.js)
     m.querySelector(".tw-by").innerHTML = `Weather: <a href="https://www.weather.gov/lix/" target="_blank" rel="noopener">National Weather Service</a>. Radar: <a href="https://radar.weather.gov/" target="_blank" rel="noopener">National Weather Service</a>, with NOAA's forecast of it. Traffic: <a href="https://511la.org/" target="_blank" rel="noopener">Louisiana 511</a>. Street flooding and accidents from 911 calls: the city's <a href="https://streetwise.nola.gov/" target="_blank" rel="noopener">Streetwise</a>. Closures for events: <a href="https://ready.nola.gov/" target="_blank" rel="noopener">NOLA Ready</a>.`;
+  }
+  const noParking = (p) => `no parking on the route${p.many ? "s" : ""} from ${p.clear === null ? "two hours before" : time(p.clear)}${p.missing && !p.routes.length ? "; the route isn't out yet" : ""}`;
+  // The same for a listing's card in a day's window (assets/app.js): the way to the map, and from when there's no parking. Nothing for a day gone by
+  function routeHtml(ev, key) {
+    const L = typeof Routes === "undefined" ? [] : paradesOf(ev, key).filter((p) => !p.walk);
+    if (L.some((p) => p.missing) && !L.some((p) => p.routes.length)) seek().then((some) => { if (some) document.querySelectorAll("[data-route-of]").forEach((e) => { if (e.dataset.routeOf === L[0].id) e.outerHTML = routeHtml(ev, key); }); }); // the city may have it by now
+    return L.length ? `<span data-route-of="${escapeHtml(L[0].id)}">${L.map((p) => `<span class="mt-1 flex items-baseline justify-between gap-2 text-sm">${p.routes.length ? `<button type="button" data-route="${escapeHtml(p.id)}" class="text-left font-semibold text-emerald-800 underline">${L.length > 1 ? `${escapeHtml(p.name.replace(/ \(.*$/, ""))}: map` : `Map of the route${p.many ? "s" : ""}`}</button>` : `<span class="text-xs text-stone-500">${L.length > 1 ? escapeHtml(p.name.replace(/ \(.*$/, "")) : p.missing ? "The route isn't out yet" : ""}</span>`}<span class="shrink-0 text-xs text-stone-600">No parking there from ${p.clear === null ? "two hours before" : time(p.clear)}</span></span>`).join("")}</span>` : "";
   }
   // Hour by hour. cur: the hour it is now, if it's in there
   const hoursHtml = (list, cur) => `<div class="tw-hours" tabindex="0" aria-label="Hour by hour">${list.map((x) => `<div class="${(x.pop || 0) >= 40 ? "r" : ""}${night({ key: x.key, h: x.hour, m: 0 }) ? " n" : ""}" data-h="${x.key} ${x.hour}">${x === cur ? "Now" : `${((x.hour + 11) % 12) + 1}${x.hour < 12 ? "a" : "p"}`}<u>${icon(x)}</u>${Math.round(x.temp)}°<i>${(x.pop || 0) >= 10 ? `${Math.round(x.pop)}%` : ""}</i></div>`).join("")}</div>`;
@@ -453,7 +510,7 @@ const Traffic = (() => {
     return L.length ? `<div class="tw-days"><p>${T} a day for its forecast</p><button type="button" class="tw-go back" data-tw="back" aria-label="Earlier days" hidden>‹</button><div class="tw-strip">${L.join("")}</div><button type="button" class="tw-go on" data-tw="on" aria-label="Later days">›</button></div>` : "";
   }
   // The arrows for a mouse: one at each end, as long as there's more that way
-  function ends(strip) {
+  function arrows(strip) {
     const [a, b] = strip.parentElement.querySelectorAll(".tw-go"), set = () => { a.hidden = strip.scrollLeft < 4; b.hidden = strip.scrollLeft > strip.scrollWidth - strip.clientWidth - 4; };
     strip.addEventListener("scroll", set, { passive: true });
     set();
@@ -469,7 +526,7 @@ const Traffic = (() => {
       slid = Date.now();
       if (!calm()) { strip.scrollLeft = 150; requestAnimationFrame(() => strip.scrollTo({ left: 0, behavior: "smooth" })); }
     }
-    ends(strip);
+    arrows(strip);
   }
   // The line at the top of the page brings the row into view
   function toDays() {
@@ -506,7 +563,7 @@ const Traffic = (() => {
     if (!m || dayKey) return;
     dayKey = key;
     m.innerHTML = `<div class="tw-back" data-tw="shut"></div><div class="tw-wrap tw-mid" data-tw="shut"><div class="tw-panel tw-one">
-      <header class="tw-head"><button type="button" class="tw-x" data-tw="shut" aria-label="Close this day">×</button><h2 id="twday-title">${DAY[weekday(key)]}, ${date(key)}</h2><p class="tw-sub">${escapeHtml(dayName(key, c))}</p><div class="tw-hear"></div></header><div class="tw-day">${dayHtml(key, c)}</div></div></div>`;
+      <button type="button" class="tw-x" data-tw="shut" aria-label="Close this day">×</button><header class="tw-head"><h2 id="twday-title">${DAY[weekday(key)]}, ${date(key)}</h2><p class="tw-sub">${escapeHtml(dayName(key, c))}</p><div class="tw-hear"></div></header><div class="tw-day">${dayHtml(key, c)}</div></div></div>`;
     m.classList.remove("hidden");
     m.scrollTop = 0;
     const strip = m.querySelector(".tw-hours"), at = strip && key !== c.key ? [...strip.children][3] : null; // it starts at 8 AM; a swipe brings the early hours
@@ -727,6 +784,7 @@ const Traffic = (() => {
     if (!w) {
       w = document.createElement("div");
       w.id = "tw-big";
+      w.className = "tw-whole";
       w.setAttribute("role", "dialog");
       w.setAttribute("aria-modal", "true");
       w.setAttribute("aria-label", "Live traffic map");
@@ -793,6 +851,44 @@ const Traffic = (() => {
       ready().then(() => { if (big && big.tab === "roads") { big.it.fresh(); key(); } });
     }
   }
+  // A parade's route on a map of its own, from the page's list or a day's window: the line, where it starts and ends, the market, and under it from when
+  // there's no parking and how sure the route is
+  function openRoute(id) {
+    const [key] = id.split("|"), F = Redesign.figures(), p = F.day(key).items.flatMap(({ ev }) => paradesOf(ev, key)).find((x) => x.id === id);
+    if (!p || !p.routes.length || big) return;
+    css();
+    let w = $("tw-route");
+    if (!w) {
+      w = document.createElement("div");
+      w.id = "tw-route";
+      w.className = "tw-whole";
+      w.setAttribute("role", "dialog");
+      w.setAttribute("aria-modal", "true");
+      w.innerHTML = '<div class="tw-top"><p></p><button type="button" class="tw-x" aria-label="Close the map">×</button></div><div class="tw-full"></div><div class="tw-under"></div>';
+      w.querySelector(".tw-x").addEventListener("click", closeMap);
+      document.body.appendChild(w);
+    }
+    const c = clock(), many = p.many, name = `${many ? "Routes" : "Route"} of ${called(p)}`;
+    w.setAttribute("aria-label", name);
+    w.querySelector(".tw-top p").textContent = name;
+    w.querySelector(".tw-under").innerHTML = `<p><b>${escapeHtml(upper(dayWord(p.key, c)))}${escapeHtml(atTime(p) || (p.when ? `, ${p.when}` : ""))}.</b> Don't park along ${many ? "these routes" : "this route"} from ${p.clear === null ? "two hours before it starts" : time(p.clear)}. The signs on the street have the last word, and some start earlier.</p><p class="tw-small">${escapeHtml(Routes.note(p.routes))}</p>`;
+    w.hidden = false;
+    const full = w.querySelector(".tw-full"), el = document.createElement("div"), d = p.routes.flatMap((r) => r.d), all = d.flat();
+    full.innerHTML = "";
+    full.appendChild(el);
+    const map = TileMap.make(el, { base: STREETS, lat: all[0][0], lon: all[0][1], zoom: 14, min: 9, max: 18, live: true, label: name });
+    map.lines([{ d, color: "#fff", width: 9, opacity: 0.85 }, { d, color: "#a21caf", width: 5.5 }]);
+    map.pins([{ id: "market", ...MARKET, html: '<span class="tw-here" aria-hidden="true">⚜️</span>', z: 1 }, ...ends(p.routes)]);
+    map.show([...all, [MARKET.lat, MARKET.lon]], 44);
+    big = { w, tab: "route", it: { end: () => map.end(), map }, back: document.activeElement };
+    w.querySelector(".tw-x").focus({ preventScroll: true });
+  }
+  // Where they start and end, each corner once: the krewes that share a corner share its sign
+  function ends(L) {
+    const out = [];
+    for (const r of L) for (const [word, [lat, lon]] of [["Start", r.d[0][0]], ["End", r.d[r.d.length - 1].at(-1)]]) if (!out.some((x) => x.word === word && Math.hypot((x.lat - lat) * 69, (x.lon - lon) * 59.8) < 0.12)) out.push({ id: `${word}${out.length}`, word, lat, lon, z: word === "Start" ? 3 : 2, html: `<span class="tw-end${word === "End" ? " last" : ""}">${word}</span>` });
+    return out;
+  }
   function closeMap() {
     if (!big) return;
     const { it, w, back } = big;
@@ -826,15 +922,28 @@ const Traffic = (() => {
       if (late || next) add(`Tomorrow${td ? `, the high is ${Math.round(td.hi)}, and` : ":"} ${next ? next.charAt(0).toLowerCase() + next.slice(1) : "it looks dry"}.`, `${W}[data-day="${tom}"]`);
     } else add("I couldn't get the weather just now.", `${W}.tw-note`);
     // Then down the page: the roads, the parades, the street cleaning
-    const live = reports.filter((r) => r.live), of = (k) => live.filter((r) => r.kind === k), where = (r) => `${r.text.replace(/^(Crash|Street flooding|Street closed) at |^Underpass closed by water: /, "")}${close2(r) ? ", close to the market" : ""}`;
-    const some = (l, one, many) => (l.length === 1 ? `There's one ${one} in the city, at ${where(l[0])}.` : l.length > 3 ? `There are ${l.length} ${many} in the city, the latest at ${where(l[0])}.` : `There are ${l.length} ${many} in the city: ${l.map((r, i) => `${i === l.length - 1 ? "and " : ""}one at ${where(r)}`).join(", ")}.`);
+    const live = reports.filter((r) => r.live), of = (k) => live.filter((r) => r.kind === k), where = (r) => `${r.said || r.text.replace(/^(Crash|Street flooding|Street closed) at |^Underpass closed by water: /, "")}${close2(r) ? ", close to the market" : ""}`;
+    // Each kind in words of its own, and "one …, another …, and a third …", so that a list doesn't sound like one (Adam, 2026-12-31, 8:04 AM: "please use
+    // synonyms whenever the text might become repetitive")
+    const spotsIn = (l, first, next) => l.map((r, i) => `${i && i === l.length - 1 ? "and " : ""}${i ? next[i - 1] || next[0] : first} ${where(r)}`).join(", ");
+    const SAY = {
+      crash: (l) => (l.length === 1 ? `There's one crash reported in the city, at ${where(l[0])}.` : l.length > 3 ? `There are ${l.length} crashes reported in the city, the latest at ${where(l[0])}.` : `There are ${l.length} crashes reported in the city: ${spotsIn(l, "one at", ["another at", "a third at"])}.`),
+      flood: (l) => (l.length === 1 ? `High water is reported in one spot, at ${where(l[0])}.` : l.length > 3 ? `High water is reported in ${l.length} spots, most recently at ${where(l[0])}.` : `High water is reported in ${l.length} spots: ${spotsIn(l, "at", ["at", "at"])}.`),
+      closed: (l) => (l.length === 1 ? `One street is closed, at ${where(l[0])}.` : l.length > 3 ? `${l.length} streets are closed, the last of them at ${where(l[0])}.` : `${l.length} streets are closed: ${spotsIn(l, "at", ["at", "at"])}.`),
+    };
     const right = (t) => (eve ? `Right now, ${t.charAt(0).toLowerCase()}${t.slice(1)}` : t), spots = (l) => (m) => { const e = l.slice(0, l.length > 3 ? 1 : 3).map((r) => m.querySelector(`${R}[data-m="r${reports.indexOf(r)}"]`)).filter(Boolean); return e.length ? e : [m.querySelector(`${R}h3`)]; };
     if (!asked || !answered) add("I couldn't get the city's traffic reports just now, but the live map on this page shows how the roads are moving.", `${R}.tw-btn`);
     else if (!live.length) add("On the roads, no crashes, flooding or closed streets are reported in the city right now.", `${R}.tw-note`);
-    else for (const [k, one, many] of [["crash", "crash reported", "crashes reported"], ["flood", "report of high water", "reports of high water"], ["closed", "closed street", "closed streets"]]) if (of(k).length) add(right(some(of(k), one, many)), spots(of(k)));
-    const all = parades(c), P = all.map((p, i) => ({ ...p, at2: `[data-part="parades"] [data-m="p${i}"]` })).filter((p) => !p.walk), soon = P.filter((p) => p.i <= 1), called = (n) => { const m = /\(([^()]*parade)\)/i.exec(n); return m ? `the ${m[1]}` : / parades?$/i.test(n) && !/^the /i.test(n) ? `the ${n}` : n; };
-    for (const p of soon) add(`${upper(called(p.name))} rolls ${dayWord(p.key, c)}${p.at === null ? "" : ` at ${p.when}`}, with no parking on its route from ${p.clear === null ? "two hours before" : time(p.clear)}.`, p.at2);
-    if (!soon.length && P[0]) add(`The next parade is ${called(P[0].name)}, on ${DAY[weekday(P[0].key)]}, ${date(P[0].key)}${P[0].at === null ? "" : ` at ${P[0].when}`}.`, P[0].at2);
+    else for (const k of Object.keys(SAY)) if (of(k).length) add(right(SAY[k](of(k))), spots(of(k)));
+    // Whenever a parade comes up, from when not to park along its route (Adam, 2026-12-31, 7:46 AM); several in a row each in words of their own
+    const all = parades(c), P = all.map((p, i) => ({ ...p, at2: `[data-part="parades"] [data-m="p${i}"]` })).filter((p) => !p.walk), soon = P.filter((p) => p.i <= 1);
+    const from = (p) => (p.clear === null ? "two hours before" : time(p.clear)), its = (p) => (p.many ? "their routes" : "its route"), go = (p, one, many) => (p.many ? many : one);
+    soon.forEach((p, i) => add(rolling(p, c) ? `${upper(called(p))} ${go(p, "is", "are")} rolling right now, so there's no parking on ${its(p)}.` : [
+      () => `${upper(called(p))} ${go(p, "rolls", "roll")} ${dayWord(p.key, c)}${atTime(p)}, with no parking on ${its(p)} from ${from(p)}.`,
+      () => `${upper(called(p))} ${go(p, "sets", "set")} off ${dayWord(p.key, c)}${atTime(p)}. Keep your car off ${its(p)} from ${from(p)} on.`,
+      () => `Then ${go(p, "comes", "come")} ${called(p)}, ${dayWord(p.key, c)}${atTime(p)}, so don't park along ${its(p)} from ${from(p)} on.`,
+    ][i % 3](), p.at2));
+    if (!soon.length && P[0]) add(`The next ${go(P[0], "parade is", "parades are")} ${called(P[0])}, on ${DAY[weekday(P[0].key)]}, ${date(P[0].key)}${atTime(P[0])}. Don't park along ${its(P[0])} from ${from(P[0])} on that day.`, P[0].at2);
     const s = cleaning(c)[0];
     if (s) add(s.soon ? `Street cleaning is ${s.key === c.key ? (c.h >= 8 ? "going on until noon" : "today from 8 AM to noon") : "tomorrow from 8 AM to noon"}, so don't park on ${join(s.streets)}. Cars get towed.` : `The next street cleaning is ${DAY[s.wd]} morning.`, `.tw-clean [data-wd="${s.wd}"]`);
     return L;
@@ -848,9 +957,11 @@ const Traffic = (() => {
     if (what === "close") { if (e.target === b) close(); } else if (what === "day") openDay(b.dataset.day); else if (what === "ask") toDays(); else if (what === "back" || what === "on") modal.querySelector(".tw-strip").scrollBy({ left: (what === "on" ? 1 : -1) * 252, behavior: calm() ? "auto" : "smooth" }); else if (what === "map") openMap("speeds"); else if (what === "streets") openMap("clean"); else if (what === "all") { all = true; modal.querySelector(".tw-reports").innerHTML = reportsHtml(); }
   });
   if ($("twday-modal")) $("twday-modal").addEventListener("click", (e) => { const b = e.target.closest("[data-tw]"); if (b && b.dataset.tw === "shut" && e.target === b) shutDay(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (big || up)) { e.stopImmediatePropagation(); if (!shutDay()) close(); } }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && (big || up)) { e.stopImmediatePropagation(); if (big || !shutDay()) close(); } }, true);
+  // The way to a parade's map, wherever it stands: a day's card would fold or unfold with the tap otherwise
+  document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-route]"); if (b) { e.preventDefault(); e.stopPropagation(); openRoute(b.dataset.route); } }, true);
   // The floating window's numbers: when the calendar's own weather has come, then every ten minutes while somebody looks
   const news = () => { if (typeof Weather !== "undefined" && !document.hidden) Weather.load().then(() => { tell(); return Weather.loadNow(); }).then(tell, () => {}); };
   if (modal) { news(); setInterval(news, 10 * 60 * 1000); document.addEventListener("visibilitychange", news); }
-  return { open, close, face, ready, rows, dayRows, spoken, dayText, _openDay: openDay, _shutDay: shutDay, _headsUp: headsUp, _clock: clock, _cleaning: cleaning, _parades: parades, _place: place, _reports: () => ({ reports, routes, answered, asked }), _set: (o) => { if (o.reports) { reports = o.reports; answered = true; asked = Date.now(); } }, _how: () => ({ ...how, weather: typeof Weather !== "undefined" && Weather.now() ? Weather.now().station : "no report from the airport" }), _pretend: (o) => { pretend = o; tell(); }, _big: () => big, _draw: () => up && draw() };
+  return { open, close, face, ready, routeHtml, _openRoute: openRoute, _paradesOf: paradesOf, rows, dayRows, spoken, dayText, _openDay: openDay, _shutDay: shutDay, _headsUp: headsUp, _clock: clock, _cleaning: cleaning, _parades: parades, _place: place, _inFull: inFull, _reports: () => ({ reports, routes, answered, asked }), _set: (o) => { if (o.reports) { reports = o.reports; answered = true; asked = Date.now(); } }, _how: () => ({ ...how, weather: typeof Weather !== "undefined" && Weather.now() ? Weather.now().station : "no report from the airport" }), _pretend: (o) => { pretend = o; tell(); }, _big: () => big, _draw: () => up && draw() };
 })();

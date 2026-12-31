@@ -256,7 +256,8 @@ const Faq = (() => {
     const L = [`${form === "parades" ? `Parades ${where}` : form === "conventions" ? `The larger conventions ${where}` : form ? `${cap(NONE[form])} ${where}` : `The biggest events ${where}`}${some.length < 2 ? "" : inOrder ? ", in order" : ", biggest first"}:`, some.map((e) => `• ${eventLine(e)}`).join("\n")];
     if (small) L.push(small);
     if (all.length > some.length) L.push(`There ${all.length - some.length === 1 ? "is 1 more" : `are ${all.length - some.length} more`} on the calendar.`);
-    L.push(tapWords("Those are the people attending. Tap any day to see how many are expected at the market."));
+    if (form === "parades") L.push("Don't park along a parade's route from two hours before it starts.");
+    L.push(tapWords(`Those are the people attending. Tap any day to see how many are expected at the market${form === "parades" ? ", and a map of the parade's route" : ""}.`));
     return L.join("\n");
   }
   function smaller(F, keys) { // "+ 6 smaller meetings", day by day
@@ -301,7 +302,7 @@ const Faq = (() => {
       // To iPhone users, the reasons always include this one (Adam, 2026-12-30)
       + (IPHONE ? "\nIt also keeps your reports and settings saved. In the browser, iPhones can erase them after about a week without a visit." : "")],
     // The new parts of January 2027 (Adam, 2026-12-30: "Yes to the new FAQ's")
-    claudia: ["Who is Claudia?", "She's an AI pop-star character by anabology, who lets anyone use her for free. In this app, she reads things aloud.\nTap her on the calendar, then tap a day to hear about its crowds. Tap her again to ask a question. She also reads the FAQ's, your answers, and the traffic and weather.\nTo quiet her, tap the speaker on her picture. Her voice is made on your own device, so nothing you hear is sent anywhere."],
+    claudia: ["Who is Claudia?", "She's an AI pop-star character by anabology, who lets anyone use her for free. In this app, she reads things aloud.\nTap her on the calendar, then tap a day to hear about its crowds. Tap her again to ask a question. She also reads the FAQ's, your answers, and the traffic and weather.\nTap the speaker on her picture to mute her. She stays muted, on your next visit too, until you tap it again or ask to hear something.\nHer voice is made on your own device, so nothing you hear is sent anywhere."],
     traffic: ["Where can I see traffic, the radar and street cleaning?", "Tap the little moving street on the calendar. It opens Traffic & Weather: the weather hour by hour, a forecast for each of the next 13 days, the radar with its forecast for the next 6 or 24 hours, crashes and closed streets, a live traffic map, the next parades, and street cleaning near the market."],
     music: ["What does the music note do?", "It plays WWOZ 90.7 FM, New Orleans' community radio, live. Tap it to turn the music on, and tap it again to turn it off.\nThe music goes quiet while Claudia speaks, and it stops when you leave the app. It uses about 1 MB of data a minute."],
     updates: ["How often is the calendar updated?", "The events are updated twice a month: on the Monday closest to the 15th, and on the last Monday, when a new month comes out.\nThe weather is refreshed whenever you open the app."],

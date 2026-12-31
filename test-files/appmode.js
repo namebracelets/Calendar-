@@ -30,6 +30,8 @@ const AppMode = (() => {
     const keep = {};
     for (const k of KEEP) { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; }
     if (keep["fm:outbox"] && keep["fm:outbox"].length > 2000) delete keep["fm:outbox"]; // a long queue stays in the browser
+    const c = parse(localStorage.getItem("fm:claudia"));
+    if (c) keep["fm:claudia"] = JSON.stringify({ hi: c.hi, events: c.events, sales: c.sales, on: c.on }); // that they've met, and whether she's on or muted; not what the device holds of her
     const versions = [];
     const answers = Object.values(parse(localStorage.getItem("fm:answers"), {}) || {}).filter((x) => x && /^\d{4}-\d\d-\d\d$/.test(x.date)).map((x) => {
       let vi = versions.indexOf(x.version);
@@ -42,7 +44,7 @@ const AppMode = (() => {
   function unpack(text) {
     const o = parse(text);
     if (!o || typeof o.k !== "object") return false;
-    for (const [k, v] of Object.entries(o.k)) if (KEEP.includes(k) && typeof v === "string") localStorage.setItem(k, v);
+    for (const [k, v] of Object.entries(o.k)) if ((KEEP.includes(k) || k === "fm:claudia") && typeof v === "string") localStorage.setItem(k, v);
     const vid = parse(o.k["fm:vendorId"], o.k["fm:vendorId"] || null), answers = {};
     for (const row of String(o.a || "").split(",")) {
       const [d, a, t, vi, at] = row.split("|");
@@ -104,12 +106,12 @@ const AppMode = (() => {
   const SHARE_CSS = `#share-app-win { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 12px; }
     #share-app-win[hidden] { display: none; }
     #share-app-win .saw-back { position: absolute; inset: 0; background: rgba(0,0,0,.5); }
-    #share-app-win .saw-box { position: relative; width: 100%; max-width: 380px; max-height: calc(100% - 8px); overflow-y: auto; background: #fff; border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,.35); padding: 16px 18px; text-align: center; }
-    #share-app-win h2 { margin: 4px 44px 12px; font-size: 20px; line-height: 1.25; font-weight: 700; color: #1c1917; }
+    #share-app-win .saw-box { position: relative; width: 100%; max-width: 380px; max-height: calc(100% - 8px); overflow-y: auto; background: #fff; border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,.35); padding: 0 18px 16px; text-align: center; }
+    #share-app-win h2 { margin: 20px 44px 12px; font-size: 20px; line-height: 1.25; font-weight: 700; color: #1c1917; }
     #share-app-win img { display: block; width: min(240px, 66vw); height: auto; margin: 0 auto; }
     #share-app-win p { margin: 12px 0 0; font-size: 15px; line-height: 1.4; color: #57534e; }
     #share-app-win p b { color: #1c1917; white-space: nowrap; }
-    #share-app-win .saw-x { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9999px; background: #f5f5f4; color: #292524; font-size: 24px; font-weight: 700; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    #share-app-win .saw-x { position: sticky; z-index: 2; top: 8px; float: right; margin: 8px -10px -48px 0; box-shadow: 0 0 0 3px rgba(255,255,255,.92); width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9999px; background: #f5f5f4; color: #292524; font-size: 24px; font-weight: 700; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; }
     #share-app-win .saw-x:hover { background: #e7e5e4; }
     #share-app-win .saw-send, #share-app-win .saw-close { display: block; width: 100%; min-height: 46px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; }
     #share-app-win .saw-send { margin-top: 16px; background: #065f46; color: #fff; }

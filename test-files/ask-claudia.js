@@ -18,7 +18,11 @@
 //  - A device that's too slow for her gets half the pictures, and only then the still picture, for that visit. (Until
 //    2026-12-28 one slow moment, hers or not, kept her still for 30 days: Adam's phone, "Claudia is frozen".)
 //  - She answers aloud (Adam, 2026-12-29, 6:19 AM: "I would like Claudia, by default, to answer any FAQ or a user's own question
-//    aloud"): every answer that's opened, until the vendor turns that off (fm:claudia {aloud: 0}).
+//    aloud"): every answer that's opened, until the vendor turns that off.
+//  - On or muted is one setting for every page, and it stays from visit to visit (Adam, 2026-12-31, 7:54 AM: "if she has spoken before, and the
+//    user hasn't muted her, she should be on by default.  Once she is muted, until the user clicks to unmute her, or clicks to hear a summary, she
+//    should stay muted.  If it's possible to remember from one visit to the next for each user, that would be great too"): fm:claudia {on}. 1: she
+//    has spoken and wasn't muted, so she reads whatever is opened; 0: muted; not there: she hasn't spoken yet. Stop only ends what she's reading.
 //  - Her voice comes by itself (Adam, 2026-12-30, 2:17 AM: "please eliminate the download prompt for her voice from the
 //    app/website, and just download it automatically"): 67 MB, once on each device, some seconds after the calendar is up, a file at
 //    a time, so a visit that's cut short is picked up at the next one. Asked before it's all there, she says so and begins as soon
@@ -63,6 +67,7 @@ const AskClaudia = (() => {
     .rd-ask-read .ac { position: sticky; top: 0; z-index: 3; background: #fff; }
     .rd-ask-read .ac::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 12px; background: linear-gradient(#fff, rgba(255,255,255,0)); pointer-events: none; }
     @media (max-width: 719.98px) { .rd-ask-read { display: contents; } } /* for as long as the window is, not just the answer */
+    .ac-now { background: #fde68a; box-shadow: 0 0 0 3px #fde68a; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; } /* what she's reading just now */
     @media (max-height: 520px) and (max-width: 719.98px) { .rd-ask-intro .ac-win { width: 60px; height: 75px; } #rd-askq { height: 58px; } } /* the smallest phones: the question stays above the keyboard */
     @media (min-width: 720px) {
       #checkin-modal:has([data-rd-askwin="answer"], [data-rd-askwin="faq"]) > .relative > .relative { max-width: 760px; }
@@ -74,7 +79,8 @@ const AskClaudia = (() => {
   const $ = (id) => document.getElementById(id);
   const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const save = (o) => { try { localStorage.setItem(KEY, JSON.stringify({ ...saved(), ...o })); } catch { /* storage blocked */ } };
-  const aloud = () => saved().aloud !== 0;
+  const aloud = () => saved().on !== 0;
+  const switchTo = (on) => { if (saved().on !== on) save({ on }); };
   const can = () => "WebAssembly" in window && "Worker" in window && !!(window.AudioContext || window.webkitAudioContext);
 
   // The picture until she comes alive, framed as she'll be: across the window with the answer on phones, upright otherwise
@@ -84,8 +90,7 @@ const AskClaudia = (() => {
   let el = null, her = null, code = null, words = "", turn = 0, open = false;
   // kept: her voice is on this device. status: idle, loading, speaking, said; failed (her code didn't load), lost (her voice
   // didn't: only reopening the page tries again) or silent (no sound in this browser)
-  // spoke: she has spoken in this visit and nobody has turned her off since (then she reads the Traffic & Weather page by herself: assets/guide.js)
-  let status = "idle", done = 0, kept = false, spoke = false;
+  let status = "idle", done = 0, kept = false;
   // iPhones let a page make sound only once it has started some in a tap, so nothing is read by itself there before that
   const APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   let woken = false;
@@ -293,7 +298,7 @@ const AskClaudia = (() => {
   }
   // What her own code says she's doing
   function heard(s, p) {
-    if (s === "speaking") spoke = true;
+    if (s === "speaking" && saved().on == null) switchTo(1); // muted, only their own tap brings her back
     if (outside) { const f = outside; pace(s); radio(s === "speaking" || s === "breathing" ? "speaking" : "idle"); return f(s, p); }
     if (s === "loading") { pace(s); return; }
     pace(s);
@@ -402,8 +407,8 @@ const AskClaudia = (() => {
     el.className = "ac";
     el.innerHTML = `<div class="ac-win"><img class="ac-still" alt="Claudia" draggable="false"></div>
       <div class="ac-side"><button type="button" class="ac-go"></button><p class="ac-note" aria-live="polite"></p><p class="ac-auto"><span></span> <button type="button"></button></p></div>`;
-    el.querySelector(".ac-go").addEventListener("click", () => { if (status === "speaking") { spoke = false; stop(); } else read(true); });
-    el.querySelector(".ac-auto button").addEventListener("click", () => { save({ aloud: aloud() ? 0 : 1 }); if (!aloud() && busy()) stop(); else draw(); }); // turned off, she's quiet at once
+    el.querySelector(".ac-go").addEventListener("click", () => { if (status === "speaking") stop(); else { switchTo(1); read(true); } });
+    el.querySelector(".ac-auto button").addEventListener("click", () => { switchTo(aloud() ? 0 : 1); if (!aloud() && busy()) stop(); else draw(); }); // turned off, she's quiet at once
     // The window closed, or another one took its place
     const m = $("checkin-modal");
     if (m) new MutationObserver(() => { if (open && (m.classList.contains("hidden") || !el.isConnected)) leave(); }).observe(m, { attributes: true, attributeFilter: ["class"], childList: true, subtree: true });
@@ -474,6 +479,65 @@ const AskClaudia = (() => {
     tapped();
     if (her) her.think(true);
   }
+  // The answer goes along as she reads it: the sentence she's at is marked, and the window moves when it's further down (Adam, 2026-12-31, 8:29 AM:
+  // "if Claudia is speaking, have the page scroll down automatically, with the relevant information highlighted as the details are read aloud")
+  // Its sentences, as they stand there and as she says them: [{ show, say, line }], or null where the two can't be matched
+  const SHORT = /(?:\b(?:St|Ave|Blvd|Dr|Rd|vs|Mr|Mrs|Ms|Jr|Sr|Gov|Gen|Rev|Ft|Mt|No|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec|[A-Z]|[ap]\.m)|^\s*\d{1,2})\.$/;
+  function sentences(l) {
+    const out = [];
+    let from = 0;
+    for (const m of l.matchAll(/[.!?]["')\]]?\s+(?=["'(]?[A-Z0-9])/g)) { const end = m.index + m[0].trimEnd().length; if (SHORT.test(l.slice(from, end))) continue; out.push(l.slice(from, end)); from = m.index + m[0].length; }
+    return [...out, l.slice(from)].filter((x) => x.trim());
+  }
+  function pieces(text) {
+    const A = text.split("\n"), B = listed(text).split("\n"), out = [];
+    A.forEach((l, line) => {
+      if (!l.trim()) return;
+      const a = sentences(l), b = sentences(B[line]);
+      if (a.length === b.length) a.forEach((show, k) => out.push({ show, say: b[k], line })); else out.push({ show: l, say: B[line], line });
+    });
+    const say = inWords(out.map((x) => x.say.trim()).join("\n")).split("\n");
+    return say.length === out.length ? out.map((x, k) => ({ ...x, say: say[k] })) : null;
+  }
+  let trail = null; // { free, done() } while an answer is followed
+  function follow() { // gives the words she's to say, or "" where the answer isn't there to follow
+    if (trail) trail.done();
+    const win = el && el.closest("[data-rd-askwin]"), box = win && win.querySelector(".rd-ask-answer"), all = box ? box.textContent : "", P = all && pieces(all), modal = $("checkin-modal");
+    if (!P || !P.length) return "";
+    const parts = document.createDocumentFragment();
+    let at = 0, n = 0;
+    for (const p of P) {
+      const i = all.indexOf(p.show, at);
+      if (i < 0) return "";
+      p.el = document.createElement("span");
+      p.el.textContent = p.show;
+      p.from = n;
+      n += p.say.split(/\s+/).filter(Boolean).length;
+      parts.append(all.slice(at, i), p.el);
+      at = i + p.show.length;
+    }
+    parts.append(all.slice(at));
+    box.removeAttribute("aria-live"); // the same words again: nothing new to announce
+    box.replaceChildren(parts);
+    const me = turn, hands = () => { mine.free = true; }, EVENTS = ["wheel", "touchmove"]; // free: they've moved the window themselves, so it stays where they want it
+    let now = null;
+    const look = setInterval(() => {
+      if (me !== turn) return mine.done(); // she's on to something else
+      const k = status === "speaking" ? wordsIn() : -1;
+      if (k < 0) return;
+      const p = P.filter((x) => x.from <= k).pop();
+      if (!p || p === now) return;
+      if (now) now.el.classList.remove("ac-now");
+      now = p;
+      p.el.classList.add("ac-now");
+      if (mine.free) return;
+      const r = p.el.getBoundingClientRect(), s = el.getBoundingClientRect(), roof = s.right > r.left && s.left < r.right ? s.bottom + 14 : 60, floor = innerHeight - 16; // she stands above it on a phone, beside it on a computer
+      if (r.top < roof - 4 || r.bottom > floor) modal.scrollBy({ top: r.top - roof, behavior: calm.matches ? "auto" : "smooth" });
+    }, 120);
+    for (const e of EVENTS) modal.addEventListener(e, hands, { passive: true });
+    const mine = trail = { free: false, done() { clearInterval(look); for (const e of EVENTS) modal.removeEventListener(e, hands); if (now) now.el.classList.remove("ac-now"); if (trail === mine) trail = null; } };
+    return P.map((p, k) => `${!k ? "" : p.line === P[k - 1].line ? " " : "\n"}${p.say}`).join("");
+  }
   async function read(asked) { // asked to, by a tap on her button; or by herself
     if (!words) return;
     const me = ++turn;
@@ -495,9 +559,11 @@ const AskClaudia = (() => {
         if (up) { off = false; Claudia.parts.Face.size({ off: false }); }
       }
       her.think(false);
-      how = await her.say(spoken(words));
+      const say = follow() || spoken(words);
+      how = await her.say(say);
     } catch (e) { console.warn("Claudia:", e && e.message); }
     if (me !== turn) return;
+    if (trail) trail.done();
     session("auto");
     status = how === "spoken" ? "said" : how === "captions" ? (kept ? "silent" : "lost") : how === "failed" ? "failed" : "idle";
     draw();
@@ -506,6 +572,7 @@ const AskClaudia = (() => {
     if (!busy()) return;
     turn++;
     status = "idle";
+    if (trail) trail.done();
     if (her) her.stop();
     session("auto");
     draw();
@@ -546,14 +613,64 @@ const AskClaudia = (() => {
   // that G soft however it's spelled with an e, or drops it; "Sanggur" came out like "anger" in nine takes of nine. The other names around
   // here that aren't said the way they're spelled go the same way
   const SAID = { ASH: "Ash", BBQ: "barbecue", BOO: "Boo", DEMA: "Deema", EXPO: "Expo", FAN: "Fan", LUNA: "Luna", NAR: "N A R", NOLA: "Nola", NXT: "Next", SET: "Set", OK: "okay", FAQ: "F A Q", GET: "Get", THE: "the", APP: "App", YOUR: "Your", DAYS: "Days" };
-  function spoken(text) {
+  // Streets (Adam, 2026-12-31: ""Road" for "Rd", "Drive" for "Dr", "Street" for "St" ... the correct reading of ... (1200 St. Peters St.) would be "1200 Saint
+  // Peters Street""). "St." is Saint in front of a name and Street after one; "Dr." is Doctor in front of a name and Drive after one
+  const SAINTS = /^(?:Aloysius|Alphonsus|Andrews?|Anne?|Anthony|Augustine|Bernard|Catherine|Cecilia|Charles|Claude|Croix|Denis|Dominic|Elizabeth|Ferdinand|Francis|Gabriel|George|Helena|James|John|Joseph|Jude|Katharine|Lawrence|Louis|Lucia|Luke|Margaret|Marie|Mark|Martin|Mary|Matthew|Maurice|Michael|Nicholas|Nick|Patrick|Paul|Pete|Peters?|Petersburg|Philip|Rita|Roch|Rose|Stephen|Tammany|Theresa|Thomas|Vincent)(?:'s)?$/;
+  const WAYS = { ave: "Avenue", av: "Avenue", blvd: "Boulevard", rd: "Road", ln: "Lane", hwy: "Highway", pkwy: "Parkway", expy: "Expressway", ct: "Court", pl: "Place", cir: "Circle", sq: "Square" };
+  // Not the name of a street, though it starts with a capital
+  const PLAIN = /^(?:A|After|All|Along|An|And|At|Bayou|Before|Between|Both|By|Cross|Down|Each|East|Every|Fort|From|Grand|In|Is|Lake|Lower|Meet|Mount|Near|North|Of|On|Onto|Or|Outside|Past|Port|Route|See|South|Take|The|To|Up|Upper|Visit|West|When|Where|With|Crash)$/;
+  function streets(t) {
+    // the word in front, if it's a name; and whether a full stop also ends the sentence
+    const named = (all, at) => { const w = /(\S+) +$/.exec(all.slice(0, at)); return !!w && /^(?:[A-Z][\w'-]*|\d+(?:st|nd|rd|th))$/.test(w[1]) && !PLAIN.test(w[1]); };
+    const ends = (rest) => /^\s*$|^\s+(?:(?:A|About|After|All|An|And|At|Before|Both|But|Each|Expect|For|From|He|If|In|It|It's|Its|Many|Most|No|On|Right|She|So|Some|That|The|Then|There|There's|These|They|This|Those|We|You|Your)\s|[A-Z][\w'-]* (?:is|are|was|were|has|have|will|should|starts?|begins?|runs?|rolls?|goes)\b|[A-Z][\w'-]*(?: [a-z]+){0,3}:)/.test(rest);
+    return t.replace(/\bSt\b(\.?)/g, (m, dot, at, all) => {
+      const rest = all.slice(at + m.length), next = /^\s+([A-Z][\w'-]*)/.exec(rest), name = named(all, at);
+      if (next && (SAINTS.test(next[1]) || (!name && !ends(rest)))) return "Saint";
+      return name || dot ? `Street${dot && ends(rest) ? "." : ""}` : m;
+    }).replace(/\bDr\b(\.?)/g, (m, dot, at, all) => {
+      const rest = all.slice(at + m.length), next = /^\s+[A-Z]/.test(rest), name = named(all, at);
+      if (next && !(name && (!dot || ends(rest)))) return "Doctor";
+      return name ? `Drive${dot && ends(rest) ? "." : ""}` : m;
+    }).replace(/\b(Ave|Av|Blvd|Rd|Ln|Hwy|Pkwy|Expy|Ct|Pl|Cir|Sq)\b(\.?)/g, (m, w, dot, at, all) => (/^(?:Av|Ct|Pl|Cir|Sq)$/.test(w) && !named(all, at) ? m : `${WAYS[w.toLowerCase()]}${dot && ends(all.slice(at + m.length)) ? "." : ""}`))
+      .replace(/\b(Jr|Sr)\b(\.?)/g, (m, w, dot, at, all) => `${w === "Jr" ? "Junior" : "Senior"}${dot && ends(all.slice(at + m.length)) ? "." : ""}`)
+      .replace(/\b(Ft|Mt)\.?(?=\s+[A-Z])/g, (m, w) => (w === "Ft" ? "Fort" : "Mount")).replace(/\bGen\.(?=\s+[A-Z])/g, "General").replace(/\bRev\.(?=\s+[A-Z])/g, "Reverend")
+      .replace(/\b([NSEW]) (?=(?:[A-Z][\w'-]+ ){1,3}(?:Street|Avenue|Boulevard|Road|Drive|Highway|Parkway)\b)/g, (m, c) => `${{ N: "North", S: "South", E: "East", W: "West" }[c]} `);
+  }
+  // The comma before a "too" that means "also": the end of a sentence, a sign or a small word comes after it, and not what there's too much of
+  const ALSO = /,(?=\s+too(?:\s*(?:[.,;:!?…()–—"'”’]|$)|\s+(?:and|but|or|nor|so|as|if|when|while|because|since|though|although|until|before|after|for|from|in|on|at|by|with|to|of|the|a|an|this|that|these|those|they|we|you|he|she|it|is|are|was|were|will|would|should|could|can|did|do|does|has|have|had)\b))/gim;
+  // A list on screen has every line alike, which is how a list reads best. Heard, it would drone: so from the second line on she says it a little
+  // differently each time, and leaves out what the line before has just said (Adam, 2026-12-31, 8:04 AM: "please use synonyms whenever the text might
+  // become repetitive"). "2. Sunday, Jan 3: about 5,800 visitors" becomes "Sunday, Jan 3: around 5,800"
+  const ROUGH = ["about", "around", "roughly", "close to"], DAYDATE = /\b(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day, [A-Z][a-z]{2,8}\.? \d{1,2}\b/;
+  const OF_WHAT = /(\d[\d,]*) (visitors at the market|market visitors|visitors a day|visitors|people|passengers|guests)\b/;
+  const SALES = [ // "Your sales: about 8% below your usual Tuesday."
+    null, (n, up, d) => `You'd likely sell ${n} ${up ? "more" : "less"} than on a usual ${d}`, (n, up, d) => `Sales look ${n} ${up ? "above" : "below"} your ${d} average`, (n, up, d) => `For you that's ${n} ${up ? "better" : "slower"} than a usual ${d}`];
+  function listed(text) {
+    let j = 0, day = "", what = "";
+    return text.split("\n").map((l) => {
+      if (!/^\s*(?:[•*·]|[-–—](?=\s)|\d{1,2}[.)]\s)/.test(l)) { j = 0; day = what = ""; return l; }
+      const d = (l.match(DAYDATE) || [""])[0], w = (l.match(OF_WHAT) || [])[2] || "";
+      let k = j;
+      if (j) {
+        if (d && d === day) l = l.replace(new RegExp(`(?:[:,]\\s*)?${d.replace(".", "\\.")}(,?)`), (m, c) => (c || !/^[:,]/.test(m) ? "," : "")).replace(/^(\s*(?:[•*·]|[-–—]|\d{1,2}[.)])\s*),\s*/, "$1");
+        if (w && w === what) l = l.replace(OF_WHAT, "$1");
+        l = l.replace(/Your sales: about (\d+%) (above|below) your usual (\w+day)\b/, (m, n, up, on) => (SALES[j % 4] ? SALES[j % 4](`about ${n}`, up === "above", on) : m)).replace(/^(.*?: about \d+% (?:above|below)) your usual (\w+day)\b/, (m, a, on) => `${a} ${["your usual", "a usual", "your average", "a typical"][j % 4]} ${on}`);
+        l = l.replace(/\babout (?=\$?\d)/g, () => `${ROUGH[k++ % 4]} `);
+      }
+      j++; day = d || day; what = w || what;
+      return l;
+    }).join("\n");
+  }
+  const spoken = (text) => inWords(listed(String(text || "")));
+  function inWords(text) {
     const D = "(\\d[\\d,]*(?:\\.\\d+)?)", MON = `(${Object.values(MONTHS).join("|")})`;
     let t = String(text || "").replace(/\r/g, "").replace(/[\u00a0\u202f\u2009]/g, " ").replace(/\u2212/g, "-").replace(/\u2019/g, "'").replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, "");
     // Each line is a sentence of its own; a list's dots and numbers go
     t = t.split("\n").map((l) => l.trim().replace(/^(?:[•*·]|[-–—](?=\s))\s*/, "").replace(/^(\d{1,2})[.)]\s+/, (m, n) => `${num(+n)}. `)).filter(Boolean).map((l) => (/[.!?:;,…]["')\]]?$/.test(l) ? l : `${l}.`)).join("\n");
     // Short forms
     t = t.replace(/\bvs?\.?(?=\s+[A-Z])/g, "versus").replace(/\bvs\b\.?/g, "versus").replace(/\b([NSEW])\.\s*(?=[A-Z])/g, (m, c) => `${{ N: "North", S: "South", E: "East", W: "West" }[c]} `)
-      .replace(/\bSt\.?\s+(?=(?:Charles|Claude|Ann|Peter|Philip|Louis|Roch|Bernard|Tammany|Joseph|Patrick|Augustine|Anthony|Mary|John|James|Nicholas)\b)/g, "Saint ").replace(/\bSt\.(?=\s+[a-z(]|[,;:)])/g, "Street").replace(/\bSt\.(?=\s|$)/g, "Street.").replace(/\bSt(?=\s*(?:&|[,;:)]|and\b|at\b|$))/gm, "Street").replace(/\bGov\.?(?=\s+[A-Z])/g, "Governor").replace(/\bPkwy\b(?:\.(?!\s*$))?/gm, "Parkway").replace(/\bHwy\b(?:\.(?!\s*$))?/gm, "Highway").replace(/\bDr\b(?=\s*(?:&|[,;:)]|and\b|$))/gm, "Drive").replace(/\bRd\b(?:\.(?!\s*$))?/gm, "Road").replace(/\bLn\b(?:\.(?!\s*$))?/gm, "Lane").replace(/\bAve\b(?:\.(?!\s*$))?/gm, "Avenue").replace(/\bBlvd\b(?:\.(?!\s*$))?/gm, "Boulevard")
+      .replace(/\bGov\.?(?=\s+[A-Z])/g, "Governor");
+    t = streets(t)
       .replace(/\be\.g\.,?/gi, "for example,").replace(/\bi\.e\.,?/gi, "that is,").replace(/\betc\.?(?=\s|$|[),])/g, "and so on").replace(/\bapprox\./gi, "about").replace(/\bavg\b\.?/gi, "average").replace(/\best\.(?=[\s"')])/g, "estimated").replace(/\bEst\.(?=[\s"')])/g, "Estimated").replace(/\bincl\./g, "including")
       .replace(/\bhrs?\b\.?/g, "hours").replace(/\bmins?\b\.?(?=\s|$|[,)])/g, "minutes").replace(/\bmph\b/gi, "miles an hour").replace(/\bw\/o\b/g, "without").replace(/\bw\/\s?/g, "with ").replace(/\bNYE\b/g, "New Year's Eve").replace(/\bAI\b/g, "A I").replace(/\bID\b/g, "I D")
       .replace(/\s*&\s*/g, " and ").replace(/\s*@\s*/g, " at ").replace(/#(?=\d)/g, "number ").replace(/\s*°\s*F\b|\s*°/g, " degrees").replace(/\s*[×]\s*/g, " times ").replace(/\s*→\s*/g, " to ").replace(/\s*=\s*/g, " equals ").replace(/[~≈]\s*(?=[$\d])/g, "about ").replace(/<\s*(?=[$\d])/g, "under ").replace(/>\s*(?=[$\d])/g, "over ").replace(/≥\s*/g, "at least ").replace(/≤\s*/g, "at most ").replace(/(\d)\s?["”](?=\s|[.,;)]|$)/g, "$1 inches").replace(/\b24\/7\b/g, "around the clock").replace(/\b50\/50\b/g, "fifty-fifty").replace(/\b1\/2\b(?=\s[a-z])/g, "half").replace(/\b(1[0-2]|[1-9])\/([12]?\d|3[01])\b(?!\/|\d)/g, (m, a, b) => `${Object.values(MONTHS).filter((x, i, all) => all.indexOf(x) === i)[a - 1]} ${+b}`).replace(/(\d)x\b/g, "$1 times").replace(/(\$\d[\d,.]*)\/(?=[a-z])/g, "$1 a ");
@@ -581,14 +698,18 @@ const AskClaudia = (() => {
     t = t.replace(/(^|[\s(,:])\+\s?(?=\d)/gm, "$1plus ").replace(/(^|[\s(,:])[-–]\s?(?=\d)/gm, "$1minus ").replace(new RegExp(`${D}\\s?%`, "g"), (m, a) => `${amount(a)} percent`).replace(/%/g, " percent");
     // Everything else: thousands, places, decades, years, house numbers, plain numbers
     t = t.replace(/(\d+(?:\.\d+)?)\s?K\b/g, (m, a) => num(Math.round(Number(a) * 1000))).replace(/\b(\d+)(?:st|nd|rd|th)\b/g, (m, a) => nth(+a)).replace(/\b(19|20)([2-9])0s\b/g, (m, c, a) => `${num(+c)} ${TENS[a].slice(0, -1)}ies`).replace(/'?\b([2-9])0s\b/g, (m, a) => `${TENS[a].slice(0, -1)}ies`)
-      .replace(/(\d)\+(?=\s|[.,;:)]|$)/g, "$1 or more").replace(/(?<![\d,.])((?:19|20)\d\d)(?![\d,]\d|\.\d|\s+(?:market|visitors|people|fans|shoppers|guests|passengers|attend))\b/g, (m, y) => year(+y)).replace(/(?<![\d,.])([1-9]\d)(\d\d)(?= (?:North|South|East|West|[A-Z][a-z]+ (?:Street|Avenue|Boulevard)))/g, (m, a, b) => (b === "00" ? num(+(a + b)) : `${num(+a)} ${pair(+b)}`))
+      .replace(/(\d)\+(?=\s|[.,;:)]|$)/g, "$1 or more").replace(/(?<![\d,.])((?:19|20)\d\d)(?![\d,]\d|\.\d|\s+(?:market|visitors|people|fans|shoppers|guests|passengers|attend))\b/g, (m, y) => year(+y)).replace(/(?<![\d,.$])([1-9]\d?)(\d\d)(?= (?:(?:North|South|East|West) [A-Z]|(?:[A-Z][\w'-]+ ){1,4}(?:Street|Avenue|Boulevard|Road|Drive|Highway|Parkway|Place|Court|Lane|Circle)\b))/g, (m, a, b) => (b === "00" ? num(+(a + b)) : `${num(+a)} ${pair(+b)}`))
       .replace(new RegExp(D.replace("[\\d,]*", "(?:[\\d,]*\\d)?"), "g"), (m, a) => amount(a));
     // Names said another way than they're written, and initials letter by letter
-    t = t.replace(/\bSaenger\b/g, "Sanggur").replace(/\bTchou?pitoulas\b/g, "Choppa-toolus").replace(/\bMarigny\b/g, "Marrany").replace(/\bChartres\b/g, "Charters").replace(/\bBurgundy\b/g, "Ber Gundy").replace(/\bTrem(?:e\b|é)/g, "Tremay").replace(/\bkrewedelusion\b/gi, "crew delusion").replace(/\b([Kk])rewe(s?)\b/g, (m, k, x) => `${k === "K" ? "C" : "c"}rew${x}`).replace(/\bVieux\b/g, "Voo").replace(/\bLUNA F[êe]te\b/g, "Luna Fet").replace(/\bLundi Gras\b/g, "Lundy Grah").replace(/\bNOLAxNOLA\b/g, "Nola by Nola").replace(/\$uicideboy\$/g, "Suicideboys").replace(/\bLGBTQ\+/g, "L G B T Q plus").replace(/\b(\w+)- and (\w+)-night\b/g, "$1 and $2 night")
+    t = t.replace(/\b([Cc])af[eé] ([Dd])u Monde\b/g, "$1afe $2u Mond").replace(/\b([Cc])igar(s?)\b/g, (m, c, s) => `${c === "C" ? "S" : "s"}uh Gar${s}`).replace(/\b([Gg])uitar(s?)\b/g, "$1atarre$2")
+      .replace(/\bSaenger\b/g, "Sanggur").replace(/\bTchou?pitoulas\b/g, "Choppa-toolus").replace(/\bMarigny\b/g, "Marrany").replace(/\bChartres\b/g, "Charters").replace(/\bBurgundy\b/g, "Ber Gundy").replace(/\b([Bb])ourbon(?=s?\b)/g, "$1urben").replace(/\bTrem(?:e\b|é)/g, "Tremay").replace(/\bkrewedelusion\b/gi, "crew delusion").replace(/\b([Kk])rewe(s?)\b/g, (m, k, x) => `${k === "K" ? "C" : "c"}rew${x}`).replace(/\bVieux\b/g, "Voo").replace(/\bLUNA F[êe]te\b/g, "Luna Fet").replace(/\bLundi Gras\b/g, "Lundy Grah").replace(/\bNOLAxNOLA\b/g, "Nola by Nola").replace(/\$uicideboy\$/g, "Suicideboys").replace(/\bLGBTQ\+/g, "L G B T Q plus").replace(/\b(\w+)- and (\w+)-night\b/g, "$1 and $2 night")
       .replace(/\b[A-Z]{2,}\b/g, (w, at, all) => SAID[w] || (w.length > 5 || /^ [A-Z]{2,}\b/.test(all.slice(at + w.length)) || /\b[A-Z]{2,} $/.test(all.slice(0, at)) ? w : [...w].join(" ")));
+    // "should, too": in one breath (Adam, 2026-12-31, 8:13 AM: "whenever she speaks a phrase that includes ", too", that comma should not denote a
+    // pause"; 8:22 AM: "Only eliminate the pause where the "too" is meant to convey the same meaning as "also"", and keep it in ", too late to park")
+    t = t.replace(ALSO, "");
     return t.replace(/\band\/or\b/g, "and or").replace(/([A-Za-z])\/(?=[A-Za-z])/g, "$1 and ").replace(/ {2,}/g, " ").trim();
   }
 
   onDevice().then((v) => { kept = kept || v; }); // known by the first tap
-  return { stand, tapped, thinking, settle, spoken, can, tell, hush, bring, onDevice, warm, warmed, prepare, fetch: (names) => load().then(() => names.forEach((n) => recorded(n).catch(() => {})), () => {}), wake: () => { if (typeof Claudia !== "undefined") { appear(); wake(); } }, talks: () => spoke && aloud(), quieted: () => { spoke = false; }, _here: () => here, _status: () => ({ status, done, kept, words, up, off, in: spot && (spot.at.closest("button, .ac-win") || spot.at).className, alive: up && !off && !!roam && roam.isConnected, why: why(), times, outside: !!outside, voice: typeof Claudia === "undefined" ? null : { pct: Claudia.parts.Voice.Own.pct, speed: Claudia.parts.Voice.Own.speed, simple: Claudia.parts.Voice.Own.simple, ok: Claudia.parts.Voice.ownOk } }) };
+  return { stand, tapped, thinking, settle, spoken, can, tell, hush, bring, onDevice, warm, warmed, prepare, fetch: (names) => load().then(() => names.forEach((n) => recorded(n).catch(() => {})), () => {}), wake: () => { if (typeof Claudia !== "undefined") { appear(); wake(); } }, talks: () => saved().on === 1, muted: () => saved().on === 0, turn: switchTo, _here: () => here, _status: () => ({ status, done, kept, words, up, off, in: spot && (spot.at.closest("button, .ac-win") || spot.at).className, alive: up && !off && !!roam && roam.isConnected, why: why(), times, outside: !!outside, voice: typeof Claudia === "undefined" ? null : { pct: Claudia.parts.Voice.Own.pct, speed: Claudia.parts.Voice.Own.speed, simple: Claudia.parts.Voice.Own.simple, ok: Claudia.parts.Voice.ownOk } }) };
 })();

@@ -1036,28 +1036,28 @@ const Redesign = (() => {
     if (!x) return null;
     if (!x.market) return { none: NO_MARKET };
     const e = estimate(m, x), t = m.typFor(x).total, ahead = daysAhead(key), mon = MONTHS_LONG[parseDate(key).getMonth()];
-    const items = [];
+    const items = [], put = (k, text) => items.push({ k, text }); // k: what the line is about, for Claudia, who marks what she's at (assets/guide.js)
     const lead = x.cats.filter(([c]) => c !== "Miscellaneous").slice(0, 3);
-    items.push(lead.length ? `Biggest crowds: ${lead.map(([c, v]) => `${c} (${near(v)} market visitors)`).join(", ")}.` : "No big events: everyday visitors only.");
+    put("crowds", lead.length ? `Biggest crowds: ${lead.map(([c, v]) => `${c} (${near(v)} market visitors)`).join(", ")}.` : "No big events: everyday visitors only.");
     if (t) {
       const r = x.total / t, diff = Math.round(Math.abs(r - 1) * 100);
-      items.push(`${diff < 3 ? "About the usual crowd" : r > 1 ? "A bigger crowd than usual" : "A smaller crowd than usual"}: ${near(x.total)} market visitors, against ${near(t)} on a usual ${name} in ${mon}${diff >= 3 ? ` (${r > 1 ? "+" : "−"}${diff}%)` : ""}${e.wx ? ", before the weather" : ""}. Sales grow more slowly than the crowd: ${eff(e.crowd)}.`);
+      put("size", `${diff < 3 ? "About the usual crowd" : r > 1 ? "A bigger crowd than usual" : "A smaller crowd than usual"}: ${near(x.total)} market visitors, against ${near(t)} on a usual ${name} in ${mon}${diff >= 3 ? ` (${r > 1 ? "+" : "−"}${diff}%)` : ""}${e.wx ? ", before the weather" : ""}. Sales grow more slowly than the crowd: ${eff(e.crowd)}.`);
     }
-    items.push(fitLine(m, x, e));
+    put("fit", fitLine(m, x, e));
     const seen = e.wx && e.wx.w.kind === "observed";
     // (Adam, 8:06 PM: "business", not "customers"; 2026-12-21: against the month's usual weather)
     const forBusiness = Math.abs(e.wf - 1) >= 0.005 ? `. Compared with usual ${mon} weather, for your business${e.fc ? ", counting both" : ""}: ${eff(e.wf)}` : `. About usual for ${mon}: no change`;
-    items.push(!e.wx ? `Weather: ${ahead > 13 ? "too far ahead for a forecast" : ahead < 0 ? "no record for this day" : "no forecast available right now"}, so ${mon}'s usual weather is assumed.`
+    put("weather", !e.wx ? `Weather: ${ahead > 13 ? "too far ahead for a forecast" : ahead < 0 ? "no record for this day" : "no forecast available right now"}, so ${mon}'s usual weather is assumed.`
       : e.fc ? `Weather that day${sourceOf(e.wx)}: ${weatherText(e.wx)}. The forecast the day before: ${weatherText(e.fc)}${forBusiness}.`
       : `${seen ? "Weather that day" : "Weather forecast"}${sourceOf(e.wx)}: ${weatherText(e.wx)}${forBusiness}.`);
     const ll = labelsLine(m, e);
-    if (ll) items.push(ll);
+    if (ll) put("labels", ll);
     const rl = rankingsLine(m, x, e);
-    if (rl) items.push(rl);
-    items.push(reportsLine(m, x, e));
+    if (rl) put("rankings", rl);
+    put("reports", reportsLine(m, x, e));
     // (Adam, 2026-11-30, 6:06 PM: no line restating the estimate against a Saturday, and no "Each part multiplies…")
-    const head = `<p class="mt-2 text-base"><strong>${pctText(e.pct)}</strong>: estimated sales compared with your average ${name} in ${mon}.</p>`;
-    const list = `<ul class="mt-3 list-disc pl-5 space-y-1.5 text-sm">${items.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
+    const head = `<p class="mt-2 text-base"><span data-est="pct"><strong>${pctText(e.pct)}</strong>: estimated sales compared with your average ${name} in ${mon}.</span></p>`;
+    const list = `<ul class="mt-3 list-disc pl-5 space-y-1.5 text-sm">${items.map(({ k, text }) => `<li><span data-est="${k}">${escapeHtml(text)}</span></li>`).join("")}</ul>
       <p class="mt-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-2 text-xs"><strong>Please note:</strong> ${seen
         ? e.fc ? "This estimate takes into account both the actual observed weather and the predicted forecast for that day." // (Adam's wording, 8:06 PM)
           : "This estimate takes into account the actual observed weather rather than the predicted forecast for that day."
@@ -1251,7 +1251,7 @@ const Redesign = (() => {
     const parts = salesReady ? methodParts(model(), key) : null, ans = answersHere()[key];
     const act = (label, primary) => `<div class="mt-3">${C.btn(`data-rd="day-report" data-key="${key}"`, label, primary)}</div>`;
     let report = "";
-    if (ans) report = `<div class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-900"><strong>Actual:</strong> ${ans.answer === "didn't work" ? "you reported that you didn't work this day." : escapeHtml(answerText(key, ans.answer))}
+    if (ans) report = `<div data-est="report" class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-900"><strong>Actual:</strong> ${ans.answer === "didn't work" ? "you reported that you didn't work this day." : escapeHtml(answerText(key, ans.answer))}
       <div><button type="button" class="rd-blue-link" data-rd="day-report" data-key="${key}">Change my report</button></div></div>`;
     else if (canReport(key)) report = act("Report sales for this day", true);
     else if (daysAhead(key) === 0) report = `<p class="mt-3 text-sm text-stone-600">You can report today's sales after 4 PM.</p>`;
