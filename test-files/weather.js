@@ -593,6 +593,11 @@ const Weather = (() => {
         ${row("Humidity", daytime.length ? `${Math.round(daytime.reduce((a, b) => a + b, 0) / daytime.length)}% (10 AM–5 PM average)` : "–")}
       </dl>`);
     }
+    parts.push(notesHtml(key, w), creditHtml(w, alertsFor(key).length > 0 && w.kind !== "observed"));
+    return parts.join("");
+  }
+  // What else there is to know about a day: when the forecast was saved, how far ahead it is, the heat, the alerts
+  function notesHtml(key, w) {
     const notes = [];
     if (w.kind === "forecast" && w.saved) notes.push(`This forecast was saved ${new Date(w.saved).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. A newer one couldn't be loaded.`);
     if (w.kind === "forecast" && w.extended) notes.push("Extended forecast, less certain.");
@@ -600,16 +605,17 @@ const Weather = (() => {
     if (feels !== null && feels !== undefined && feels >= 95 && feels - (w.hi || 0) >= 3) notes.push(`Heat index: feels like up to ${Math.round(feels)}°F.`);
     const al = w.kind === "observed" ? [] : alertsFor(key);
     for (const a of al) notes.push(`<strong>${escapeHtml(a.event)}</strong>${a.headline ? `: ${escapeHtml(a.headline)}` : ""}`);
-    if (notes.length) parts.push(`<div class="mt-3 rounded-lg ${al.length ? "bg-amber-50 border border-amber-300 text-amber-900" : "bg-stone-50 text-stone-700"} p-2.5 text-sm space-y-1">${notes.map((n) => `<p>${n}</p>`).join("")}</div>`);
+    return notes.length ? `<div class="mt-3 rounded-lg ${al.length ? "bg-amber-50 border border-amber-300 text-amber-900" : "bg-stone-50 text-stone-700"} p-2.5 text-sm space-y-1">${notes.map((n) => `<p>${n}</p>`).join("")}</div>` : "";
+  }
+  function creditHtml(w, alerted) {
     const nwsLink = '<a class="underline" href="https://www.weather.gov/lix/" target="_blank" rel="noopener">National Weather Service</a>';
     const credit = w.source === "station" ? `Recorded at ${w.station === "MSY" ? "Louis Armstrong International Airport" : "New Orleans Lakefront Airport"} (NOAA weather station), via the <a class="underline" href="https://mesonet.agron.iastate.edu/" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>.`
       : w.source === "nws" ? `Forecast by the ${nwsLink}.`
-      : `${w.source === "nbm" ? "NOAA's National Blend of Models, through " : w.source === "ecmwf" ? "The European weather center's forecast (ECMWF), through " : "Weather data by "}<a class="underline" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>${al.length ? `. Alerts from the ${nwsLink}` : ""}.`;
-    parts.push(`<p class="mt-3 text-[11px] text-stone-400">${credit}</p>`);
-    return parts.join("");
+      : `${w.source === "nbm" ? "NOAA's National Blend of Models, through " : w.source === "ecmwf" ? "The European weather center's forecast (ECMWF), through " : "Weather data by "}<a class="underline" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>${alerted ? `. Alerts from the ${nwsLink}` : ""}.`;
+    return `<p class="mt-3 text-[11px] text-stone-400">${credit}</p>`;
   }
 
-  return { load, get, ahead, now, loadNow, sun, alertsFor, ensureMonth, keepMonths, detailsHtml, LINK_LABEL, describe, loadPast, pastForecast, feelsLike, usual: () => usual,
+  return { load, get, ahead, now, loadNow, sun, alertsFor, ensureMonth, keepMonths, detailsHtml, notesHtml, creditHtml, partOfDay, LINK_LABEL, describe, loadPast, pastForecast, feelsLike, usual: () => usual,
     _parseNws: parseNws, _parseFar: parseFar,
     _set: (o) => { if (o.days) days = o.days; if (o.normals) normals = o.normals; if (o.alerts) alerts = o.alerts; if (o.pastFc) pastFc = o.pastFc;
       if (o.station) station = o.station; if (o.nws) nws = o.nws; if (o.far) far = o.far; if (o.usual !== undefined) usual = o.usual; } };

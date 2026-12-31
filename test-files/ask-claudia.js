@@ -211,7 +211,7 @@ const AskClaudia = (() => {
   }
   const watch = window.IntersectionObserver ? new IntersectionObserver((list) => { const e = list[list.length - 1]; if (spot && e.target === spot.at) { seen = e.isIntersecting; rest(); } }) : null;
   // On phones a window over the calendar covers her; on computers she's beside it
-  const COVERS = ["modal", "weather-modal", "checkin-modal", "traffic-modal"];
+  const COVERS = ["modal", "weather-modal", "checkin-modal", "traffic-modal", "twday-modal"];
   const covered = () => !open && !(spot && spot.over) && !document.body.classList.contains("desk") && COVERS.some((id) => { const m = $(id); return m && !m.classList.contains("hidden"); });
   function rest() { // she stops moving while nobody can see her
     if (!up) return;
