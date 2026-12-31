@@ -208,7 +208,7 @@ const Traffic = (() => {
     if (!asked) return `<p class="tw-note">${going || !navigator.onLine ? (navigator.onLine === false ? "Traffic reports need a connection." : "Looking for reports…") : "The reports couldn't be loaded just now. The live map below still works."}</p>`;
     const live = reports.filter((r) => r.live).sort((a, b) => close2(b) - close2(a)), rest = reports.filter((r) => !r.live), shown = [...live.slice(0, all ? 99 : 4), ...rest.slice(0, all ? 99 : 3)], more = reports.length - shown.length;
     const none = answered ? "No crashes, street flooding or closed streets reported in the city right now." : "The city's reports couldn't be loaded just now.";
-    return `${live.length ? "" : `<p class="tw-note">${none}</p>`}${list(shown.map((r) => ({ color: KIND[r.kind].color, text: r.text, small: r.small })), "")}${more > 0 ? `<button type="button" class="tw-more" data-tw="all">Show all ${reports.length}</button>` : ""}`;
+    return `${live.length ? "" : `<p class="tw-note">${none}</p>`}${list(shown.map((r) => ({ color: KIND[r.kind].color, text: r.text, small: r.small, mark: `r${reports.indexOf(r)}` })), "")}${more > 0 ? `<button type="button" class="tw-more" data-tw="all">Show all ${reports.length}</button>` : ""}`;
   }
   const keyHtml = () => { const has = new Set(reports.map((r) => r.kind)); return `<div class="tw-key">${Object.entries(KIND).filter(([k]) => has.has(k)).map(([, v]) => `<span><i style="--c:${v.color}"></i>${v.key}</span>`).join("")}${routes.length ? '<span><i class="bar" style="--c:#db2777"></i>parade route</span>' : ""}<span>⚜️ the market</span></div><p style="margin-top:5px;color:#57534e">${reports.length ? "Tap a dot to see what it is." : answered ? "Nothing reported in the city right now." : "The reports couldn't be loaded just now."} From the city's 911 calls and the state's roadwork list.</p>`; };
   // ---------------------------------------------------------------- the page
@@ -219,7 +219,10 @@ const Traffic = (() => {
     .tw-panel { position: relative; width: 100%; max-width: 512px; box-sizing: border-box; padding: 14px 16px 18px; border-radius: 16px; background: #fff; color: #1c1917; box-shadow: 0 20px 45px rgba(0,0,0,.35); }
     .tw-x { position: absolute; z-index: 5; top: 8px; right: 8px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: #f5f5f4; color: #292524; font-family: inherit; font-size: 24px; font-weight: 700; line-height: 1; cursor: pointer; }
     .tw-x:hover { background: #e7e5e4; }
-    .tw-head { padding-right: 0; }
+    .tw-head { position: relative; margin: -14px -16px 0; padding: 14px 16px 0; border-radius: 16px 16px 0 0; background: #fff; }
+    /* With Claudia in it, it stays at the top of the screen, and she with it, as in a day's window (Adam, 2026-12-30, 10:56 PM). Held and
+       swiped up, she goes up with the page again */
+    .tw-head.cl-in:not(.cl-rest) { position: sticky; top: 0; z-index: 8; padding-bottom: 2px; border-bottom: 1px solid #e7e5e4; }
     .tw-head h2 { margin: 0; padding-right: 44px; font-size: 22px; line-height: 1.2; font-weight: 800; color: #581c87; }
     .tw-sub { margin: 2px 0 0; font-size: 13.5px; color: #57534e; }
     .tw-up { overflow: hidden; margin: 12px 0 0; padding: 9px 12px; border: 1px solid #fcd34d; border-radius: 13px; background: #fef3c7; color: #451a03; font-size: 14.5px; line-height: 1.4; font-weight: 600; }
@@ -255,6 +258,15 @@ const Traffic = (() => {
     .tw-go { display: none; position: absolute; z-index: 2; bottom: 36px; width: 34px; height: 34px; padding: 0 0 3px; border: 0; border-radius: 50%; background: #581c87; color: #fff; font: 700 23px/1 system-ui, sans-serif; box-shadow: 0 2px 7px rgba(0,0,0,.32); cursor: pointer; }
     .tw-go:hover { background: #6b21a8; } .tw-go.back { left: -13px; } .tw-go.on { right: -13px; } .tw-go[hidden] { display: none !important; }
     @media (hover: hover) and (pointer: fine) { .tw-go { display: block; } }
+    @media (max-width: 359px) { .tw-head.cl-in .tw-ask { padding: 7px 10px; font-size: 13.5px; } .tw-head.cl-in .tw-ask u { display: none; } } /* beside her on the smallest phones */
+    /* What Claudia is at */
+    .tw-panel .cl-now { background: #fde68a; box-shadow: 0 0 0 5px #fde68a; border-radius: 5px; }
+    .tw-head h2.cl-now, .tw-sub.cl-now, .tw-note.cl-now, .tw-days p.cl-now { width: fit-content; } .tw-days p.cl-now { box-shadow: 0 0 0 3px #fde68a; }
+    .tw-up p.cl-now { background: #fcd34d; box-shadow: 0 0 0 5px #fcd34d; } .tw-up p + p.cl-now { border-top-color: transparent; }
+    .tw-ask.cl-now { background: #ffc72c; box-shadow: 0 0 0 2px #fff, 0 0 0 5px #7e22ce; border-radius: 13px; }
+    .tw-hours div.cl-now { background: #fcd34d; box-shadow: none; border-radius: 0; } .tw-strip button.cl-now { background: #fde68a; border-color: #d97706; box-shadow: 0 0 0 1.5px #d97706; border-radius: 12px; }
+    .tw-clean p.cl-now { box-shadow: none; border-radius: 0; background: #fcd34d; } .tw-list li.cl-now { border-radius: 8px; } .tw-btn.cl-now { background: #065f46; box-shadow: 0 0 0 2px #fff, 0 0 0 5px #f59e0b; border-radius: 12px; }
+    .tw-rows div.cl-now { box-shadow: 0 0 0 3px #fde68a; }
     /* One day's window */
     .tw-panel.tw-one { max-width: 440px; } .tw-one .tw-up { margin-top: 13px; } .tw-one .tw-now { margin-top: 13px; }
     .tw-mid { align-items: center; }
@@ -298,13 +310,13 @@ const Traffic = (() => {
     .tw-again { padding: 6px 0; border: 0; background: none; color: #065f46; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
     .tw-under p { margin: 0; } .tw-under .tw-play { margin-top: 0; }
     .tw-key { display: flex; flex-wrap: wrap; gap: 4px 13px; } .tw-key span { display: inline-flex; align-items: center; gap: 5px; } .tw-key i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); } .tw-key .bar { width: 18px; height: 5px; border-radius: 3px; }
-    @media (min-width: 640px) { .tw-wrap { padding: 24px; } .tw-panel { padding: 20px 24px 22px; } .tw-map { height: 280px; } .tw-strip { margin: 0 -24px; padding: 2px 24px 5px; scroll-padding: 0 24px; } }
+    @media (min-width: 640px) { .tw-wrap { padding: 24px; } .tw-panel { padding: 20px 24px 22px; } .tw-head { margin: -20px -24px 0; padding: 20px 24px 0; } .tw-map { height: 280px; } .tw-strip { margin: 0 -24px; padding: 2px 24px 5px; scroll-padding: 0 24px; } }
     @media (hover: hover) and (pointer: fine) { .tw-strip { margin: 0; padding: 2px 1px 5px; scroll-padding: 0; } } /* a mouse has its arrows, at the ends of the row */
     @media (prefers-reduced-motion: reduce) { .tw-strip.look button { animation: none; } }
     /* Computers: weather and radar on the left, the streets on the right */
     @media (min-width: 1000px) { .tw-panel { max-width: 1040px; } .tw-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 30px; } .tw-map { height: 320px; } }`;
   const PLAY = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.500 3v14a.8.8 0 0 0 1.200.7l11-7a.8.8 0 0 0 0-1.400l-11-7A.8.8 0 0 0 5.500 3z"/></svg>', PAUSE = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="4.500" height="14" rx="1.200"/><rect x="11.500" y="3" width="4.500" height="14" rx="1.200"/></svg>';
-  const list = (rows, none) => (rows.length ? `<ul class="tw-list">${rows.map((r) => `<li class="${r.hot ? "hot" : ""}"><i style="--c:${r.color}"></i><div>${escapeHtml(r.text)}${r.small ? `<small>${escapeHtml(r.small)}</small>` : ""}</div></li>`).join("")}</ul>` : `<p class="tw-note">${none}</p>`);
+  const list = (rows, none) => (rows.length ? `<ul class="tw-list">${rows.map((r) => `<li class="${r.hot ? "hot" : ""}" data-m="${escapeHtml(r.mark)}"><i style="--c:${r.color}"></i><div>${escapeHtml(r.text)}${r.small ? `<small>${escapeHtml(r.small)}</small>` : ""}</div></li>`).join("")}</ul>` : `<p class="tw-note">${none}</p>`);
 
   let up = false, focus = null, timer = 0, maps = [], drawn = ""; // drawn: the weather part as it's on the page
   let came = {}; // which of them have answered since the page was opened, well or not
@@ -317,8 +329,8 @@ const Traffic = (() => {
     up = true;
     came = {};
     focus = document.activeElement;
-    m.innerHTML = `<div class="tw-back" data-tw="close"></div><div class="tw-wrap" data-tw="close"><div class="tw-panel"><button type="button" class="tw-x" data-tw="close" aria-label="Close">×</button>
-      <header class="tw-head"><h2 id="traffic-title">Traffic &amp; Weather</h2><p class="tw-sub"></p><button type="button" class="tw-ask" data-tw="ask" hidden><u aria-hidden="true">⛅</u><span>Want another day's forecast? ${T} any day below.</span></button><div class="tw-hear"></div><div class="tw-up" role="status"></div></header>
+    m.innerHTML = `<div class="tw-back" data-tw="close"></div><div class="tw-wrap" data-tw="close"><div class="tw-panel">
+      <header class="tw-head"><button type="button" class="tw-x" data-tw="close" aria-label="Close">×</button><h2 id="traffic-title">Traffic &amp; Weather</h2><p class="tw-sub"></p><button type="button" class="tw-ask" data-tw="ask" hidden><u aria-hidden="true">⛅</u><span>Want another day's forecast? ${T} any day below.</span></button><div class="tw-hear"></div></header><div class="tw-up" role="status"></div>
       <div class="tw-cols"><div><section class="tw-s" data-part="weather"></section><section class="tw-s" data-part="radar"></section></div>
       <div><section class="tw-s" data-part="roads"></section><section class="tw-s" data-part="parades"></section><section class="tw-s" data-part="clean"></section></div></div><p class="tw-by"></p></div></div>`;
     m.querySelector('[data-part="radar"]').innerHTML = `<h3>Radar <span></span></h3><div class="tw-map"></div>${playBar()}`;
@@ -358,7 +370,7 @@ const Traffic = (() => {
     const has = known(c), wait = (!has.weather && !came.weather) || (!has.calendar && !came.calendar), both = has.weather && has.calendar;
     const not = [has.weather && "no rain in market hours", "no street cleaning", has.calendar && !parades(c).some((p) => p.i <= 1) && "no parades"].filter(Boolean), when = c.h >= 17 ? "tonight or tomorrow" : "today";
     box.classList.toggle("fine", !heads.length && both);
-    box.innerHTML = heads.length ? heads.map((x) => `<p>${escapeHtml(x.text)}</p>`).join("") : `<p>${wait ? "Checking the weather, street cleaning and parades…" : both ? `Nothing in the way ${when}: ${join(not)}.` : `${upper(join(not))} ${when}. ${upper([!has.weather && "the forecast", !has.calendar && "the calendar's parades"].filter(Boolean).join(" and "))} couldn't be loaded.`}</p>`;
+    box.innerHTML = heads.length ? heads.map((x) => `<p data-k="${x.kind}">${escapeHtml(x.text)}</p>`).join("") : `<p>${wait ? "Checking the weather, street cleaning and parades…" : both ? `Nothing in the way ${when}: ${join(not)}.` : `${upper(join(not))} ${when}. ${upper([!has.weather && "the forecast", !has.calendar && "the calendar's parades"].filter(Boolean).join(" and "))} couldn't be loaded.`}</p>`;
     const W = at("weather"), html = weatherHtml(c), kept = [".tw-hours", ".tw-strip"].map((q) => { const e = W.querySelector(q); return e ? e.scrollLeft : 0; }); // they may have moved the hours or the days along
     if (html !== drawn || !W.firstChild) {
       drawn = html;
@@ -370,15 +382,16 @@ const Traffic = (() => {
     R.querySelector("h3 span").textContent = reportsAge();
     R.querySelector(".tw-reports").innerHTML = reportsHtml();
     const P = parades(c).slice(0, 5);
-    at("parades").innerHTML = `<h3>Parades <span>the next three weeks</span></h3>${list(P.map((p) => ({ color: p.near ? "#dc2626" : "#f59e0b", hot: p.i <= 1, text: `${p.name}: ${p.i <= 1 ? dayWord(p.key, c) : short(p.key)}${p.when ? `, ${p.when}` : ""}`, small: `${p.where}${p.walk ? " · traffic stops as it passes" : ` · no parking on the route from ${p.clear === null ? "two hours before" : time(p.clear)}`}` })), has.calendar || P.length ? "None on the calendar." : came.calendar ? "The calendar couldn't be loaded." : "Looking at the calendar…")}`;
+    at("parades").innerHTML = `<h3>Parades <span>the next three weeks</span></h3>${list(P.map((p, i) => ({ mark: `p${i}`, color: p.near ? "#dc2626" : "#f59e0b", hot: p.i <= 1, text: `${p.name}: ${p.i <= 1 ? dayWord(p.key, c) : short(p.key)}${p.when ? `, ${p.when}` : ""}`, small: `${p.where}${p.walk ? " · traffic stops as it passes" : ` · no parking on the route from ${p.clear === null ? "two hours before" : time(p.clear)}`}` })), has.calendar || P.length ? "None on the calendar." : came.calendar ? "The calendar couldn't be loaded." : "Looking at the calendar…")}`;
     const S = cleaning(c);
-    at("clean").innerHTML = `<h3>Street cleaning <span>8 AM to noon, cars get towed</span></h3><div class="tw-clean">${S.map((s) => `<p class="${s.soon ? "soon" : ""}"><b>${DAY[s.wd]}s${s.key === c.key ? " (today)" : s.key === after(c.key) ? " (tomorrow)" : ""}</b>${escapeHtml(join(s.streets))}</p>`).join("")}</div>
+    at("clean").innerHTML = `<h3>Street cleaning <span>8 AM to noon, cars get towed</span></h3><div class="tw-clean">${S.map((s) => `<p class="${s.soon ? "soon" : ""}" data-wd="${s.wd}"><b>${DAY[s.wd]}s${s.key === c.key ? " (today)" : s.key === after(c.key) ? " (tomorrow)" : ""}</b>${escapeHtml(join(s.streets))}</p>`).join("")}</div>
       <p class="tw-foot">Meters run Monday to Saturday, 8 AM to 7 PM. Most other spots in the Quarter: two hours without a permit, 7 AM to 7 PM. <a href="https://nola.gov/find-parking-rules/" target="_blank" rel="noopener">Parking rules</a></p>`;
     at("clean").querySelector(".tw-clean").insertAdjacentHTML("afterend", '<button type="button" class="tw-more" data-tw="streets">See these streets on the map</button>');
+    if (up) setTimeout(() => document.dispatchEvent(new CustomEvent("traffic-drawn")), 0); // Claudia may be marking something there (assets/guide.js)
     m.querySelector(".tw-by").innerHTML = `Weather: <a href="https://www.weather.gov/lix/" target="_blank" rel="noopener">National Weather Service</a>. Radar: <a href="https://radar.weather.gov/" target="_blank" rel="noopener">National Weather Service</a>, with NOAA's forecast of it. Traffic: <a href="https://511la.org/" target="_blank" rel="noopener">Louisiana 511</a>. Street flooding and accidents from 911 calls: the city's <a href="https://streetwise.nola.gov/" target="_blank" rel="noopener">Streetwise</a>. Closures for events: <a href="https://ready.nola.gov/" target="_blank" rel="noopener">NOLA Ready</a>.`;
   }
   // Hour by hour. cur: the hour it is now, if it's in there
-  const hoursHtml = (list, cur) => `<div class="tw-hours" tabindex="0" aria-label="Hour by hour">${list.map((x) => `<div class="${(x.pop || 0) >= 40 ? "r" : ""}${night({ key: x.key, h: x.hour, m: 0 }) ? " n" : ""}">${x === cur ? "Now" : `${((x.hour + 11) % 12) + 1}${x.hour < 12 ? "a" : "p"}`}<u>${icon(x)}</u>${Math.round(x.temp)}°<i>${(x.pop || 0) >= 10 ? `${Math.round(x.pop)}%` : ""}</i></div>`).join("")}</div>`;
+  const hoursHtml = (list, cur) => `<div class="tw-hours" tabindex="0" aria-label="Hour by hour">${list.map((x) => `<div class="${(x.pop || 0) >= 40 ? "r" : ""}${night({ key: x.key, h: x.hour, m: 0 }) ? " n" : ""}" data-h="${x.key} ${x.hour}">${x === cur ? "Now" : `${((x.hour + 11) % 12) + 1}${x.hour < 12 ? "a" : "p"}`}<u>${icon(x)}</u>${Math.round(x.temp)}°<i>${(x.pop || 0) >= 10 ? `${Math.round(x.pop)}%` : ""}</i></div>`).join("")}</div>`;
   const windLine = (w, feels) => [`High ${Math.round(w.hi)}°, low ${Math.round(w.lo)}°`, w.wind === null || w.wind === undefined ? "" : `wind up to ${Math.round(w.wind)} mph`, feels].filter(Boolean).join(" · ");
   function weatherHtml(c) {
     const h = hours(24), now = typeof Weather !== "undefined" ? Weather.now() : null, cur = h[0], day = typeof Weather !== "undefined" ? Weather.get(c.key) : null, tom = after(c.key), next = typeof Weather !== "undefined" ? Weather.get(tom) : null;
@@ -418,12 +431,12 @@ const Traffic = (() => {
     const parts = [["in the morning", 5, 12], ["in the afternoon", 12, 17], ["in the evening", 17, 24]].filter(([, a, b]) => list.some((x) => x.hour >= a && x.hour < b && (x.pop || 0) >= 30)).map(([t]) => t), storm = list.some((x) => STORM(x.code) && (x.pop || 0) >= 30);
     return `There's ${/^(8|11$|18$)/.test(Math.round(most)) ? "an" : "a"} ${Math.round(most)}${n} chance of ${storm ? "thunderstorms" : "rain"}${parts.length === 3 ? ", off and on all day" : ` ${join(parts).replace(/ and in the /, " and ")}`}.`;
   }
-  const extra = (key, c) => { // what else could matter to somebody at a table outside: [{ text, say }]
+  const extra = (key, c) => { // what else could matter to somebody at a table outside: [{ k, text, say }]
     const w = Weather.get(key), at = key === c.key ? dayHours(key, c) : dayHours(key, c).filter((x) => x.hour >= 10 && x.hour < 17), out = [], when = key === c.key ? "tonight" : "in market hours"; // market hours, or tonight
     const gust = Math.max(0, ...at.map((x) => x.gust || 0), key === c.key || at.some((x) => x.gust) ? 0 : (w && w.gusts) || 0), f = at.map((x) => x.feels ?? x.temp).filter((x) => x !== null && x !== undefined), hot = Math.max(-99, ...f), cold = Math.min(999, ...f);
-    if (gust >= 25) out.push({ text: `Gusts up to ${Math.round(gust)} mph ${when}.`, say: `Expect gusts up to ${Math.round(gust)} miles an hour ${when}.` });
-    if (hot >= 98) out.push({ text: `It will feel like ${Math.round(hot)}° ${when}.`, say: `It will feel like ${Math.round(hot)} degrees ${when}.` });
-    else if (f.length && cold <= 42) out.push({ text: `It will feel as cold as ${Math.round(cold)}° ${when}.`, say: `It will feel as cold as ${Math.round(cold)} degrees ${when}.` });
+    if (gust >= 25) out.push({ k: "wind", text: `Gusts up to ${Math.round(gust)} mph ${when}.`, say: `Expect gusts up to ${Math.round(gust)} miles an hour ${when}.` });
+    if (hot >= 98) out.push({ k: "heat", text: `It will feel like ${Math.round(hot)}° ${when}.`, say: `It will feel like ${Math.round(hot)} degrees ${when}.` });
+    else if (f.length && cold <= 42) out.push({ k: "cold", text: `It will feel as cold as ${Math.round(cold)}° ${when}.`, say: `It will feel as cold as ${Math.round(cold)} degrees ${when}.` });
     return out;
   };
   // The row that slides: tonight (in the evening) and the next 13 days, as far as the forecasts go
@@ -472,18 +485,18 @@ const Traffic = (() => {
   let dayKey = "";
   const dayName = (key, c) => { const i = away(key, c), hol = typeof Faq !== "undefined" ? Faq.holiday(key) : ""; return [i === 0 ? "This evening" : i === 1 ? "Tomorrow" : `${i} days from now`, hol].filter(Boolean).join(" · "); };
   function dayHtml(key, c) {
-    const w = Weather.get(key), h = dayHours(key, c), tonight = key === c.key, row = (k, v) => (v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : "");
+    const w = Weather.get(key), h = dayHours(key, c), tonight = key === c.key, row = (k, v, mark) => (v ? `<div${mark ? ` data-k="${mark}"` : ""}><dt>${k}</dt><dd>${v}</dd></div>` : "");
     if ((!w || w.kind !== "forecast") && !h.length) return '<p class="tw-note">The forecast for this day couldn\'t be loaded. Please check your connection.</p>';
     const part = (a, b) => { const p = Weather.partOfDay(w, [a, b]); return !p || p.tHi === null ? "" : `<span>${p.icon} ${escapeHtml(p.text)},</span> <span>${Math.round(p.tLo) === Math.round(p.tHi) ? "" : `${Math.round(p.tLo)}–`}${Math.round(p.tHi)}°${p.pop !== null && p.pop >= 10 ? `,</span> <span>${Math.round(p.pop)}% rain` : ""}</span>`; };
-    const rain = rainOf(key, c), more = extra(key, c), wet = !!rain && !/^No rain|^Only a small/.test(rain), sun = Weather.sun(key), first = h[0];
+    const rain = rainOf(key, c), more = extra(key, c), al = alertsOf([key]), wet = !!rain && !/^No rain|^Only a small/.test(rain), sun = Weather.sun(key), first = h[0];
     const rh = (tonight ? h : h.filter((x) => x.hour >= 10 && x.hour < 17)).map((x) => x.rh).filter((v) => v !== null && v !== undefined), wind = tonight ? Math.max(...h.map((x) => x.wind || 0)) : w.wind, gust = Math.max(0, ...(tonight ? h : []).map((x) => x.gust || 0), tonight ? 0 : w.gusts || 0);
     const eff = tonight ? null : effect(key);
     return `<div class="tw-now">${tonight ? `<b><u>${icon(first)}</u>${Math.round(first.temp)}°</b><p>${escapeHtml((Weather.describe(first.code) || {}).text || "")}<br>Down to ${Math.round(Math.min(...h.map((x) => x.temp)))}° by morning</p>` : `<b><u>${w.icon}</u>${Math.round(w.hi)}°</b><p>${escapeHtml(w.text)}<br>High ${Math.round(w.hi)}°, low ${Math.round(w.lo)}°</p>`}</div>
-      <div class="tw-up${wet || more.length ? "" : " fine"}">${[rain, ...more.map((x) => x.text)].filter(Boolean).map((x) => `<p>${escapeHtml(x)}</p>`).join("")}</div>
+      <div class="tw-up${wet || more.length || al.length ? "" : " fine"}">${[...al.map((a) => ({ k: "alert", text: `${alertText(a, c)}.` })), { k: "rain", text: rain }, ...more].filter((x) => x.text).map((x) => `<p data-k="${x.k}">${escapeHtml(x.text)}</p>`).join("")}</div>
       ${hoursHtml(h, tonight ? first : null)}
       <dl class="tw-rows">${tonight ? "" : row("Morning <small>8 AM–noon</small>", part(8, 12)) + row("Afternoon <small>noon–5 PM</small>", part(12, 17)) + row("Evening <small>5–10 PM</small>", part(17, 22)) + row("Chance of rain <small>10 AM–5 PM</small>", w.marketRainChance === null || w.marketRainChance === undefined ? "" : `${Math.round(w.marketRainChance)}%`)}
       ${row("Wind", wind === null || wind === undefined ? "" : `up to ${Math.round(wind)} mph${gust > wind + 3 ? `, gusts ${Math.round(gust)}` : ""}`)}${row(`Humidity${tonight ? "" : " <small>10 AM–5 PM</small>"}`, rh.length ? `${Math.round(rh.reduce((a, b) => a + b, 0) / rh.length)}%` : "")}${row(tonight ? "Sunset" : "Sunrise and sunset", tonight ? time(sun.set) : `<span>${time(sun.rise)},</span> <span>${time(sun.set)}</span>`)}
-      ${row("Market visitors", eff === null ? "" : Math.abs(eff) < 1 ? `as in ${MONTH[Number(key.slice(5, 7)) - 1]}'s usual weather` : `about ${Math.abs(eff)}% ${eff > 0 ? "more" : "fewer"} than in ${MONTH[Number(key.slice(5, 7)) - 1]}'s usual weather`)}</dl>
+      ${row("Market visitors", eff === null ? "" : Math.abs(eff) < 1 ? `as in ${MONTH[Number(key.slice(5, 7)) - 1]}'s usual weather` : `about ${Math.abs(eff)}% ${eff > 0 ? "more" : "fewer"} than in ${MONTH[Number(key.slice(5, 7)) - 1]}'s usual weather`, "market")}</dl>
       ${w ? Weather.notesHtml(key, w) + Weather.creditHtml(w, Weather.alertsFor(key).length > 0) : ""}`;
   }
   // What the day's weather does to the crowd at the market, in percent, as on the calendar; null where that isn't known
@@ -492,8 +505,8 @@ const Traffic = (() => {
     const m = $("twday-modal"), c = clock();
     if (!m || dayKey) return;
     dayKey = key;
-    m.innerHTML = `<div class="tw-back" data-tw="shut"></div><div class="tw-wrap tw-mid" data-tw="shut"><div class="tw-panel tw-one"><button type="button" class="tw-x" data-tw="shut" aria-label="Close this day">×</button>
-      <header class="tw-head"><h2 id="twday-title">${DAY[weekday(key)]}, ${date(key)}</h2><p class="tw-sub">${escapeHtml(dayName(key, c))}</p><div class="tw-hear"></div></header><div class="tw-day">${dayHtml(key, c)}</div></div></div>`;
+    m.innerHTML = `<div class="tw-back" data-tw="shut"></div><div class="tw-wrap tw-mid" data-tw="shut"><div class="tw-panel tw-one">
+      <header class="tw-head"><button type="button" class="tw-x" data-tw="shut" aria-label="Close this day">×</button><h2 id="twday-title">${DAY[weekday(key)]}, ${date(key)}</h2><p class="tw-sub">${escapeHtml(dayName(key, c))}</p><div class="tw-hear"></div></header><div class="tw-day">${dayHtml(key, c)}</div></div></div>`;
     m.classList.remove("hidden");
     m.scrollTop = 0;
     const strip = m.querySelector(".tw-hours"), at = strip && key !== c.key ? [...strip.children][3] : null; // it starts at 8 AM; a swipe brings the early hours
@@ -513,24 +526,33 @@ const Traffic = (() => {
     document.dispatchEvent(new CustomEvent("day-window", { detail: { traffic: true, back: true } })); // and she's back on the page, quiet
     return true;
   }
-  // What Claudia reads there
-  function dayText(key) {
-    const c = clock(), i = away(key, c), w = Weather.get(key), h = dayHours(key, c), L = [], hol = typeof Faq !== "undefined" ? Faq.holiday(key) : "", low = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+  // What Claudia reads, a sentence or so at a time, each with what it's about on screen: [{ text, els }]. She marks that, and brings it into view
+  // (assets/guide.js; Adam, 2026-12-30, 10:56 PM: "work like the day's event details, where the screen scrolls down on its own, while Claudia
+  // stays up in the top-right corner of the screen, and the stats she is summarizing get highlighted")
+  const row = (id, text, ...at) => ({ text, els: () => [...new Set(at.flat().filter(Boolean).flatMap((q) => (typeof q === "function" ? q($(id)) : [...$(id).querySelectorAll(q)])))].filter((e) => e && e.getClientRects().length) });
+  // The hours it means: those that are likely wet, or else those that may be
+  const wetCells = (list) => { const least = wet(list, 50).length ? 50 : 30; return list.filter((x) => (x.pop || 0) >= least).map((x) => `[data-h="${x.key} ${x.hour}"]`); };
+  // One day's own window
+  function dayRows(key) {
+    const c = clock(), i = away(key, c), w = Weather.get(key), h = dayHours(key, c), L = [], add = (text, ...at) => { if (text) L.push(row("twday-modal", text, ...at)); }, note = (start) => (m) => [...m.querySelectorAll(".tw-day > div:not([class^=tw]) p")].filter((p) => p.textContent.startsWith(start));
+    const hol = typeof Faq !== "undefined" ? Faq.holiday(key) : "", low = (t) => t.charAt(0).toLowerCase() + t.slice(1);
     if (i === 0) {
-      if (!h.length) return "I couldn't get this evening's weather just now.";
-      L.push(`Here's this evening's weather. It's ${Math.round(h[0].temp)} degrees and ${low((Weather.describe(h[0].code) || {}).text || "calm")}, going down to ${Math.round(Math.min(...h.map((x) => x.temp)))} by morning.`);
+      if (!h.length) { add("I couldn't get this evening's weather just now.", ".tw-day > .tw-note"); return L; }
+      add(`Here's this evening's weather. It's ${Math.round(h[0].temp)} degrees and ${low((Weather.describe(h[0].code) || {}).text || "calm")}, going down to ${Math.round(Math.min(...h.map((x) => x.temp)))} by morning.`, ".tw-now");
     } else {
-      L.push(`${i === 1 ? "Tomorrow is " : ""}${DAY[weekday(key)]}, ${date(key)}${hol ? `, ${hol}` : ""}.`);
-      if (!w || w.kind !== "forecast") return `${L[0]} I couldn't get its forecast just now.`;
-      L.push(`The forecast: ${low(w.text)}, with a high of ${Math.round(w.hi)} degrees and a low of ${Math.round(w.lo)}.`);
+      add(`${i === 1 ? "Tomorrow is " : ""}${DAY[weekday(key)]}, ${date(key)}${hol ? `, ${hol}` : ""}.`, "#twday-title");
+      if (!w || w.kind !== "forecast") { add("I couldn't get its forecast just now.", ".tw-day > .tw-note"); return L; }
+      add(`The forecast: ${low(w.text)}, with a high of ${Math.round(w.hi)} degrees and a low of ${Math.round(w.lo)}.`, ".tw-now");
     }
-    for (const a of alertsOf([key])) L.push(alertSaid(a, c));
-    L.push(rainOf(key, c, true), ...extra(key, c).map((x) => x.say));
+    alertsOf([key]).forEach((a, k) => add(alertSaid(a, c), (m) => [m.querySelectorAll('.tw-up [data-k="alert"]')[k]]));
+    add(rainOf(key, c, true), '[data-k="rain"]', wetCells(h));
+    for (const x of extra(key, c)) add(x.say, `[data-k="${x.k}"]`);
     const eff = i ? effect(key) : null, usual = `${MONTH[Number(key.slice(5, 7)) - 1]}'s usual weather`;
-    if (eff !== null) L.push(Math.abs(eff) < 2 ? `For the market, that's about the same as ${usual}.` : `For the market, that should mean about ${Math.abs(eff)}% ${eff > 0 ? "more" : "fewer"} visitors than ${usual} brings.`);
-    if (w && w.extended) L.push(`That's ${i} days from now, so it can still change.`);
-    return L.filter(Boolean).join("\n");
+    if (eff !== null) add(Math.abs(eff) < 2 ? `For the market, that's about the same as ${usual}.` : `For the market, that should mean about ${Math.abs(eff)}% ${eff > 0 ? "more" : "fewer"} visitors than ${usual} brings.`, '[data-k="market"]');
+    if (w && w.extended) add(`That's ${i} days from now, so it can still change.`, note("Extended forecast"));
+    return L;
   }
+  const dayText = (key) => dayRows(key).map((r) => r.text).join("\n");
 
   // ---------------------------------------------------------------- the radar (assets/radar.js: where it comes from)
   const MIN = 60 * 1000;
@@ -782,34 +804,42 @@ const Traffic = (() => {
   }
 
   // ---------------------------------------------------------------- what Claudia reads (assets/guide.js), like a radio report
-  function spoken() {
-    const c = clock(), L = [], now = typeof Weather !== "undefined" ? Weather.now() : null, h = hours(24), cur = h[0], day = typeof Weather !== "undefined" ? Weather.get(c.key) : null, late = c.h >= 17;
+  function rows() {
+    const c = clock(), L = [], add = (text, ...at) => { if (text) L.push(row("traffic-modal", text, ...at)); }, W = '[data-part="weather"] ', R = '[data-part="roads"] ';
+    const now = typeof Weather !== "undefined" ? Weather.now() : null, h = hours(24), cur = h[0], day = typeof Weather !== "undefined" ? Weather.get(c.key) : null, late = c.h >= 17;
     const tom = after(c.key), td = typeof Weather !== "undefined" ? Weather.get(tom) : null, eve = evening(c) && !!td && td.kind === "forecast"; // from 6 PM, tomorrow's
-    L.push(`Here's your traffic and weather for ${eve ? `tomorrow, ${DAY[weekday(tom)]}, ${date(tom)}` : `${DAY[c.wd]}, ${date(c.key)}`}.`);
-    if (typeof Weather !== "undefined" && Weather.get(after(c.key, 2))) L.push(`If you'd like another day's forecast, you can ${T.toLowerCase()} any day below.`); // Adam's words
-    for (const a of alertsOf(late ? [c.key, tom] : [c.key])) L.push(alertSaid(a, c));
+    add(`Here's your traffic and weather for ${eve ? `tomorrow, ${DAY[weekday(tom)]}, ${date(tom)}` : `${DAY[c.wd]}, ${date(c.key)}`}.`, ".tw-sub");
+    if (typeof Weather !== "undefined" && Weather.get(after(c.key, 2))) add(`If you'd like another day's forecast, you can ${T.toLowerCase()} any day below.`, ".tw-ask", ".tw-days p"); // Adam's words
+    alertsOf(late ? [c.key, tom] : [c.key]).forEach((a, i) => add(alertSaid(a, c), (m) => [m.querySelectorAll('.tw-up [data-k="alert"]')[i]]));
+    // The rest of what's in that box about the weather, but the rain, which has its hours further down
+    if (!late) for (const x of headsUp()) if (/^(?:wind|heat|cold)$/.test(x.kind)) add(x.text.replace(/^Gusts/, "Expect gusts").replace(" mph", " miles an hour").replace("°", " degrees"), `.tw-up [data-k="${x.kind}"]`);
+    if (eve) for (const x of extra(tom, c)) add(x.say, `.tw-up [data-k="${x.k}"]`, (m) => (m.querySelector(`.tw-up [data-k="${x.k}"]`) ? [] : [m.querySelector(`${W}.tw-now`)]));
     if (eve) {
-      L.push(`The forecast: ${td.text.charAt(0).toLowerCase()}${td.text.slice(1)}, with a high of ${Math.round(td.hi)} degrees and a low of ${Math.round(td.lo)}.`, rainOf(tom, c, true), ...extra(tom, c).map((x) => x.say));
+      const H = dayHours(tom, c);
+      add(`The forecast: ${td.text.charAt(0).toLowerCase()}${td.text.slice(1)}, with a high of ${Math.round(td.hi)} degrees and a low of ${Math.round(td.lo)}.`, `${W}.tw-now`);
+      add(rainOf(tom, c, true), `${W}.tw-note`, wetCells(H).map((q) => W + q), '.tw-up [data-k="rain"]');
     } else if (now || cur) {
       const t = Math.round(now ? now.temp : cur.temp), sky = now && now.text ? now.text.toLowerCase() : ((Weather.describe(cur.code) || {}).text || "").toLowerCase();
-      L.push(`Right now it's ${t} degrees${sky ? ` ${/rain|drizzle|shower|storm|snow|sleet|fog|mist|haze|smoke/.test(sky) ? "with" : "and"} ${sky}` : ""}.${day && !late ? ` The high today is ${Math.round(day.hi)}.` : ""}`);
-      const today = h.filter((x) => x.key === c.key), rest = rainLine(today, true), next = rainLine(inDay(tom, 7, 19), false);
-      L.push(rest ? `${rest}.` : late ? "It stays dry tonight." : "No rain is expected today.");
-      if (late || next) L.push(`Tomorrow${td ? `, the high is ${Math.round(td.hi)}, and` : ":"} ${next ? next.charAt(0).toLowerCase() + next.slice(1) : "it looks dry"}.`);
-    } else L.push("I couldn't get the weather just now.");
+      add(`Right now it's ${t} degrees${sky ? ` ${/rain|drizzle|shower|storm|snow|sleet|fog|mist|haze|smoke/.test(sky) ? "with" : "and"} ${sky}` : ""}.${day && !late ? ` The high today is ${Math.round(day.hi)}.` : ""}`, `${W}.tw-now`);
+      const today = h.filter((x) => x.key === c.key), rest = rainLine(today, true), next = rainLine(inDay(tom, 7, 19), false), said = headsUp().some((x) => x.text === `${rest}.`);
+      add(rest ? `${rest}.` : late ? "It stays dry tonight." : "No rain is expected today.", rest ? wetCells(today).map((q) => W + q) : "", rest && said ? '.tw-up [data-k="rain"]' : `${W}.tw-note`);
+      if (late || next) add(`Tomorrow${td ? `, the high is ${Math.round(td.hi)}, and` : ":"} ${next ? next.charAt(0).toLowerCase() + next.slice(1) : "it looks dry"}.`, `${W}[data-day="${tom}"]`);
+    } else add("I couldn't get the weather just now.", `${W}.tw-note`);
+    // Then down the page: the roads, the parades, the street cleaning
     const live = reports.filter((r) => r.live), of = (k) => live.filter((r) => r.kind === k), where = (r) => `${r.text.replace(/^(Crash|Street flooding|Street closed) at |^Underpass closed by water: /, "")}${close2(r) ? ", close to the market" : ""}`;
     const some = (l, one, many) => (l.length === 1 ? `There's one ${one} in the city, at ${where(l[0])}.` : l.length > 3 ? `There are ${l.length} ${many} in the city, the latest at ${where(l[0])}.` : `There are ${l.length} ${many} in the city: ${l.map((r, i) => `${i === l.length - 1 ? "and " : ""}one at ${where(r)}`).join(", ")}.`);
-    const right = (t) => (eve ? `Right now, ${t.charAt(0).toLowerCase()}${t.slice(1)}` : t);
-    if (!asked || !answered) L.push("I couldn't get the city's traffic reports just now, but the live map on this page shows how the roads are moving.");
-    else if (!live.length) L.push("On the roads, no crashes, flooding or closed streets are reported in the city right now.");
-    else for (const [k, one, many] of [["crash", "crash reported", "crashes reported"], ["flood", "report of high water", "reports of high water"], ["closed", "closed street", "closed streets"]]) if (of(k).length) L.push(right(some(of(k), one, many)));
+    const right = (t) => (eve ? `Right now, ${t.charAt(0).toLowerCase()}${t.slice(1)}` : t), spots = (l) => (m) => { const e = l.slice(0, l.length > 3 ? 1 : 3).map((r) => m.querySelector(`${R}[data-m="r${reports.indexOf(r)}"]`)).filter(Boolean); return e.length ? e : [m.querySelector(`${R}h3`)]; };
+    if (!asked || !answered) add("I couldn't get the city's traffic reports just now, but the live map on this page shows how the roads are moving.", `${R}.tw-btn`);
+    else if (!live.length) add("On the roads, no crashes, flooding or closed streets are reported in the city right now.", `${R}.tw-note`);
+    else for (const [k, one, many] of [["crash", "crash reported", "crashes reported"], ["flood", "report of high water", "reports of high water"], ["closed", "closed street", "closed streets"]]) if (of(k).length) add(right(some(of(k), one, many)), spots(of(k)));
+    const all = parades(c), P = all.map((p, i) => ({ ...p, at2: `[data-part="parades"] [data-m="p${i}"]` })).filter((p) => !p.walk), soon = P.filter((p) => p.i <= 1), called = (n) => { const m = /\(([^()]*parade)\)/i.exec(n); return m ? `the ${m[1]}` : / parades?$/i.test(n) && !/^the /i.test(n) ? `the ${n}` : n; };
+    for (const p of soon) add(`${upper(called(p.name))} rolls ${dayWord(p.key, c)}${p.at === null ? "" : ` at ${p.when}`}, with no parking on its route from ${p.clear === null ? "two hours before" : time(p.clear)}.`, p.at2);
+    if (!soon.length && P[0]) add(`The next parade is ${called(P[0].name)}, on ${DAY[weekday(P[0].key)]}, ${date(P[0].key)}${P[0].at === null ? "" : ` at ${P[0].when}`}.`, P[0].at2);
     const s = cleaning(c)[0];
-    if (s) L.push(s.soon ? `Street cleaning is ${s.key === c.key ? (c.h >= 8 ? "going on until noon" : "today from 8 AM to noon") : "tomorrow from 8 AM to noon"}, so don't park on ${join(s.streets)}. Cars get towed.` : `The next street cleaning is ${DAY[s.wd]} morning.`);
-    const P = parades(c).filter((p) => !p.walk), soon = P.filter((p) => p.i <= 1), called = (n) => { const m = /\(([^()]*parade)\)/i.exec(n); return m ? `the ${m[1]}` : / parades?$/i.test(n) && !/^the /i.test(n) ? `the ${n}` : n; };
-    for (const p of soon) L.push(`${upper(called(p.name))} rolls ${dayWord(p.key, c)}${p.at === null ? "" : ` at ${p.when}`}, with no parking on its route from ${p.clear === null ? "two hours before" : time(p.clear)}.`);
-    if (!soon.length && P[0]) L.push(`The next parade is ${called(P[0].name)}, on ${DAY[weekday(P[0].key)]}, ${date(P[0].key)}${P[0].at === null ? "" : ` at ${P[0].when}`}.`);
-    return L.join("\n");
+    if (s) add(s.soon ? `Street cleaning is ${s.key === c.key ? (c.h >= 8 ? "going on until noon" : "today from 8 AM to noon") : "tomorrow from 8 AM to noon"}, so don't park on ${join(s.streets)}. Cars get towed.` : `The next street cleaning is ${DAY[s.wd]} morning.`, `.tw-clean [data-wd="${s.wd}"]`);
+    return L;
   }
+  const spoken = () => rows().map((r) => r.text).join("\n");
 
   // ---------------------------------------------------------------- set up
   const modal = $("traffic-modal");
@@ -822,5 +852,5 @@ const Traffic = (() => {
   // The floating window's numbers: when the calendar's own weather has come, then every ten minutes while somebody looks
   const news = () => { if (typeof Weather !== "undefined" && !document.hidden) Weather.load().then(() => { tell(); return Weather.loadNow(); }).then(tell, () => {}); };
   if (modal) { news(); setInterval(news, 10 * 60 * 1000); document.addEventListener("visibilitychange", news); }
-  return { open, close, face, ready, spoken, dayText, _openDay: openDay, _shutDay: shutDay, _headsUp: headsUp, _clock: clock, _cleaning: cleaning, _parades: parades, _place: place, _reports: () => ({ reports, routes, answered, asked }), _set: (o) => { if (o.reports) { reports = o.reports; answered = true; asked = Date.now(); } }, _how: () => ({ ...how, weather: typeof Weather !== "undefined" && Weather.now() ? Weather.now().station : "no report from the airport" }), _pretend: (o) => { pretend = o; tell(); }, _big: () => big, _draw: () => up && draw() };
+  return { open, close, face, ready, rows, dayRows, spoken, dayText, _openDay: openDay, _shutDay: shutDay, _headsUp: headsUp, _clock: clock, _cleaning: cleaning, _parades: parades, _place: place, _reports: () => ({ reports, routes, answered, asked }), _set: (o) => { if (o.reports) { reports = o.reports; answered = true; asked = Date.now(); } }, _how: () => ({ ...how, weather: typeof Weather !== "undefined" && Weather.now() ? Weather.now().station : "no report from the airport" }), _pretend: (o) => { pretend = o; tell(); }, _big: () => big, _draw: () => up && draw() };
 })();
