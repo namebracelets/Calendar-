@@ -242,7 +242,7 @@ const Redesign = (() => {
     C.showWindow(`${via === "after-report" ? `<p class="text-2xl font-bold text-emerald-800">Thanks!</p>` : ""}
       <h2 class="${via === "after-report" ? "mt-2 " : ""}text-lg font-bold leading-snug pr-10">Would you like to help us find the days that may be busiest for you?</h2>
       <p class="mt-2 text-sm text-stone-700">A few general questions about your sales take about a minute. They're anonymous: no dollar amounts, no names. You can change your answers any time under YOUR DAYS.</p>
-      <div class="mt-4 grid grid-cols-2 gap-2">${C.btn('data-rd="setup-go"', "Continue", true)}${C.btn('data-rd="setup-no"', "Not now")}</div>`);
+      <div class="mt-4 grid grid-cols-2 gap-2">${C.btn('data-rd="setup-go"', "Continue", true)}${C.btn('data-rd="setup-no"', "Not now")}</div>`, { key: "offer" });
   }
 
   function runSetup(edit) {
@@ -253,6 +253,8 @@ const Redesign = (() => {
     showStep();
   }
   function next(note = "") { flow.note = note; flow.i += 1; showStep(); }
+  // A step of the setup, for the back button: the same step again, as long as this setup is still going on
+  const stepPage = () => { const f = flow, i = f ? f.i : 0; return f && f.steps ? { key: `step:${i}`, again: () => { if (flow !== f) return; f.i = i; f.note = ""; showStep(); } } : {}; };
   function showStep() {
     const s = flow.steps[flow.i];
     if (s === "code") { ls.set(KEY.codeAsked, C.todayKey()); return codeWindow({ inSetup: true }); }
@@ -285,7 +287,7 @@ const Redesign = (() => {
       </div>
       <p data-rd-msg class="mt-2 text-sm text-red-700" aria-live="polite"></p>
       <div class="mt-3">${C.btn('data-rd="bands-ok"', flow.edit ? "Save these numbers" : "Use these numbers", true)}</div>
-      ${laterLinks("bands")}`);
+      ${laterLinks("bands")}`, stepPage());
     updateBands();
   }
   function readBands() {
@@ -331,7 +333,7 @@ const Redesign = (() => {
       <div class="mt-3 space-y-1.5 text-sm">${rows}</div>
       <p data-rd-msg class="mt-2 text-sm text-red-700" aria-live="polite"></p>
       <div class="mt-3">${C.btn('data-rd="week-ok"', flow.edit ? "Save these numbers" : "Use these numbers", true)}</div>
-      ${laterLinks("week")}`);
+      ${laterLinks("week")}`, stepPage());
   }
   function readWeek() {
     return C.WEEKDAY.map((_, i) => (i === 6 ? 100 : Math.round(Number((C.box().querySelector(`[data-rd-num="wd${i}"]`) || {}).value))));
@@ -356,7 +358,7 @@ const Redesign = (() => {
       <p class="mt-1 text-sm text-stone-700">Put the group that buys the most first. Use the arrows to move a group.</p>
       <ol class="mt-3 space-y-2">${rows}</ol>
       <button type="button" data-rd="equal" aria-pressed="${equal}" class="mt-3 w-full min-h-11 rounded-xl border px-3 py-2 text-left text-sm font-semibold ${equal ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-stone-300 bg-white text-stone-900"}">${equal ? "✓ " : ""}These groups buy about equally</button>
-      <div class="mt-3">${C.btn('data-rd="rank-next"', idx === 3 ? (flow.edit ? "Save" : "Finish") : "Next", true)}</div>`);
+      <div class="mt-3">${C.btn('data-rd="rank-next"', idx === 3 ? (flow.edit ? "Save" : "Finish") : "Next", true)}</div>`, stepPage());
     flow.group = group;
     flow.order = order;
   }
@@ -373,7 +375,7 @@ const Redesign = (() => {
       <p class="mt-2 text-base">These details help us point out the days that may bring the customers most likely to buy from you.</p>
       <p class="mt-2 text-sm text-stone-700">Each time you report how a day went, the picture gets sharper. See your days any time with the YOUR DAYS button.</p>
       <div class="mt-4 grid grid-cols-2 gap-2">${inPlace ? C.btn('data-rd="report-recent"', "Report a recent day", true) + C.btn('data-rd="see-days"', "See my days")
-        : C.btn('data-rd="see-days"', "See my days", true) + C.btn('data-rd="done"', "Back to the calendar")}</div>`);
+        : C.btn('data-rd="see-days"', "See my days", true) + C.btn('data-rd="done"', "Back to the calendar")}</div>`, { fresh: true });
   }
 
   // ---------------------------------------------------------------- recovery codes
@@ -403,7 +405,7 @@ const Redesign = (() => {
         <div class="mt-2">${C.btn('data-rd="code-save"', "Save my code", true)}</div>
       </form>
       ${inSetup ? `<div class="mt-3">${link('data-rd="code-skip"', "Use the app without a recovery code")}<p class="text-xs text-stone-500">(you can choose one later under YOUR DAYS)</p></div>`
-        : `<div class="mt-3">${link('data-rd="your-days"', "Back to YOUR DAYS")}</div>`}`);
+        : `<div class="mt-3">${link('data-rd="your-days"', "Back to YOUR DAYS")}</div>`}`, inSetup && flow && flow.steps ? stepPage() : { key: "code", again: inSetup ? null : () => codeWindow({ change }) });
   }
   async function saveCode() {
     const code = String((C.box().querySelector("#rd-code") || {}).value || "").trim();
@@ -423,15 +425,16 @@ const Redesign = (() => {
     C.showWindow(`<h2 class="text-lg font-bold leading-snug pr-10">My recovery code</h2>
       <p class="mt-2 text-base">Your code: <strong>${escapeHtml(code)}</strong></p>
       <p class="mt-2 text-sm text-stone-700">Keep it somewhere safe, like your phone's notes. On a new device, or after clearing your browser, open the calendar and enter it to bring your days back.</p>
-      <div class="mt-4 space-y-2">${C.btn('data-rd="code-change"', "Change my code")}${C.btn('data-rd="your-days"', "Back to YOUR DAYS")}</div>`);
+      <div class="mt-4 space-y-2">${C.btn('data-rd="code-change"', "Change my code")}${C.btn('data-rd="your-days"', "Back to YOUR DAYS")}</div>`, { key: "my-code", again: myCodeWindow });
   }
 
   // A browser with no history: "Have you used this calendar before?"
   function askReturning() {
     startFlow({ kind: "returning" });
+    if (typeof Guide !== "undefined") Guide.intro.ready(); // "No, I'm new here" starts the introduction
     C.showWindow(`<h2 class="text-lg font-bold leading-snug pr-10">Have you used this calendar before?</h2>
       <p class="mt-2 text-sm text-stone-700">If you have a recovery code, it brings your days back to this device.</p>
-      <div class="mt-4 space-y-2">${C.btn('data-rd="ret-yes"', "Yes, I have a recovery code", true)}${C.btn('data-rd="ret-no"', "No, I'm new here")}</div>`);
+      <div class="mt-4 space-y-2">${C.btn('data-rd="ret-yes"', "Yes, I have a recovery code", true)}${C.btn('data-rd="ret-no"', "No, I'm new here")}</div>`, { key: "returning", again: askReturning });
   }
   function restoreWindow() {
     C.showWindow(`<h2 class="text-lg font-bold leading-snug pr-10">Enter your recovery code</h2>
@@ -441,7 +444,7 @@ const Redesign = (() => {
         <p data-rd-msg class="mt-2 text-sm" aria-live="polite"></p>
         <div class="mt-2">${C.btn('data-rd="restore-find"', "Find my days", true)}</div>
       </form>
-      <div class="mt-3">${link('data-rd="ret-no"', "I don't have a code")}</div>`);
+      <div class="mt-3">${link('data-rd="ret-no"', "I don't have a code")}</div>`, { key: "restore", again: restoreWindow });
   }
   // What a code brings back: only days with an answer the app knows, each field short plain text
   const VENDOR_ID = /^[\w-]{6,80}$/;
@@ -468,7 +471,7 @@ const Redesign = (() => {
     const last = answers.map((a) => a.date).sort().pop();
     C.showWindow(`<h2 class="text-lg font-bold leading-snug pr-10">Is this you?</h2>
       <p class="mt-2 text-base">${answers.length ? `This code holds <strong>${rated} rated day${rated === 1 ? "" : "s"}</strong>${answers.length > rated ? ` (${answers.length} answers in all)` : ""}, the last on ${escapeHtml(C.fmtLong(last))}.` : "This code doesn't hold any days yet."}${r.details ? " It also has your sales details." : ""}</p>
-      <div class="mt-4 space-y-2">${C.btn('data-rd="restore-yes"', "Yes, bring them back", true)}${C.btn('data-rd="ret-yes"', "No, try another code")}</div>`);
+      <div class="mt-4 space-y-2">${C.btn('data-rd="restore-yes"', "Yes, bring them back", true)}${C.btn('data-rd="ret-yes"', "No, try another code")}</div>`, { key: "found" });
   }
   function applyRestore() {
     const { r, code } = flow.found;
@@ -486,7 +489,7 @@ const Redesign = (() => {
     const n = Object.keys(local).length;
     C.showWindow(`<p class="text-2xl font-bold text-emerald-800">Welcome back!</p>
       <p class="mt-2 text-base">${n ? `Your ${n} day${n === 1 ? " is" : "s are"} on this device again.` : "This device now uses your code."}</p>
-      <div class="mt-4">${C.btn('data-rd="done"', "Go to the calendar", true)}</div>`);
+      <div class="mt-4">${C.btn('data-rd="done"', "Go to the calendar", true)}</div>`, { fresh: true });
     if (typeof renderCalendar === "function") renderCalendar();
     C.updateYourDaysLink();
   }
@@ -1036,28 +1039,28 @@ const Redesign = (() => {
     if (!x) return null;
     if (!x.market) return { none: NO_MARKET };
     const e = estimate(m, x), t = m.typFor(x).total, ahead = daysAhead(key), mon = MONTHS_LONG[parseDate(key).getMonth()];
-    const items = [];
+    const items = [], put = (k, text) => items.push({ k, text }); // k: what the line is about, for Claudia, who marks what she's at (assets/guide.js)
     const lead = x.cats.filter(([c]) => c !== "Miscellaneous").slice(0, 3);
-    items.push(lead.length ? `Biggest crowds: ${lead.map(([c, v]) => `${c} (${near(v)} market visitors)`).join(", ")}.` : "No big events: everyday visitors only.");
+    put("crowds", lead.length ? `Biggest crowds: ${lead.map(([c, v]) => `${c} (${near(v)} market visitors)`).join(", ")}.` : "No big events: everyday visitors only.");
     if (t) {
       const r = x.total / t, diff = Math.round(Math.abs(r - 1) * 100);
-      items.push(`${diff < 3 ? "About the usual crowd" : r > 1 ? "A bigger crowd than usual" : "A smaller crowd than usual"}: ${near(x.total)} market visitors, against ${near(t)} on a usual ${name} in ${mon}${diff >= 3 ? ` (${r > 1 ? "+" : "−"}${diff}%)` : ""}${e.wx ? ", before the weather" : ""}. Sales grow more slowly than the crowd: ${eff(e.crowd)}.`);
+      put("size", `${diff < 3 ? "About the usual crowd" : r > 1 ? "A bigger crowd than usual" : "A smaller crowd than usual"}: ${near(x.total)} market visitors, against ${near(t)} on a usual ${name} in ${mon}${diff >= 3 ? ` (${r > 1 ? "+" : "−"}${diff}%)` : ""}${e.wx ? ", before the weather" : ""}. Sales grow more slowly than the crowd: ${eff(e.crowd)}.`);
     }
-    items.push(fitLine(m, x, e));
+    put("fit", fitLine(m, x, e));
     const seen = e.wx && e.wx.w.kind === "observed";
     // (Adam, 8:06 PM: "business", not "customers"; 2026-12-21: against the month's usual weather)
     const forBusiness = Math.abs(e.wf - 1) >= 0.005 ? `. Compared with usual ${mon} weather, for your business${e.fc ? ", counting both" : ""}: ${eff(e.wf)}` : `. About usual for ${mon}: no change`;
-    items.push(!e.wx ? `Weather: ${ahead > 13 ? "too far ahead for a forecast" : ahead < 0 ? "no record for this day" : "no forecast available right now"}, so ${mon}'s usual weather is assumed.`
+    put("weather", !e.wx ? `Weather: ${ahead > 13 ? "too far ahead for a forecast" : ahead < 0 ? "no record for this day" : "no forecast available right now"}, so ${mon}'s usual weather is assumed.`
       : e.fc ? `Weather that day${sourceOf(e.wx)}: ${weatherText(e.wx)}. The forecast the day before: ${weatherText(e.fc)}${forBusiness}.`
       : `${seen ? "Weather that day" : "Weather forecast"}${sourceOf(e.wx)}: ${weatherText(e.wx)}${forBusiness}.`);
     const ll = labelsLine(m, e);
-    if (ll) items.push(ll);
+    if (ll) put("labels", ll);
     const rl = rankingsLine(m, x, e);
-    if (rl) items.push(rl);
-    items.push(reportsLine(m, x, e));
+    if (rl) put("rankings", rl);
+    put("reports", reportsLine(m, x, e));
     // (Adam, 2026-11-30, 6:06 PM: no line restating the estimate against a Saturday, and no "Each part multiplies…")
-    const head = `<p class="mt-2 text-base"><strong>${pctText(e.pct)}</strong>: estimated sales compared with your average ${name} in ${mon}.</p>`;
-    const list = `<ul class="mt-3 list-disc pl-5 space-y-1.5 text-sm">${items.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
+    const head = `<p class="mt-2 text-base"><span data-est="pct"><strong>${pctText(e.pct)}</strong>: estimated sales compared with your average ${name} in ${mon}.</span></p>`;
+    const list = `<ul class="mt-3 list-disc pl-5 space-y-1.5 text-sm">${items.map(({ k, text }) => `<li><span data-est="${k}">${escapeHtml(text)}</span></li>`).join("")}</ul>
       <p class="mt-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-2 text-xs"><strong>Please note:</strong> ${seen
         ? e.fc ? "This estimate takes into account both the actual observed weather and the predicted forecast for that day." // (Adam's wording, 8:06 PM)
           : "This estimate takes into account the actual observed weather rather than the predicted forecast for that day."
@@ -1080,11 +1083,18 @@ const Redesign = (() => {
     const kindName = (k) => (k === "Miscellaneous" ? "No big event" : k);
     const kinds = groups((r) => r.day.top);
     const kindList = kinds.map((g) => `${kindName(g.k)}: ${say(g.m)} (${g.v.length} days)`);
+    // The same for Claudia, in sentences that don't all sound alike (Adam, 2026-12-31, 8:04 AM: "please use synonyms whenever the text might become repetitive")
+    const said = [], VERBS = ["went", "came in at", "ran", "ended up"], tell = (what, x, n) => {
+      const p = pct(x), i = said.length, v = VERBS[i % 4].replace(p ? "" : " at", ""), t = what.charAt(0).toUpperCase() + what.slice(1);
+      said.push(`${t} ${p ? `${v} about ${Math.abs(p)}% ${p > 0 ? "above" : "below"} ${i ? "average" : "your average"}` : `were about average${i ? "" : " for you"}`}, over ${n} days.`);
+    };
+    for (const g of kinds) tell(KIND_DAYS[g.k] || `${g.k.toLowerCase()} days`, g.m, g.v.length);
     // Labelled days (a day can carry several), once a label has enough reports
     const byLabel = {};
     for (const r of rs) for (const l of r.labels || []) (byLabel[l] ||= []).push(r.b);
-    for (const [l, v] of Object.entries(byLabel)) if (v.length >= C.MIN_DAYS) { const t = labelDays(l, true); kindList.push(`${t[0].toUpperCase()}${t.slice(1)}: ${say(shrunk(v))} (${v.length} days)`); }
-    const kindNote = kinds.length < 2 ? "" : kinds[0].m - kinds[kinds.length - 1].m >= 0.08 ? `${kindName(kinds[0].k)} days have gone best so far; ${kindName(kinds[kinds.length - 1].k)} days least well.` : "No kind of day stands out yet.";
+    for (const [l, v] of Object.entries(byLabel)) if (v.length >= C.MIN_DAYS) { const t = labelDays(l, true); kindList.push(`${t[0].toUpperCase()}${t.slice(1)}: ${say(shrunk(v))} (${v.length} days)`); tell(t, shrunk(v), v.length); }
+    const dayKind = (g) => KIND_DAYS[g.k] || `${g.k.toLowerCase()} days`, best = kinds.length ? dayKind(kinds[0]) : "";
+    const kindNote = kinds.length < 2 ? "" : kinds[0].m - kinds[kinds.length - 1].m >= 0.08 ? `${best.charAt(0).toUpperCase()}${best.slice(1)} have gone best so far, and ${dayKind(kinds[kinds.length - 1])} least well.` : "No kind of day stands out yet.";
     const lines = [];
     const big = rs.filter((r) => m.crowd(r.day) >= 1.07).map((r) => r.b), small = rs.filter((r) => m.crowd(r.day) <= 0.93).map((r) => r.b);
     if (big.length >= C.MIN_DAYS && small.length >= C.MIN_DAYS) {
@@ -1097,8 +1107,9 @@ const Redesign = (() => {
     // The rankings the reports have adjusted (Adam, 2026-12-24)
     const ranked = m.clearNudges;
     if (ranked.length) lines.push(`Your rankings, checked against your reports: ${ranked.map((g) => `${nudgeWords(g, m.nudges[g])} (${m.groupDays[g]} days that clearly differed)`).join("; ")}. The estimates already allow for this; you can also change your rankings under Edit my sales details.`);
-    return { wait: false, kindList, kindNote, lines };
+    return { wait: false, kindList, kindNote, lines, said };
   }
+  const KIND_DAYS = { Festivals: "festival days", Conventions: "convention days", "Tours/Charters": "tour group days", Concerts: "concert days", Sports: "sports days", "Youth Events": "youth event days", Parades: "parade days", "Cruise Ships": "cruise ship days", Miscellaneous: "days without a big event" };
 
   // ---------------------------------------------------------------- the note and the YOUR DAYS window
 
@@ -1115,18 +1126,38 @@ const Redesign = (() => {
     const repBasis = n ? (counted === n ? `Based on all ${n} days you've rated since ${C.fmtLong(since)}.` : `Based on ${counted} of the ${n} days you've rated; the others couldn't load just now and will count next time.`) : "";
     const s = setupState() || {}, later = Object.values(s.pages || {}).includes("later");
     const repHtml = rep.wait
-      ? `<p class="mt-1">Report about ${C.NOTE_AFTER} days, and this part will show how your days went compared with your average${n ? ` (you have ${n})` : ""}.</p>`
-      : `<p class="mt-1">How your days went, by the kind of crowd that led each day (compared with your average for that weekday):</p>
-        ${rep.kindList.length ? `<ul class="mt-1 list-disc pl-5 space-y-0.5">${rep.kindList.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : `<p class="mt-1 text-stone-500">Not enough days of any one kind yet (${C.MIN_DAYS} needed).</p>`}
-        ${rep.kindNote ? `<p class="mt-1">${escapeHtml(rep.kindNote)}</p>` : ""}
-        ${rep.lines.length ? `<ul class="mt-2 list-disc pl-5 space-y-1">${rep.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>` : ""}`;
+      ? `<p class="mt-1"><span data-note="wait">Report about ${C.NOTE_AFTER} days, and this part will show how your days went compared with your average${n ? ` (you have ${n})` : ""}.</span></p>`
+      : `<p class="mt-1"><span data-note="intro">How your days went, by the kind of crowd that led each day (compared with your average for that weekday):</span></p>
+        ${rep.kindList.length ? `<ul class="mt-1 list-disc pl-5 space-y-0.5">${rep.kindList.map((l, i) => `<li><span data-note="k${i}">${escapeHtml(l)}</span></li>`).join("")}</ul>` : `<p class="mt-1 text-stone-500" data-note="few">Not enough days of any one kind yet (${C.MIN_DAYS} needed).</p>`}
+        ${rep.kindNote ? `<p class="mt-1"><span data-note="best">${escapeHtml(rep.kindNote)}</span></p>` : ""}
+        ${rep.lines.length ? `<ul class="mt-2 list-disc pl-5 space-y-1">${rep.lines.map((l, i) => `<li><span data-note="l${i}">${escapeHtml(l)}</span></li>`).join("")}</ul>` : ""}`;
     // The two weeks left this window (Adam, 2026-11-30, 6:06 PM): the Estimated Sales calendar shows every day now
-    return `${later ? `<p class="mb-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-2 text-sm">Your sales details aren't finished yet. ${link('data-rd="edit"', "Finish them now")}</p>` : ""}
+    return `${later ? `<p class="mb-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 p-2 text-sm" data-note="later" style="overflow:hidden">Your sales details aren't finished yet. ${link('data-rd="edit"', "Finish them now")}</p>` : ""}
       <h3 class="font-bold text-base">What your reports show</h3>
       ${repHtml}
-      ${repBasis ? `<p class="mt-1 text-xs text-stone-500">${escapeHtml(repBasis)}</p>` : ""}
+      ${repBasis ? `<p class="mt-1 text-xs text-stone-500"><span data-note="basis">${escapeHtml(repBasis)}</span></p>` : ""}
       <p class="mt-2 text-xs text-stone-500">Worked out on this device from your own answers and details.</p>`;
   }
+  // The same in Claudia's words, line by line, each with its place on the page (Adam, 2026-12-31, 10:26 AM: "I would also like Claudia to be
+  // available in her box on the "Your days" page as well"; read by assets/guide.js)
+  function yourDays() {
+    const m = model(), n = m.reports.length, counted = m.usable.length, rep = reportLines(m), L = [];
+    const add = (text, q) => L.push({ text, els: () => [...C.box().querySelectorAll(q)].filter((e) => e.getBoundingClientRect().height) }), note = (k) => `[data-note="${k}"]`;
+    const days = (t) => t.replace(/ \((\d+) days\)/g, " over $1 days").replace(/ \((\d+) days compared\)/g, ", with $1 days compared").replace(/ \((\d+) days that clearly differed\)/g, ", over $1 days that clearly differed");
+    if (Object.values((setupState() || {}).pages || {}).includes("later")) add("Your sales details aren't finished yet. There's a link right here to finish them.", note("later"));
+    if (rep.wait) {
+      add(n ? `You've reported ${n} day${n === 1 ? "" : "s"} so far. At about ${C.NOTE_AFTER}, this page starts to show how your days went, compared with your average.` : `Once you've reported about ${C.NOTE_AFTER} days, this page will show how they went, compared with your average.`, note("wait"));
+      add("To add one, use the link that says Report a day.", '[data-rd-links] [data-rd="report"]');
+      return L;
+    }
+    const since = C.ratedDays().map((a) => a.date).sort()[0];
+    add(`This is what your reports show, based on ${counted === n ? `all ${n}` : `${counted} of the ${n}`} days you've rated since ${C.fmtLong(since)}.`, note("basis"));
+    if (rep.said.length) { add("Here's how they went, by the kind of crowd that led each day.", note("intro")); rep.said.forEach((t, i) => add(t, note(`k${i}`))); } else add(`There aren't enough days of any one kind yet. It takes ${C.MIN_DAYS}.`, note("few"));
+    if (rep.kindNote) add(rep.kindNote, note("best"));
+    rep.lines.forEach((t, i) => add(days(t), note(`l${i}`)));
+    return L;
+  }
+  let noted = Promise.resolve(); // the note is in
   // Fill the note once every rated month, the coming weeks and the forecast are in (or after 20 seconds with what's there)
   async function renderNote() {
     const render = () => { const el = C.box().querySelector("[data-your-days]"); if (el && !C.box().classList.contains("hidden") && C.box().querySelector("[data-rd-links]")) el.innerHTML = noteHtml(); };
@@ -1146,8 +1177,9 @@ const Redesign = (() => {
       <div class="mt-4 rounded-xl bg-stone-50 p-2 rd-links" data-rd-links>
         <div>${link('data-rd="report"', "Report a day")}${otherCalendar()}</div>
         <div>${link('data-rd="edit"', "Edit my sales details")}${codesOn() ? link('data-rd="mycode"', "My recovery code") : ""}</div>
-      </div>`);
-    renderNote();
+      </div>`, { key: "your-days", again: showYourDaysWindow });
+    noted = renderNote();
+    document.dispatchEvent(new CustomEvent("day-window", { detail: { days: true } })); // Claudia may read it (assets/guide.js)
   }
   // After a report, where to see it (Adam, 2026-11-30, 8:06 PM: in place of the two weeks that showed here)
   const thanksNote = () => `<p>${sales ? "Your report now shows in the day's square on the Estimated Sales calendar." : "Your report now shows on the Estimated Sales calendar, beside that day's estimate."}</p>${otherCalendar()}`;
@@ -1251,14 +1283,14 @@ const Redesign = (() => {
     const parts = salesReady ? methodParts(model(), key) : null, ans = answersHere()[key];
     const act = (label, primary) => `<div class="mt-3">${C.btn(`data-rd="day-report" data-key="${key}"`, label, primary)}</div>`;
     let report = "";
-    if (ans) report = `<div class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-900"><strong>Actual:</strong> ${ans.answer === "didn't work" ? "you reported that you didn't work this day." : escapeHtml(answerText(key, ans.answer))}
+    if (ans) report = `<div data-est="report" class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-900"><strong>Actual:</strong> ${ans.answer === "didn't work" ? "you reported that you didn't work this day." : escapeHtml(answerText(key, ans.answer))}
       <div><button type="button" class="rd-blue-link" data-rd="day-report" data-key="${key}">Change my report</button></div></div>`;
     else if (canReport(key)) report = act("Report sales for this day", true);
     else if (daysAhead(key) === 0) report = `<p class="mt-3 text-sm text-stone-600">You can report today's sales after 4 PM.</p>`;
     const title = `<p class="text-xs font-semibold uppercase tracking-wide text-emerald-800">Estimated Sales</p><h2 class="mt-1 text-lg font-bold leading-snug pr-10">${escapeHtml(C.fmtLong(key))}</h2>${isTentative(key) ? `<div class="mt-2">${TENTATIVE_DAY_NOTE}</div>` : ""}`;
     const back = `<div class="mt-4">${C.btn('data-rd="done"', "Back to the calendar")}</div>`;
-    if (!parts || parts.none) return C.showWindow(`${title}${report}<p class="mt-3 text-sm">${parts ? parts.none : salesReady ? "This day's calendar hasn't loaded yet, so there's no estimate." : "Working out the estimate…"}</p>${back}`);
-    C.showWindow(`${title}${parts.head}${report}<h3 class="mt-4 font-bold text-base">How this estimate was worked out</h3>${parts.list}${back}`);
+    if (!parts || parts.none) return C.showWindow(`${title}${report}<p class="mt-3 text-sm">${parts ? parts.none : salesReady ? "This day's calendar hasn't loaded yet, so there's no estimate." : "Working out the estimate…"}</p>${back}`, { key: `day:${key}`, again: () => salesDayWindow(key) });
+    C.showWindow(`${title}${parts.head}${report}<h3 class="mt-4 font-bold text-base">How this estimate was worked out</h3>${parts.list}${back}`, { key: `day:${key}`, again: () => salesDayWindow(key) });
     document.dispatchEvent(new CustomEvent("day-window", { detail: { key, sales: true } })); // Claudia may read it (assets/guide.js)
   }
 
@@ -1585,18 +1617,21 @@ const Redesign = (() => {
   // when the tutorial ends. The caption steps aside so every answer shows.
   async function reportStep(signal, day, still) {
     const btn = C.box().querySelector('[data-rd="day-report"]');
-    if (!btn) return Tour.sleep(still ? TT.still / 2 : TT.details - TT.window, signal);
+    if (!btn) { await Tour.sleep(still ? TT.still / 2 : TT.details - TT.window, signal); return Tour.told(signal); }
     if (!still) {
       await Tour.pointTo(btn, signal, { settle: 400, glide: TT.glide, tap: TT.tap });
       Tour.clearLayer();
     }
+    await Tour.told(signal);
     Tour.hideCaption();
     Checkin.reportFromDetails(day);
     unfocus();
     // The tutorial's line on that screen, under its question, in the captions' green (Adam, 2026-12-01, 8:27 AM)
     const h = C.box().querySelector("h2");
-    if (h) h.insertAdjacentHTML("afterend", `<p data-tour-note class="mt-2 rounded-xl bg-emerald-900 px-3 py-2 text-base font-semibold leading-snug text-white">${TOUR_NOTE}</p>`);
+    if (h) h.insertAdjacentHTML("afterend", `<p data-tour-note class="mt-2 rounded-xl bg-emerald-900 px-3 py-2 text-base font-semibold leading-snug text-white" style="overflow:hidden">${TOUR_NOTE}</p>`); // hidden: beside Claudia, not under her
+    if (typeof Guide !== "undefined") { Guide.intro.report(); Guide.intro.line("intro-report"); }
     await Tour.sleep(still ? TT.still : TT.answers, signal);
+    await Tour.told(signal);
   }
   const TOUR_NOTE = "No dollar amounts or names, just how the day went.";
   // A window opened by the tutorial focuses its first button, which then shows a ring (no finger really tapped), so
@@ -1618,17 +1653,18 @@ const Redesign = (() => {
           for (let i = 0; i < 20 && !document.querySelector(daySel); i++) await Tour.sleep(150, signal);
         };
         if (Tour.reducedMotion()) {
-          Tour.showCaption(about, { center: true }); showTab(true);
+          Tour.showCaption(about, { center: true, line: "intro-sales", at: "#rd-tab-sales" }); showTab(true);
           await Tour.sleep(TT.still, signal);
+          await Tour.told(signal);
           await toMonth();
           if (!daySel || !document.querySelector(daySel)) return;
           salesDayWindow(day); tourWindow = true; unfocus();
-          Tour.showCaption(days);
+          Tour.showCaption(days, { line: "intro-sales-day" });
           await Tour.sleep(TT.still / 2, signal);
           await reportStep(signal, day, true);
           return;
         }
-        Tour.showCaption(about, { center: true });
+        Tour.showCaption(about, { center: true, line: "intro-sales", at: "#rd-tab-sales" });
         await Tour.sleep(TT.read, signal);
         Tour.moveCaptionDown(TT.slide);
         await Tour.pointTo("#rd-tab-sales", signal, { settle: TT.settle, glide: TT.glide, tap: TT.tap });
@@ -1636,9 +1672,10 @@ const Redesign = (() => {
         showTab(true);
         for (let i = 0; i < 20 && !salesReady; i++) await Tour.sleep(200, signal); // the estimates, about 4 seconds at most
         await Tour.sleep(TT.look, signal);
+        await Tour.told(signal);
         await toMonth();
         if (!daySel || !document.querySelector(daySel)) return;
-        Tour.showCaption(days, { center: true });
+        Tour.showCaption(days, { center: true, line: "intro-sales-day", at: daySel });
         await Tour.sleep(TT.read, signal);
         Tour.moveCaptionDown(TT.slide);
         await Tour.pointTo(daySel, signal, { settle: TT.settle, glide: TT.glide, tap: TT.tap });
@@ -1955,7 +1992,7 @@ const Redesign = (() => {
     endFlow();
     C.showWindow(`<div data-rd-askwin="home"><div class="rd-ask-intro"><div data-claudia></div><div>${askHead}
       <p class="mt-1 text-sm text-stone-700">Questions about the market, tourism, sales, or how this app works.</p></div></div>${askTwo()}
-      <p class="mt-3 text-xs text-stone-500">The FAQ's are answered by the app itself, from this calendar's own figures, as many as you like. Your own question is answered by AI.</p>${askMore()}</div>`);
+      <p class="mt-3 text-xs text-stone-500">The FAQ's are answered by the app itself, from this calendar's own figures, as many as you like. Your own question is answered by AI.</p>${askMore()}</div>`, { key: "ask-home", again: askHome });
     her().stand(C.box());
     greet();
     Faq.refresh();
@@ -1970,7 +2007,7 @@ const Redesign = (() => {
     C.showWindow(`<div data-rd-askwin="faqs"><div class="rd-ask-intro"><div data-claudia></div><div><h2 class="pr-10"><span class="rd-serif rd-ask-title">FAQ's</span></h2>
       <p class="mt-1 text-sm text-stone-700">${tapWords("Tap")} a question for its answer. There's no limit.</p></div></div>
       <div class="rd-faqs">${some.map((k) => `<button type="button" data-rd="faq" data-code="${k}">${escapeHtml(Faq.question(k))}</button>`).join("")}${all || list.length <= FAQ_FIRST ? "" : `<button type="button" data-rd="faq-more">Show ${list.length - FAQ_FIRST} more</button>`}</div>
-      <div class="mt-3 flex justify-center text-sm text-stone-600">or</div><div class="rd-two" style="margin-top:6px"><button type="button" data-rd="ask-own">${askedToday() ? "See My Answer <small>(next one tomorrow)</small>" : "Ask My Own <small>(one per day)</small>"}</button></div></div>`);
+      <div class="mt-3 flex justify-center text-sm text-stone-600">or</div><div class="rd-two" style="margin-top:6px"><button type="button" data-rd="ask-own">${askedToday() ? "See My Answer <small>(next one tomorrow)</small>" : "Ask My Own <small>(one per day)</small>"}</button></div></div>`, { key: "faqs", again: () => faqsWindow(all) });
     her().stand(C.box());
     greet();
     if (all) { const next = C.box().querySelectorAll('[data-rd="faq"]')[FAQ_FIRST]; if (next) next.focus({ preventScroll: true }); }
@@ -1990,14 +2027,14 @@ const Redesign = (() => {
         <button type="button" data-rd="ask-anyway" class="block min-h-10 text-left font-semibold underline underline-offset-2">Not what you meant? Send it to the AI instead</button></div>` : ""}</div></div>${askTwo()}
       <p class="mt-3 text-xs text-stone-500">Worked out by the app from this calendar's own figures, without AI. They're estimates, not promises.</p></div>`;
     endFlow();
-    C.showWindow(page(""));
+    C.showWindow(page(""), { key: `faq:${code}`, again: () => faqWindow(code, typed) });
     her().stand(C.box());
     her().tapped(); // she'll read it out, and this is the tap that lets iPhones hear her
     let a = "";
     try { a = await Faq.answer(code); } catch (e) { console.warn("FAQ:", e && e.message); }
     if (me !== faqTurn || C.box().classList.contains("hidden") || !C.box().querySelector('[data-rd-askwin="faq"]')) return;
     a ||= "This one couldn't be worked out just now. Please check your connection and try again.";
-    C.showWindow(page(a));
+    C.showWindow(page(a), { key: `faq:${code}`, again: () => faqWindow(code, typed) });
     her().stand(C.box(), a);
     Faq.count(code);
   }
@@ -2008,7 +2045,7 @@ const Redesign = (() => {
       C.showWindow(`<div data-rd-askwin="answer">${askHead}<div class="rd-ask-read"><div data-claudia></div><div>${qaHtml(today)}
         <p class="mt-3 text-sm font-semibold text-stone-700">Your next question unlocks tomorrow. Until then, there's no limit on the FAQ's.</p></div></div>
         <div class="rd-two"><button type="button" data-rd="faqs">See FAQ's</button></div>${askNote}${more}
-        <div class="mt-4">${C.btn('data-rd="done"', "Back to the calendar")}</div></div>`);
+        <div class="mt-4">${C.btn('data-rd="done"', "Back to the calendar")}</div></div>`, { key: "ask-own", again: () => askWindow() });
       return her().stand(C.box(), today.a);
     }
     C.showWindow(`<div data-rd-askwin="ask"><div class="rd-ask-intro"><div data-claudia></div><div>${askHead}
@@ -2018,7 +2055,7 @@ const Redesign = (() => {
           class="w-full rounded-xl border border-stone-300 px-3 py-2" style="font-size:16px;resize:none">${escapeHtml(keep)}</textarea>
         <div class="mt-1 flex items-start justify-between gap-2"><p data-rd-msg class="text-sm" aria-live="polite"></p><span data-rd-count class="shrink-0 text-xs text-stone-500">${keep.length}/${ASK_MAX}</span></div>
         <div class="mt-2">${C.btn('data-rd="ask-send"', "Ask", true)}</div>
-      </form><button type="button" data-rd="faqs" class="mt-1 block min-h-10 text-left text-sm font-semibold text-emerald-800 underline underline-offset-2">or see the FAQ's, which have no limit</button>${askNote}${more}</div>`);
+      </form><button type="button" data-rd="faqs" class="mt-1 block min-h-10 text-left text-sm font-semibold text-emerald-800 underline underline-offset-2">or see the FAQ's, which have no limit</button>${askNote}${more}</div>`, { key: "ask-own", again: () => askWindow() });
     her().stand(C.box());
     greet();
     setTimeout(loadEveryMonth, 600); // once the window is drawn, so the past is ready by the time they've typed
@@ -2193,6 +2230,6 @@ const Redesign = (() => {
     tourSteps();
   }
 
-  return { on, start, toast, codes, askHome, figures, figuresReady, visitorWeather, visitorWeatherNote, _fadeFor: fadeFor, _comfort: comfort, _model: model, _usualFactor: usualFactor, _giftSeason: giftSeason, _askContext: (q) => askContext(q), _askTopic: (q) => askTopic(q), _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
+  return { on, start, toast, codes, askHome, figures, figuresReady, yourDays, yourDaysReady: () => noted, visitorWeather, visitorWeatherNote, _fadeFor: fadeFor, _comfort: comfort, _model: model, _usualFactor: usualFactor, _giftSeason: giftSeason, _askContext: (q) => askContext(q), _askTopic: (q) => askTopic(q), _details: details, _bandValue: bandValue, _reportWeight: reportWeight, _twoWeeks: () => twoWeeks(model()), _config: REDESIGN,
     _showTab: showTab, _sales: () => sales, _estimate: (key) => { const m = model(); return m.byKey[key] ? estimate(m, m.byKey[key]) : null; } };
 })();

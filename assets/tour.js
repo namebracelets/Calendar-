@@ -1,5 +1,8 @@
 // First-visit tutorial, plus the pointer animation the vendor check-in reuses.
 // "First visit" = no tutorial note in this browser's local storage. No tracking of any kind.
+// Claudia tells it (Adam, 2026-12-31, 10:26 AM: "I would like Claudia to appear by default for a new vendor on their first visit while viewing the
+// introductory simulation of using the app, as well as for anyone who hasn't muted Claudia clicking the "HOW IT WORKS" button"): she says each
+// caption, and the next one waits for her (assets/guide.js, intro). Her box and its speaker are the only things a tap on doesn't end it.
 
 const Tour = (() => {
   const SEEN_KEY = "fm:tutorialSeen";
@@ -30,21 +33,23 @@ const Tour = (() => {
 
   // Caption bar across the bottom of the screen. With { center: true } it first appears in the middle of the
   // screen, where it's read before anything moves; moveCaptionDown() then slides it to the bottom.
-  function showCaption(text, { center = false } = {}) {
+  // line: its recording, for Claudia; at: where the pointer goes next, which she keeps clear of
+  function showCaption(text, { center = false, line = "", at = null } = {}) {
     let el = document.getElementById("tour-caption");
     if (!el) {
       el = document.createElement("div");
       el.id = "tour-caption";
-      el.setAttribute("role", "status");
+      el.innerHTML = '<span role="status"></span>'; // Claudia stands on it, too
       el.className = "fixed inset-x-3 bottom-4 z-[80] mx-auto max-w-md rounded-2xl bg-emerald-900 text-white px-4 py-3 shadow-2xl text-base font-semibold leading-snug pointer-events-none";
       document.body.appendChild(el);
     }
-    el.textContent = text;
+    el.querySelector("span").textContent = text;
     el._placeToken = (el._placeToken || 0) + 1;
     el.style.transition = "none";
     el.style.transform = "";
     el.style.opacity = "";
     el.classList.remove("hidden");
+    if (line && typeof Guide !== "undefined") Guide.intro.line(line, at);
     if (center) {
       // Measure only once the bar has its styles: the page's Tailwind stylesheet is built in the browser and
       // styles a newly added element a moment later, so on a first visit the bar starts out at the top of the
@@ -85,10 +90,18 @@ const Tour = (() => {
     + `<path d="M12 7a4 4 0 0 1 8 0V23.5c.5-2.8 7-2.8 7.5.3v.7c.6-2.5 6.8-2.3 7.2.7v1.4c.8-2.2 6.3-1.8 6.4 1.5V40c0 7.6-5.4 13-13 13H20.5c-4.5 0-7.6-2.4-9.5-6L4.4 35.6c-1.4-2.6 1.7-5.1 4.1-3.3L12 35.3Z" fill="#fff" stroke="#064e3b" stroke-width="2.2" stroke-linejoin="round"/>`
     + `<path d="M20 23.8v7M27.5 24.6v6.6M34.7 26.5v6" fill="none" stroke="#064e3b" stroke-width="1.7" stroke-linecap="round"/></svg>`;
 
+  // While the page is hidden (another app or tab, a locked phone) it waits, so that nobody comes back to an introduction that's over
   const sleep = (ms, signal) => new Promise((resolve, reject) => {
-    const t = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => { clearTimeout(t); reject(new DOMException("stopped", "AbortError")); }, { once: true });
+    let left = ms, from = 0, t = 0;
+    const go = () => { if (document.hidden) return; from = performance.now(); t = setTimeout(() => end(resolve), Math.max(0, left)); };
+    const turned = () => { if (!document.hidden) return go(); clearTimeout(t); if (from) left -= performance.now() - from; from = 0; };
+    const stopped = () => end(() => reject(new DOMException("stopped", "AbortError")));
+    const end = (how) => { clearTimeout(t); document.removeEventListener("visibilitychange", turned); signal.removeEventListener("abort", stopped); how(); };
+    signal.addEventListener("abort", stopped, { once: true });
+    document.addEventListener("visibilitychange", turned);
+    go();
   });
+  const told = (signal) => (typeof Guide !== "undefined" ? Guide.intro.told(sleep, signal) : null); // until Claudia has said the caption
 
   // An arrow (mouse) or a pointing hand (touch) that glides to an element and "clicks" it.
   // target is a CSS selector, looked up again before measuring: the calendar redraws itself
@@ -138,22 +151,26 @@ const Tour = (() => {
   function stop() {
     if (current) { const c = current; current = null; c.abort(); c.cleanup(); }
   }
+  const end = () => { hideBubble(); stop(); }; // the bubble at its end as well
+  const step = () => { if (typeof Back !== "undefined") Back.soon(); }; // it's one step for the back button (assets/back.js)
 
   // Run an animation script; input from the person ends it immediately.
   async function run(script, { onEnd } = {}) {
     stop();
     const ctl = new AbortController();
     const events = ["pointerdown", "keydown", "wheel", "touchstart"];
-    const interrupt = () => stop();
+    const interrupt = (e) => { if (!(e.target && e.target.closest && e.target.closest(".cl-tour, .cl-day"))) stop(); }; // Claudia's box has its own way with taps
     const cleanup = () => {
       events.forEach((t) => window.removeEventListener(t, interrupt, true));
       clearLayer();
       hideCaption();
       if (onEnd) onEnd();
+      step();
     };
     const me = { abort: () => ctl.abort(), cleanup };
     current = me;
-    if (typeof Guide !== "undefined") Guide.over(); // Claudia is quiet meanwhile, and starts over after it
+    step();
+    if (typeof Guide !== "undefined") Guide.over(); // what Claudia was saying is over, and she starts over after it
     // Listen after a moment so the tap that started a replay doesn't end it
     setTimeout(() => { if (current === me) events.forEach((t) => window.addEventListener(t, interrupt, true)); }, 250);
     try {
@@ -211,11 +228,12 @@ const Tour = (() => {
     if (!card) return;
     const text = isTouch() ? EVENT_TAP : EVENT_CLICK;
     if (still) {
-      unfold(card); showCaption(text);
+      unfold(card); showCaption(text, { line: "intro-event" });
       await sleep(T.still / 2, signal); showRows(card); await sleep(T.still / 2, signal);
+      await told(signal);
       return;
     }
-    showCaption(text, { center: true });
+    showCaption(text, { center: true, line: "intro-event" });
     await sleep(T.read, signal);
     moveCaptionDown(T.slide);
     await pointTo(card.querySelector("summary .underline") || card.querySelector("summary"), signal, { settle: 500, glide: T.glide2, tap: T.tap });
@@ -224,6 +242,7 @@ const Tour = (() => {
     await sleep(T.event / 2, signal);
     showRows(card);
     await sleep(T.event / 2, signal);
+    await told(signal);
   }
 
   // When the tutorial has played to its end (not when a tap stopped it early): a bubble in the middle of the
@@ -242,8 +261,8 @@ const Tour = (() => {
     el.style.opacity = "0";
     setTimeout(() => el.remove(), 450);
   }
-  function outside(e) { const el = document.getElementById("tour-end"); if (el && !el.contains(e.target)) hideBubble(); }
-  function onKey(e) { if (e.key === "Escape") hideBubble(); }
+  function outside(e) { const el = document.getElementById("tour-end"); if (el && !el.contains(e.target)) { hideBubble(); step(); } }
+  function onKey(e) { if (e.key === "Escape") { hideBubble(); step(); } }
   function endBubble() {
     hideBubble();
     const el = document.createElement("div");
@@ -258,14 +277,15 @@ const Tour = (() => {
       const b = e.target.closest("[data-tour]");
       if (!b) return;
       hideBubble();
-      if (b.dataset.tour === "replay") playTutorial({ replay: true });
+      step();
+      if (b.dataset.tour === "replay") playTutorial({ replay: true, again: true });
     });
     if (!reducedMotion()) {
       el.style.opacity = "0";
       requestAnimationFrame(() => { el.style.transition = "opacity 300ms ease-out"; el.style.opacity = "1"; });
     }
     document.body.appendChild(el);
-    el._t = setTimeout(() => hideBubble(true), BUBBLE_MS);
+    el._t = setTimeout(() => { hideBubble(true); step(); }, BUBBLE_MS);
     setTimeout(() => {
       if (document.getElementById("tour-end") !== el) return;
       window.addEventListener("pointerdown", outside, true);
@@ -279,23 +299,25 @@ const Tour = (() => {
   let ext = null;
   const extend = (x) => { ext = x; };
 
-  function playTutorial({ replay = false } = {}) {
+  // again: from Replay, so Claudia is on or muted as she was a moment ago
+  function playTutorial({ replay = false, again = false } = {}) {
     hideBubble();
     if (!replay) ls.set(SEEN_KEY, new Date().toISOString()); // set when it starts, so a reload doesn't replay it
     const caption = isTouch() ? CAPTION_TAP : CAPTION_CLICK;
     let openedModal = false, finished = false;
     if (ext && ext.before) ext.before({ replay });
     return run(async (signal) => {
+      if (typeof Guide !== "undefined") Guide.intro.begin(again); // before anything is waited for: sound has to start in the tap that got here
       if (state.offset !== 0) { await showMonth(0); }
       const key = targetDay();
       const sel = key && `[data-date="${key}"]`;
       const still = reducedMotion() || !sel || !document.querySelector(sel);
       if (still) {
-        showCaption(caption, { center: true });
+        showCaption(caption, { center: true, line: "intro-day", at: sel });
         await sleep(T.still, signal);
       } else {
         await sleep(T.start, signal);
-        showCaption(caption, { center: true }); // read it in the middle of the screen first
+        showCaption(caption, { center: true, line: "intro-day", at: sel }); // read it in the middle of the screen first
         await sleep(T.read, signal);
         moveCaptionDown(T.slide);               // then it slides down out of the way
         await pointTo(sel, signal, { settle: T.settle, glide: T.glide, tap: T.tap });
@@ -305,6 +327,7 @@ const Tour = (() => {
         unfocus();
         await sleep(T.details, signal);
       }
+      await told(signal);
       if (key && state.days[key]) {
         if (!openedModal) { openModal(key); openedModal = true; unfocus(); } // reduced motion: the day opens without the pointer
         await showEvent(signal, still);
@@ -318,9 +341,10 @@ const Tour = (() => {
     }, { onEnd: () => {
       if (openedModal) closeModal();
       if (ext && ext.onEnd) ext.onEnd();
+      if (typeof Guide !== "undefined") Guide.intro.end();
       if (finished) endBubble();
     } });
   }
 
-  return { on: () => !!current || !!document.getElementById("tour-end"), hasSeen, playTutorial, extend, pointTo, showCaption, moveCaptionDown, hideCaption, clearLayer, run, stop, sleep, isTouch, reducedMotion };
+  return { on: () => !!current || !!document.getElementById("tour-end"), hasSeen, playTutorial, extend, pointTo, showCaption, moveCaptionDown, hideCaption, clearLayer, run, stop, end, sleep, told, isTouch, reducedMotion };
 })();

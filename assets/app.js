@@ -675,8 +675,9 @@ function estimateHtml(list) {
   const given = list.filter((it) => it.mv !== null);
   return `<span class="font-semibold text-emerald-800">Estimated market visitors: ${given.length ? `~${given.reduce((n, it) => n + it.mv, 0).toLocaleString()}` : "not given"}</span>`;
 }
-// A folded event card. With several events (same category) the details list each one under its own heading.
-function eventCardHtml(title, c, list) {
+// A folded event card. With several events (same category) the details list each one under its own heading. A parade still to come also has the
+// way to its route's map, and from when there's no parking on it (assets/traffic.js; Adam, 2026-12-31).
+function eventCardHtml(title, c, list, key) {
   const details = list.length === 1 ? eventDetailsHtml(list[0].ev, list[0].att, list[0])
     : list.map((it) => `<section class="border-t border-stone-200 pt-2 mt-2 first:mt-0 first:border-t-0 first:pt-0">
         <h4 class="font-bold leading-snug">${escapeHtml(it.ev.title)}</h4>
@@ -692,7 +693,7 @@ function eventCardHtml(title, c, list) {
         <div class="mt-1 flex items-baseline justify-between gap-2 text-sm">
           ${estimateHtml(list)}
           <span class="shrink-0 text-xs font-semibold text-emerald-800 underline"><span class="group-open:hidden">Details ▾</span><span class="hidden group-open:inline">Less ▴</span></span>
-        </div>
+        </div>${typeof Traffic !== "undefined" && Traffic.routeHtml ? list.map((it) => Traffic.routeHtml(it.ev, key)).join("") : ""}
       </summary>
       <div class="px-3 pb-3">${details}</div>
     </details>`;
@@ -704,7 +705,7 @@ const largestFirst = (items) => [...items].sort((a, b) => state.market ? (b.mv ?
 // The same cards for another window: Estimated Sales, when Claudia is asked for the details there (assets/guide.js)
 function dayCardsHtml(key) {
   const day = withWeather(key, state.days[key]);
-  return day ? largestFirst(day.items).map((it) => eventCardHtml(it.ev.title, it.ev._cat, [it])).join("") : "";
+  return day ? largestFirst(day.items).map((it) => eventCardHtml(it.ev.title, it.ev._cat, [it], key)).join("") : "";
 }
 
 // A source's site name, for a web address that can be read; anything else shows as plain text, never as a link
@@ -738,16 +739,16 @@ function openModal(key) {
   // Each event shows its title, category and the day's estimate; "Details" opens the rest. Two versions: one card
   // per event, and one where events in the same category share a card (used only if it helps the day fit on one
   // screen; see fitModal).
-  const separate = items.map((it) => eventCardHtml(it.ev.title, it.ev._cat, [it])).join("");
+  const separate = items.map((it) => eventCardHtml(it.ev.title, it.ev._cat, [it], key)).join("");
   const groups = new Map(); // category → its events, in the order above
   items.forEach((it) => { const k = it.ev._cat.name; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
   const combined = [...groups.values()].some((g) => g.length > 1)
     ? [...groups.values()].map((g) => {
         const c = g[0].ev._cat;
-        if (g.length === 1) return eventCardHtml(g[0].ev.title, c, g);
+        if (g.length === 1) return eventCardHtml(g[0].ev.title, c, g, key);
         // "Festivals: A, B": each title without its own "Category:" opening
         const names = g.map(({ ev }) => ev.title.replace(/^[^:]{1,30}:\s+/, ""));
-        return eventCardHtml(`${c.name}: ${names.join(", ")}`, c, g);
+        return eventCardHtml(`${c.name}: ${names.join(", ")}`, c, g, key);
       }).join("")
     : "";
   modalViews = { separate, combined };
