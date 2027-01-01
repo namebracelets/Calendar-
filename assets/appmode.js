@@ -16,10 +16,11 @@ const AppMode = (() => {
 
   // ---------------------------------------------------------------- carrying saved days into the iPhone app
   // What's carried: the vendor's ID, answers, sales details, recovery code and where they are in the setup and the
-  // tutorial; not caches (weather, summaries) or Ask AI's history. Answers go in a compact form (about 20 characters
-  // each), the rest as saved. Everything here is anonymous.
+  // tutorial, and that they've used the music note, so its bubble stays gone (Adam, 2026-12-29: "As long as it goes away
+  // permanently for a user after tapping it once"); not caches (weather, summaries) or Ask AI's history. Answers go in a
+  // compact form (about 20 characters each), the rest as saved. Everything here is anonymous.
   const KEEP = ["fm:vendorId", "fm:details", "fm:detailsSent", "fm:code", "fm:codeAsked", "fm:setup", "fm:setupDay", "fm:tutorialSeen",
-    "fm:tourCalendarsSeen", "fm:visits", "fm:checkinDay", "fm:caughtUp", "fm:outbox"];
+    "fm:tourCalendarsSeen", "fm:visits", "fm:checkinDay", "fm:caughtUp", "fm:outbox", "fm:radio"];
   const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const CHUNK = 3800, DAY = 86400;
@@ -29,6 +30,8 @@ const AppMode = (() => {
     const keep = {};
     for (const k of KEEP) { const v = localStorage.getItem(k); if (v !== null) keep[k] = v; }
     if (keep["fm:outbox"] && keep["fm:outbox"].length > 2000) delete keep["fm:outbox"]; // a long queue stays in the browser
+    const c = parse(localStorage.getItem("fm:claudia"));
+    if (c) keep["fm:claudia"] = JSON.stringify({ hi: c.hi, events: c.events, sales: c.sales, on: c.on }); // that they've met, and whether she's on or muted; not what the device holds of her
     const versions = [];
     const answers = Object.values(parse(localStorage.getItem("fm:answers"), {}) || {}).filter((x) => x && /^\d{4}-\d\d-\d\d$/.test(x.date)).map((x) => {
       let vi = versions.indexOf(x.version);
@@ -41,7 +44,7 @@ const AppMode = (() => {
   function unpack(text) {
     const o = parse(text);
     if (!o || typeof o.k !== "object") return false;
-    for (const [k, v] of Object.entries(o.k)) if (KEEP.includes(k) && typeof v === "string") localStorage.setItem(k, v);
+    for (const [k, v] of Object.entries(o.k)) if ((KEEP.includes(k) || k === "fm:claudia") && typeof v === "string") localStorage.setItem(k, v);
     const vid = parse(o.k["fm:vendorId"], o.k["fm:vendorId"] || null), answers = {};
     for (const row of String(o.a || "").split(",")) {
       const [d, a, t, vi, at] = row.split("|");
@@ -103,12 +106,12 @@ const AppMode = (() => {
   const SHARE_CSS = `#share-app-win { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 12px; }
     #share-app-win[hidden] { display: none; }
     #share-app-win .saw-back { position: absolute; inset: 0; background: rgba(0,0,0,.5); }
-    #share-app-win .saw-box { position: relative; width: 100%; max-width: 380px; max-height: calc(100% - 8px); overflow-y: auto; background: #fff; border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,.35); padding: 16px 18px; text-align: center; }
-    #share-app-win h2 { margin: 4px 44px 12px; font-size: 20px; line-height: 1.25; font-weight: 700; color: #1c1917; }
+    #share-app-win .saw-box { position: relative; width: 100%; max-width: 380px; max-height: calc(100% - 8px); overflow-y: auto; background: #fff; border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,.35); padding: 0 18px 16px; text-align: center; }
+    #share-app-win h2 { margin: 20px 44px 12px; font-size: 20px; line-height: 1.25; font-weight: 700; color: #1c1917; }
     #share-app-win img { display: block; width: min(240px, 66vw); height: auto; margin: 0 auto; }
     #share-app-win p { margin: 12px 0 0; font-size: 15px; line-height: 1.4; color: #57534e; }
     #share-app-win p b { color: #1c1917; white-space: nowrap; }
-    #share-app-win .saw-x { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9999px; background: #f5f5f4; color: #292524; font-size: 24px; font-weight: 700; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+    #share-app-win .saw-x { position: sticky; z-index: 2; top: 8px; float: right; margin: 8px -10px -48px 0; box-shadow: 0 0 0 3px rgba(255,255,255,.92); width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9999px; background: #f5f5f4; color: #292524; font-size: 24px; font-weight: 700; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; }
     #share-app-win .saw-x:hover { background: #e7e5e4; }
     #share-app-win .saw-send, #share-app-win .saw-close { display: block; width: 100%; min-height: 46px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; }
     #share-app-win .saw-send { margin-top: 16px; background: #065f46; color: #fff; }
@@ -165,51 +168,6 @@ const AppMode = (() => {
   document.addEventListener("click", (e) => { if (e.target.closest("[data-share-app]")) { e.preventDefault(); shareWindow(); } });
   if (document.readyState === "loading") addEventListener("DOMContentLoaded", showLinks); else showLinks();
 
-  // ---------------------------------------------------------------- the floating "Get the app" button
-  // (Adam, 2026-12-24, 2:46 PM: "a round button that floats around with a bit of motion in any empty space that is left
-  // within the calendar by complete weeks not taking up the whole line ... This one might be harder for the user to
-  // miss.") In the browser only, on both calendars: over the blank squares before the 1st or after the last day,
-  // whichever group is bigger (before the 1st on a tie). A month with no blank squares has only the button below the
-  // calendar. Not while a vendor is picking a day to report.
-  const FLOAT_CSS = `.ga-float { position: absolute; left: 0; top: 0; bottom: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; }
-    .ga-dot { position: relative; width: clamp(30px, 10vw, 58px); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 4px 12px rgba(6,78,59,.35), 0 0 0 2px #fff; animation: ga-float 3.4s ease-in-out infinite; }
-    .ga-dot img { display: block; width: 100%; height: 100%; border-radius: 50%; }
-    .ga-dot::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid #f59e0b; animation: ga-ring 3.4s ease-out infinite; }
-    .ga-cap { font: 700 clamp(8px, 2.6vw, 12px)/1.15 system-ui, -apple-system, sans-serif; color: #065f46; background: rgba(255,255,255,.9); padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
-    .ga-float:hover .ga-cap { text-decoration: underline; }
-    @keyframes ga-float { 0%, 100% { transform: translateY(1px) rotate(-4deg); } 50% { transform: translateY(-4px) rotate(4deg); } }
-    @keyframes ga-ring { 0% { transform: scale(1); opacity: .9; } 70%, 100% { transform: scale(1.4); opacity: 0; } }
-    @media (prefers-reduced-motion: reduce) { .ga-dot, .ga-dot::after { animation: none; } }`;
-  function placeFloat() {
-    const grid = document.querySelector("#calendar .cal-days");
-    if (!grid || standalone()) return;
-    const old = grid.querySelector(".ga-float"), pick = document.getElementById("pick-banner");
-    if (pick && !pick.classList.contains("hidden")) { if (old) old.remove(); return; }
-    if (old) return;
-    const kids = [...grid.children], blank = (el) => el.classList.contains("cal-pad");
-    let lead = 0, trail = 0;
-    while (lead < kids.length && blank(kids[lead])) lead++;
-    while (trail < kids.length - lead && blank(kids[kids.length - 1 - trail])) trail++;
-    if (!lead && !trail) return;
-    const n = lead >= trail ? lead : trail, host = lead >= trail ? kids[0] : kids[kids.length - trail];
-    if (!document.getElementById("ga-float-css")) {
-      const st = document.createElement("style");
-      st.id = "ga-float-css";
-      st.textContent = FLOAT_CSS;
-      document.head.appendChild(st);
-    }
-    host.style.position = "relative";
-    const a = document.createElement("a");
-    a.className = "ga-float";
-    a.href = `${base}app/`;
-    a.style.width = `${n * 100}%`; // the squares are all the same width
-    a.setAttribute("aria-label", "Get the app");
-    a.innerHTML = `<span class="ga-dot"><img src="${base}icons/icon-192.png" alt=""></span><span class="ga-cap">${n >= 2 ? "Get the app" : "Get app"}</span>`;
-    host.appendChild(a);
-  }
-  const cal = document.getElementById("calendar");
-  if (cal && !standalone()) new MutationObserver(placeFloat).observe(cal, { childList: true }); // each new month or tab
-
   // ---------------------------------------------------------------- a tip after a vendor's first report (browser only)
   // Adam, 2026-12-24, 7:23 PM: the prompt to install comes "after their first report, regardless of which visit they
   // are on", in the "Thanks!" window. iPhones, iPads and Safari on Macs: Safari can erase a site's saved data after
@@ -255,7 +213,7 @@ const AppMode = (() => {
   function afterThanksNo() {
     if (!tipActive || tipGet().stop || installed || standalone()) return false;
     tipActive = false;
-    Checkin._api.showWindow(tipBox(true));
+    Checkin._api.showWindow(tipBox(true), { fresh: true });
     return true;
   }
   function tipBox(only) {
@@ -297,7 +255,7 @@ const AppMode = (() => {
     if (!t) return;
     const box = t.closest("[data-app-tip-box]"), what = t.dataset.appTip;
     if (what === "add") { e.preventDefault(); addApp(box); }
-    if (what === "have" || what === "no") { tipSet({ stop: true }); tipDone(box, what === "have" ? "Great, then you're all set." : "No problem. GET THE APP under the calendar has it any time."); }
+    if (what === "have" || what === "no") { tipSet({ stop: true }); tipDone(box, what === "have" ? "Great, then you're all set." : "No problem. You can add it any time with GET THE APP."); }
   });
   // checkin.js's "Thanks!" window asks for it (hooks.thanksTip); every script has run by DOMContentLoaded
   addEventListener("DOMContentLoaded", () => {
@@ -354,5 +312,5 @@ const AppMode = (() => {
     addEventListener("online", () => setTimeout(go, 1500));
   }
 
-  return { standalone, writeCarry, carried: () => carried, base, _pack: pack, _unpack: unpack };
+  return { standalone, hasApp: () => standalone() || installed, writeCarry, carried: () => carried, base, _pack: pack, _unpack: unpack };
 })();

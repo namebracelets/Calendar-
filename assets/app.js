@@ -246,6 +246,10 @@ function noMonthHtml(y, m) {
       <p class="text-sm text-stone-500 mt-2">${then}</p></div>`;
 }
 
+// The empty squares after a month's last day. A February that fills four weeks exactly (the 1st on a Sunday, not a leap
+// year: 2026, 2037, 2043) gets one week of them, so the drifting windows have somewhere to be (Adam, 2026-12-26)
+const blanksAfter = (first, count) => (7 - ((first + count) % 7)) % 7 || (first === 0 ? 7 : 0);
+
 function renderCalendar() {
   const { y, m } = monthFor(state.offset);
   const cal = $("calendar");
@@ -255,7 +259,7 @@ function renderCalendar() {
   $("sample-banner").classList.add("hidden");
   $("tentative-banner").classList.add("hidden");
   $("issue-banner").classList.add("hidden");
-  $("legend-note").textContent = state.market ? LEGEND_NOTE_MARKET : LEGEND_NOTE_ATTENDANCE;
+  $("legend-note").textContent = tapWords((state.market ? LEGEND_NOTE_MARKET : LEGEND_NOTE_ATTENDANCE).replace(", or swipe sideways for other months", BY_MOUSE ? "" : "$&"));
 
   if (!state.data && !state.pick) {
     cal.innerHTML = noMonthHtml(y, m);
@@ -288,7 +292,7 @@ function renderCalendar() {
   const count = new Date(y, m + 1, 0).getDate();
   const todayKey = toKey(today);
 
-  const weeks = Math.ceil((first + count) / 7);
+  const trailing = blanksAfter(first, count), weeks = (first + count + trailing) / 7;
   let html = `<div class="cal-weekdays grid grid-cols-7 bg-stone-50 border-b border-stone-200 text-center text-[10px] sm:text-xs font-semibold text-stone-500 uppercase">
     ${WEEKDAYS.map((w) => `<div class="py-1.5">${w}</div>`).join("")}</div>
     <div class="cal-days grid grid-cols-7" style="--weeks:${weeks}">`;
@@ -323,7 +327,6 @@ function renderCalendar() {
     </button>`;
   }
 
-  const trailing = (7 - ((first + count) % 7)) % 7;
   for (let i = 0; i < trailing; i++) html += `<div class="cal-pad border-b border-r border-stone-100 bg-stone-50/60 min-h-20 sm:min-h-28"></div>`;
   html += `</div>`;
   cal.innerHTML = html;
@@ -614,16 +617,18 @@ let modalViews = { separate: "", combined: "" }; // the open day's event cards: 
 // "Who's coming": the crowd profile (age, gender, income, stage of life, where from, been here before).
 // Shown first in the unfolded card, right under the estimate, in regular print. Groups are separated by " • ".
 // Each group's own number moves with the day's weather like the card's (it: with mv, and usual before the weather).
-function whosComingHtml(text, it) {
+// data-who-of and data-who: Claudia finds the group she's describing (assets/guide.js)
+const listingNo = ((seen, n) => (ev) => { if (!seen.has(ev)) seen.set(ev, String(++n)); return seen.get(ev); })(new WeakMap(), 0); // the files give listings no names of their own
+function whosComingHtml(ev, it) {
   const f = it && it.usual ? it.mv / it.usual : 1;
-  const parts = String(text || "").split(/\s+•\s+/).map((s) => s.trim()).filter(Boolean)
+  const parts = String(ev.whosComing || "").split(/\s+•\s+/).map((s) => s.trim()).filter(Boolean)
     .map((s) => (f === 1 ? s : s.replace(/About ([\d,]+)(?= (?:of (?:its people|them) )?expected through the market today)/, (m, n) => `About ${Math.max(1, Math.round(Number(n.replace(/,/g, "")) * f)).toLocaleString("en-US")}`)));
   if (!parts.length) return "";
-  return `<div class="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2">
+  return `<div data-who-of="${listingNo(ev)}" class="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2">
       <p class="text-[11px] font-bold uppercase tracking-wide text-amber-800">Who's coming</p>
       ${parts.length > 1
-        ? `<ul class="mt-1 space-y-1.5 text-sm leading-snug text-stone-800">${parts.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}</ul>`
-        : `<p class="mt-1 text-sm leading-snug text-stone-800">${escapeHtml(parts[0])}</p>`}
+        ? `<ul class="mt-1 space-y-1.5 text-sm leading-snug text-stone-800">${parts.map((p, i) => `<li data-who="${i}">${escapeHtml(p)}</li>`).join("")}</ul>`
+        : `<p data-who="0" class="mt-1 text-sm leading-snug text-stone-800">${escapeHtml(parts[0])}</p>`}
     </div>`;
 }
 
@@ -656,7 +661,7 @@ function eventDetailsHtml(ev, att, it = null) {
           ? `<a class="underline" href="${escapeHtml(s)}" target="_blank" rel="noopener noreferrer">${escapeHtml(sourceHost(s))}</a>`
           : escapeHtml(s)).join(", ")}</p>` : ""}
       </details>` : "";
-  return `${whosComingHtml(ev.whosComing, it)}<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+  return `${whosComingHtml(ev, it)}<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         ${rows}
         ${ev.impactWindow ? `<dt class="text-stone-500">Market impact</dt><dd class="font-semibold text-emerald-800">${escapeHtml(ev.impactWindow)}</dd>` : ""}
         ${ev.location ? `<dt class="text-stone-500">Location</dt><dd>${escapeHtml(ev.location)}</dd>` : ""}
@@ -670,8 +675,9 @@ function estimateHtml(list) {
   const given = list.filter((it) => it.mv !== null);
   return `<span class="font-semibold text-emerald-800">Estimated market visitors: ${given.length ? `~${given.reduce((n, it) => n + it.mv, 0).toLocaleString()}` : "not given"}</span>`;
 }
-// A folded event card. With several events (same category) the details list each one under its own heading.
-function eventCardHtml(title, c, list) {
+// A folded event card. With several events (same category) the details list each one under its own heading. A parade still to come also has the
+// way to its route's map, and from when there's no parking on it (assets/traffic.js; Adam, 2026-12-31).
+function eventCardHtml(title, c, list, key) {
   const details = list.length === 1 ? eventDetailsHtml(list[0].ev, list[0].att, list[0])
     : list.map((it) => `<section class="border-t border-stone-200 pt-2 mt-2 first:mt-0 first:border-t-0 first:pt-0">
         <h4 class="font-bold leading-snug">${escapeHtml(it.ev.title)}</h4>
@@ -687,10 +693,19 @@ function eventCardHtml(title, c, list) {
         <div class="mt-1 flex items-baseline justify-between gap-2 text-sm">
           ${estimateHtml(list)}
           <span class="shrink-0 text-xs font-semibold text-emerald-800 underline"><span class="group-open:hidden">Details ▾</span><span class="hidden group-open:inline">Less ▴</span></span>
-        </div>
+        </div>${typeof Traffic !== "undefined" && Traffic.routeHtml ? list.map((it) => Traffic.routeHtml(it.ev, key)).join("") : ""}
       </summary>
       <div class="px-3 pb-3">${details}</div>
     </details>`;
+}
+
+// A day's events, largest first: by estimated market visitors (by attendance in months without them). Any tap on a day opens it
+// this way, on phones and computers alike (Adam, 2026-12-10); before, a tapped badge's category came first, outlined.
+const largestFirst = (items) => [...items].sort((a, b) => state.market ? (b.mv ?? -1) - (a.mv ?? -1) || b.att - a.att : b.att - a.att);
+// The same cards for another window: Estimated Sales, when Claudia is asked for the details there (assets/guide.js)
+function dayCardsHtml(key) {
+  const day = withWeather(key, state.days[key]);
+  return day ? largestFirst(day.items).map((it) => eventCardHtml(it.ev.title, it.ev._cat, [it], key)).join("") : "";
 }
 
 // A source's site name, for a web address that can be read; anything else shows as plain text, never as a link
@@ -719,23 +734,21 @@ function openModal(key) {
   $("modal-weather").innerHTML = weatherLineHtml(key);
   $("modal-weather").classList.toggle("hidden", !$("modal-weather").innerHTML);
 
-  // Largest first: by estimated market visitors (by attendance in months without them). Any tap on a day opens it
-  // this way, on phones and computers alike (Adam, 2026-12-10); before, a tapped badge's category came first, outlined.
-  const items = [...day.items].sort((a, b) => state.market ? (b.mv ?? -1) - (a.mv ?? -1) || b.att - a.att : b.att - a.att);
+  const items = largestFirst(day.items);
 
   // Each event shows its title, category and the day's estimate; "Details" opens the rest. Two versions: one card
   // per event, and one where events in the same category share a card (used only if it helps the day fit on one
   // screen; see fitModal).
-  const separate = items.map((it) => eventCardHtml(it.ev.title, it.ev._cat, [it])).join("");
+  const separate = items.map((it) => eventCardHtml(it.ev.title, it.ev._cat, [it], key)).join("");
   const groups = new Map(); // category → its events, in the order above
   items.forEach((it) => { const k = it.ev._cat.name; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
   const combined = [...groups.values()].some((g) => g.length > 1)
     ? [...groups.values()].map((g) => {
         const c = g[0].ev._cat;
-        if (g.length === 1) return eventCardHtml(g[0].ev.title, c, g);
+        if (g.length === 1) return eventCardHtml(g[0].ev.title, c, g, key);
         // "Festivals: A, B": each title without its own "Category:" opening
         const names = g.map(({ ev }) => ev.title.replace(/^[^:]{1,30}:\s+/, ""));
-        return eventCardHtml(`${c.name}: ${names.join(", ")}`, c, g);
+        return eventCardHtml(`${c.name}: ${names.join(", ")}`, c, g, key);
       }).join("")
     : "";
   modalViews = { separate, combined };
@@ -759,6 +772,7 @@ function openModal(key) {
   // The page's styles are built in the browser and can reach the new cards a moment late: measure again then
   requestAnimationFrame(() => requestAnimationFrame(fitModal));
   setTimeout(fitModal, 300);
+  document.dispatchEvent(new CustomEvent("day-window", { detail: { key } })); // Claudia may read it (assets/guide.js)
 }
 // A day's details fit on one screen when the events are folded: if they don't at full size, the whole window
 // shrinks evenly, down to DD_MIN (the header shrinks only as much as needed). If even that isn't enough and
@@ -864,7 +878,7 @@ const openedOn = today.toDateString();
 // So does one opened with no signal, the next time it's shown with one (never under an open window, where something may
 // be half typed).
 const openedOffline = navigator.onLine === false;
-const windowOpen = () => ["modal", "weather-modal", "checkin-modal"].some((id) => !$(id).classList.contains("hidden"));
+const windowOpen = () => ["modal", "weather-modal", "checkin-modal", "traffic-modal", "twday-modal"].some((id) => !$(id).classList.contains("hidden"));
 const reloadIfNewDay = () => {
   if (document.visibilityState !== "visible") return;
   if (new Date().toDateString() !== openedOn || (openedOffline && navigator.onLine !== false && !windowOpen())) location.reload();

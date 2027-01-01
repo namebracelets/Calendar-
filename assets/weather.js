@@ -209,7 +209,7 @@ const Weather = (() => {
     layer("quantitativePrecipitation", (v) => (v === null || v === undefined ? null : unit("quantitativePrecipitation").includes("mm") ? v / 25.4 : v), true);
     layer("skyCover", (v) => v);
     layer("weather", (v) => (Array.isArray(v) ? v.map((w) => w && w.weather).filter(Boolean) : []));
-    const out = {};
+    const out = {}, part = {}; // part: today, once its first market hours have gone by and are no longer given
     for (const [ms, h] of hourly) {
       const { date, hour } = localHour(ms);
       if (h.temperature === undefined) continue;
@@ -220,7 +220,7 @@ const Weather = (() => {
     }
     for (const [date, rec] of Object.entries(out)) {
       const hs = rec.hours.filter(Boolean), mh = rec.hours.slice(...MARKET);
-      if (mh.length < MARKET[1] - MARKET[0] || mh.some((x) => !x)) { delete out[date]; continue; } // keep only days with every market hour
+      if (mh.length < MARKET[1] - MARKET[0] || mh.some((x) => !x)) { part[date] = rec; delete out[date]; continue; } // keep only days with every market hour
       const temps = hs.map((x) => x.temp).filter((v) => v !== null), pops = hs.map((x) => x.pop).filter((v) => v !== null);
       const winds = hs.map((x) => x.wind).filter((v) => v !== null), gusts = hs.map((x) => x.gust).filter((v) => v !== null);
       Object.assign(rec, { hi: Math.max(...temps), lo: Math.min(...temps), feelsMax: null, rain: hs.reduce((s, x) => s + (x.rain || 0), 0),
@@ -228,6 +228,8 @@ const Weather = (() => {
         code: worst(hs.map((x) => x.code)) });
       withFeels(rec);
     }
+    for (const rec of Object.values(part)) withFeels(rec);
+    if (Object.keys(part).length) out.part = part;
     return out;
   }
   // What an hour looks like, from its chance of rain, how much, and how much of the sky is covered
@@ -488,6 +490,50 @@ const Weather = (() => {
     return d && { ...n, kind: "typical", ahead, icon: d.icon, text: d.text, date: key };
   }
 
+  // ---------------------------------------------------------------- right now, for the Traffic & Weather page (assets/traffic.js)
+  // Hour by hour from now, in New Orleans' time: [{ key, hour, temp, pop, rain, code, wind, gust, feels }]
+  function ahead(n = 24) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const { date, hour } = localHour(Date.now() + i * 3600e3), at = (rec) => rec && rec.hours && rec.hours[hour];
+      const h = at(nws[date]) || at(nws.part && nws.part[date]) || at(days[date]);
+      if (h && h.temp !== null && h.temp !== undefined) out.push({ key: date, hour, ...h });
+    }
+    return out;
+  }
+  // The newest report of the Lakefront airport's weather station, or Louis Armstrong International's when that one is silent. Asked
+  // for at most every ten minutes
+  const NOW_KEY = "fm:weather:now", NOW_TTL = 10 * 60 * 1000, STATIONS = { KNEW: "New Orleans Lakefront Airport", KMSY: "Louis Armstrong International Airport" };
+  let nowRec = null, asking = null;
+  const fresh = (r, age) => !!r && Date.now() - r.t < age && Date.now() - r.at < 2.5 * 3600e3;
+  function now() { // what's known already
+    if (!nowRec) try { nowRec = JSON.parse(localStorage.getItem(NOW_KEY)); } catch { nowRec = null; }
+    return fresh(nowRec, 90 * 60 * 1000) ? nowRec : null;
+  }
+  const loadNow = () => (asking ??= (async () => {
+    now();
+    if (fresh(nowRec, NOW_TTL)) return nowRec;
+    for (const id of Object.keys(STATIONS)) {
+      try {
+        const p = (await getJson(`https://api.weather.gov/stations/${id}/observations/latest`, { headers: { Accept: "application/geo+json" } })).properties || {};
+        const val = (f) => (p[f] && typeof p[f].value === "number" ? p[f].value : null), unit = (f) => String((p[f] && p[f].unitCode) || ""), at = Date.parse(p.timestamp), c = val("temperature");
+        if (c === null || !(Date.now() - at < 2 * 3600e3)) continue;
+        const mph = (f) => (val(f) === null ? null : unit(f).includes("m_s") ? val(f) * 2.23694 : val(f) * 0.621371), temp = unit("temperature").includes("degF") ? c : (c * 9) / 5 + 32, rh = val("relativeHumidity"), wind = mph("windSpeed"), text = String(p.textDescription || "");
+        nowRec = { t: Date.now(), at, station: STATIONS[id], temp, rh, wind, gust: mph("windGust"), feels: feelsLike(temp, rh, wind), text, wet: /rain|drizzle|shower|thunder/i.test(text) && !/vicinity/i.test(text) };
+        try { localStorage.setItem(NOW_KEY, JSON.stringify(nowRec)); } catch { /* storage full or blocked */ }
+        return nowRec;
+      } catch { /* the other one */ }
+    }
+    return now();
+  })().finally(() => { asking = null; }));
+  // Sunrise and sunset at the market that day, in hours on its own clock (within a few minutes)
+  function sun(key) {
+    const [y, m, d] = key.split("-").map(Number), noon = Date.UTC(y, m - 1, d, 18), day = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 0)) / 864e5), g = ((2 * Math.PI) / 365) * (day - 1 + 0.5), rad = Math.PI / 180;
+    const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g)), dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+    const half = Math.acos(Math.cos(90.833 * rad) / (Math.cos(LAT * rad) * Math.cos(dec)) - Math.tan(LAT * rad) * Math.tan(dec)) / rad, off = localHour(noon).hour - 18; // off: hours from UTC that day
+    return { rise: (720 - 4 * (LON + half) - eq) / 60 + off, set: (720 - 4 * (LON - half) - eq) / 60 + off };
+  }
+
   // Alerts that overlap a given date
   function alertsFor(key) {
     const start = parseDate(key), end = new Date(start); end.setDate(end.getDate() + 1);
@@ -547,6 +593,11 @@ const Weather = (() => {
         ${row("Humidity", daytime.length ? `${Math.round(daytime.reduce((a, b) => a + b, 0) / daytime.length)}% (10 AM–5 PM average)` : "–")}
       </dl>`);
     }
+    parts.push(notesHtml(key, w), creditHtml(w, alertsFor(key).length > 0 && w.kind !== "observed"));
+    return parts.join("");
+  }
+  // What else there is to know about a day: when the forecast was saved, how far ahead it is, the heat, the alerts
+  function notesHtml(key, w) {
     const notes = [];
     if (w.kind === "forecast" && w.saved) notes.push(`This forecast was saved ${new Date(w.saved).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. A newer one couldn't be loaded.`);
     if (w.kind === "forecast" && w.extended) notes.push("Extended forecast, less certain.");
@@ -554,16 +605,17 @@ const Weather = (() => {
     if (feels !== null && feels !== undefined && feels >= 95 && feels - (w.hi || 0) >= 3) notes.push(`Heat index: feels like up to ${Math.round(feels)}°F.`);
     const al = w.kind === "observed" ? [] : alertsFor(key);
     for (const a of al) notes.push(`<strong>${escapeHtml(a.event)}</strong>${a.headline ? `: ${escapeHtml(a.headline)}` : ""}`);
-    if (notes.length) parts.push(`<div class="mt-3 rounded-lg ${al.length ? "bg-amber-50 border border-amber-300 text-amber-900" : "bg-stone-50 text-stone-700"} p-2.5 text-sm space-y-1">${notes.map((n) => `<p>${n}</p>`).join("")}</div>`);
+    return notes.length ? `<div class="mt-3 rounded-lg ${al.length ? "bg-amber-50 border border-amber-300 text-amber-900" : "bg-stone-50 text-stone-700"} p-2.5 text-sm space-y-1">${notes.map((n) => `<p>${n}</p>`).join("")}</div>` : "";
+  }
+  function creditHtml(w, alerted) {
     const nwsLink = '<a class="underline" href="https://www.weather.gov/lix/" target="_blank" rel="noopener">National Weather Service</a>';
     const credit = w.source === "station" ? `Recorded at ${w.station === "MSY" ? "Louis Armstrong International Airport" : "New Orleans Lakefront Airport"} (NOAA weather station), via the <a class="underline" href="https://mesonet.agron.iastate.edu/" target="_blank" rel="noopener">Iowa Environmental Mesonet</a>.`
       : w.source === "nws" ? `Forecast by the ${nwsLink}.`
-      : `${w.source === "nbm" ? "NOAA's National Blend of Models, through " : w.source === "ecmwf" ? "The European weather center's forecast (ECMWF), through " : "Weather data by "}<a class="underline" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>${al.length ? `. Alerts from the ${nwsLink}` : ""}.`;
-    parts.push(`<p class="mt-3 text-[11px] text-stone-400">${credit}</p>`);
-    return parts.join("");
+      : `${w.source === "nbm" ? "NOAA's National Blend of Models, through " : w.source === "ecmwf" ? "The European weather center's forecast (ECMWF), through " : "Weather data by "}<a class="underline" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>${alerted ? `. Alerts from the ${nwsLink}` : ""}.`;
+    return `<p class="mt-3 text-[11px] text-stone-400">${credit}</p>`;
   }
 
-  return { load, get, ensureMonth, keepMonths, detailsHtml, LINK_LABEL, describe, loadPast, pastForecast, feelsLike, usual: () => usual,
+  return { load, get, ahead, now, loadNow, sun, alertsFor, ensureMonth, keepMonths, detailsHtml, notesHtml, creditHtml, partOfDay, LINK_LABEL, describe, loadPast, pastForecast, feelsLike, usual: () => usual,
     _parseNws: parseNws, _parseFar: parseFar,
     _set: (o) => { if (o.days) days = o.days; if (o.normals) normals = o.normals; if (o.alerts) alerts = o.alerts; if (o.pastFc) pastFc = o.pastFc;
       if (o.station) station = o.station; if (o.nws) nws = o.nws; if (o.far) far = o.far; if (o.usual !== undefined) usual = o.usual; } };

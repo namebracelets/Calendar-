@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <!-- What the page may load and contact. Add a service here before the app uses it (README, "Security"). -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://archive-api.open-meteo.com https://previous-runs-api.open-meteo.com https://api.weather.gov https://docs.google.com https://script.google.com https://*.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org https://opengeo.ncep.noaa.gov; font-src 'self'; media-src 'self' blob: https://wwoz.org https://www.wwoz.org https://*.streamguys1.com; connect-src 'self' https://api.open-meteo.com https://archive-api.open-meteo.com https://previous-runs-api.open-meteo.com https://api.weather.gov https://docs.google.com https://script.google.com https://*.googleusercontent.com https://noaa-hrrr-bdp-pds.s3.amazonaws.com https://eocgis.nola.gov:6443 https://maps.dotd.la.gov https://services.arcgis.com https://wwoz-sc.streamguys1.com https://wwoz.streamguys1.com; frame-src https://embed.waze.com https://www.waze.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>French Market Foot Traffic</title>
   <meta name="description" content="Calendar of events expected to drive foot traffic to the New Orleans French Market and the 1200 block of N. Peters St.">
@@ -86,6 +86,13 @@
     /* ‹ ›: drawn chevrons, centered in their circles (Adam, 2026-12-24, 5:54 PM) */
     .month-step > span { padding: 0 !important; }
     .month-step svg { display: block; width: 58%; height: 58%; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+    /* "Just barely there" (Adam, 2026-12-30, 2:41 AM): the slow little drift of the app's icon at the bottom of the page
+       (assets/float.js) and of the music note between the tabs (assets/radio.js). --drift: how far */
+    @keyframes barely {
+      0%, 100% { transform: translate(0, 0); } 18% { transform: translate(var(--drift, 2.5px), calc(var(--drift, 2.5px) * -1)); }
+      40% { transform: translate(calc(var(--drift, 2.5px) * .3), calc(var(--drift, 2.5px) * .9)); } 62% { transform: translate(calc(var(--drift, 2.5px) * -1), calc(var(--drift, 2.5px) * -.5)); }
+      82% { transform: translate(calc(var(--drift, 2.5px) * -.5), var(--drift, 2.5px)); }
+    }
     /* Computers only (Adam, 2026-12-24, 5:54 and 5:56 PM): the green buttons in the purple columns (the month buttons, ‹ ›
        beside the month's name, and the right column's buttons) in a lighter green, so they stand out from the purple.
        On Estimated Sales the month buttons are golden, and ‹ › with them. Phones and tablets keep their greens. */
@@ -100,41 +107,50 @@
     body.desk:not(.rd-sales) #rd-month .month-step:not(:disabled):hover > span { background: #0a9a6b; border-color: #0a9a6b; }
     body.rd-sales #rd-month .month-step:not(:disabled) > span { background: #ffc72c; border-color: #ffc72c; color: #581c87; }
     body.rd-sales #rd-month .month-step:not(:disabled):hover > span { background: #ffbb00; border-color: #ffbb00; }
-    body.desk #desk-right .desk-links > * > span { background: #08875e; }
-    body.desk #desk-right .desk-links > :hover > span { background: #0a9a6b; }
     .pill.hidden { display: none; } /* .pill's display would otherwise beat Tailwind's .hidden: GET THE APP showed in the app */
     /* Computers: purple columns on both sides and the whole month on one screen (Adam, 2026-12-24; assets/desk.js sets
-       body.desk). Left: the title, the description, the month name with ‹ ›, the month buttons. Right: the Categories
-       key or Ask AI, then the green buttons. Hidden parts keep Tailwind's .hidden (no display set on them here). */
-    body.desk { height: 100vh; height: 100dvh; overflow: hidden; display: flex; }
-    body.desk > #desk-left, body.desk > #desk-right { flex: none; background: #581c87; overflow-y: auto; display: flex; flex-direction: column; }
-    body.desk > #desk-left { width: clamp(220px, 17.5vw, 268px); padding: 26px 18px 20px; overflow-x: hidden; }
-    body.desk > #desk-right { width: clamp(232px, 18.5vw, 292px); padding: 16px 14px; gap: 14px; }
-    body.desk #desk-left > header { position: static; box-shadow: none; background: transparent; }
-    body.desk #desk-left > header > div { max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-    body.desk #desk-left .rd-hrow { display: contents; }
-    body.desk #desk-left .rd-hrow h1 { order: 0; font-size: 25px; line-height: 1.2; white-space: normal; }
-    body.desk #desk-left #subtitle { order: 1; margin-top: 10px; font-size: 15px; line-height: 1.4; }
-    body.desk #desk-left #rd-month { order: 2; align-self: center; justify-content: center; gap: 6px; margin: 34px 0 0; }
+       body.desk). Left: the title and description, the month with ‹ › and its buttons, the green buttons. Right:
+       Claudia with her box, then the Categories key or Ask AI. Hidden parts keep Tailwind's .hidden (no display set
+       on them here). In each column every gap is the same, from top to bottom (Adam, 2026-12-26, 7:37 PM: "I would like
+       to evenly distribute the different items on each side of a computer screen"): each --gap row below is one of them.
+       Sizes follow the window's height, so everything fits from 480 px up. */
+    body.desk { height: 100vh; height: 100dvh; overflow: hidden; display: flex; --gap: minmax(clamp(8px, 1.9vh, 18px), 1fr); }
+    body.desk > #desk-left, body.desk > #desk-right { flex: none; background: #581c87; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); }
+    body.desk > #desk-left { width: clamp(220px, 17.5vw, 268px); padding: 0 18px; overflow-x: hidden; grid-template-rows: var(--gap) auto auto var(--gap) auto auto var(--gap) auto var(--gap); }
+    body.desk > #desk-right { width: clamp(232px, 18.5vw, 292px); padding: 0 14px; grid-template-rows: var(--gap) minmax(0, max-content) var(--gap) auto var(--gap); }
+    body.desk #desk-left > header, body.desk #desk-left > header > div, body.desk #desk-left .rd-hrow { display: contents; }
+    body.desk #desk-left h1 { grid-row: 2; font-size: clamp(18px, 3.5vh, 25px); line-height: 1.2; white-space: normal; }
+    body.desk #desk-left #subtitle { grid-row: 3; margin-top: clamp(4px, 1.3vh, 10px); font-size: clamp(12.5px, 2.15vh, 15px); line-height: 1.4; }
+    body.desk #desk-left #rd-month { grid-row: 5; justify-self: center; justify-content: center; gap: 6px; margin: 0 -14px; } /* it may run a little into the column's padding (desk.js, fitMonth) */
     body.desk #desk-left #rd-month #month-title { font-size: 21px; }
     body.desk #desk-left #rd-month .month-step { width: 38px; height: 42px; margin: 0; }
     body.desk #desk-left #rd-month .month-step > span { width: 30px; height: 30px; font-size: 20px; }
-    body.desk #desk-left nav { order: 3; display: flex; flex-direction: column; gap: 12px; margin-top: 30px; }
-    body.desk #desk-left nav .month-btn { min-height: 66px; font-size: 18px; border-radius: 14px; }
-    body.desk #desk-left nav .month-btn > span { font-size: 14px; margin-top: 2px; }
-    body.desk #desk-right > section { margin: 0; flex: none; }
-    body.desk #desk-right > .desk-links { display: flex; flex-direction: column; gap: 10px; margin: 0; }
-    body.desk #desk-right .desk-links > :not(.hidden) { display: flex; width: 100%; min-height: 0; margin: 0; padding: 0; text-decoration: none; }
-    body.desk #desk-right .desk-links > * > span { display: block; width: 100%; text-align: center; padding: 10px 14px; font-size: 14px; }
+    body.desk #desk-left nav { grid-row: 6; display: flex; flex-direction: column; gap: clamp(6px, 1.4vh, 12px); margin-top: clamp(4px, 1.7vh, 18px); }
+    body.desk #desk-left nav .month-btn { min-height: clamp(38px, 8.1vh, 66px); padding-top: 2px; padding-bottom: 2px; font-size: clamp(14.5px, 2.4vh, 18px); line-height: 1.2; border-radius: 14px; }
+    body.desk #desk-left nav .month-btn > span { font-size: clamp(11.5px, 1.9vh, 14px); margin-top: 0; }
+    body.desk #desk-left > .desk-links { grid-row: 8; display: flex; flex-direction: column; gap: clamp(6px, 1.3vh, 10px); margin: 0; }
+    body.desk #desk-left .desk-links > :not(.hidden) { display: flex; width: 100%; min-height: 0; margin: 0; padding: 0; text-decoration: none; }
+    body.desk #desk-left .desk-links > * > span { display: block; width: 100%; text-align: center; padding: clamp(5px, 1.25vh, 10px) 14px; font-size: clamp(12.5px, 1.9vh, 14px); background: #08875e; }
+    body.desk #desk-left .desk-links > :hover > span { background: #0a9a6b; }
+    body.desk #desk-right > section { grid-row: 4; margin: 0; }
+    /* Claudia: as big as the column and the window's height allow */
+    body.desk #claudia-desk { grid-row: 2; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+    body.desk .cl-win { display: block; width: 100%; aspect-ratio: 4/5; flex: 0 1 auto; min-height: 0; padding: 0; border-radius: 16px; overflow: hidden; border: 2px solid #ffc72c; box-shadow: 0 6px 18px rgba(0,0,0,.35); background: #111; cursor: pointer; }
+    body.desk .cl-win img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
+    body.desk .cl-box { flex: none; width: 100%; margin: 0; padding: 8px 10px; border: 0; border-radius: 12px; background: #fff; color: #581c87; font-weight: 700; font-size: 14px; line-height: 1.3; text-align: center; cursor: pointer; }
+    body.desk .cl-box:hover { background: #f3e8ff; }
     body.desk #rd-ask .rd-ask-top { flex-direction: column; align-items: flex-start; gap: 8px; }
-    body.desk #rd-ask form { flex-direction: column; gap: 10px; margin-top: 12px; }
-    body.desk #rd-ask .rd-ask-box { min-height: 128px; align-items: flex-start; padding-top: 12px; }
-    body.desk #rd-ask .rd-ask-go { min-height: 48px; }
+    body.desk #rd-ask .rd-two { flex-direction: column; align-items: stretch; gap: 6px; margin-top: 12px; text-align: center; }
+    body.desk #rd-ask .rd-two > button { flex: none; min-height: 46px; }
     body.desk main { flex: 1 1 auto; min-width: 0; max-width: none; margin: 0; padding: 12px 14px; display: flex; flex-direction: column; overflow: hidden; }
+    /* The green bar while a day is being picked stands above the calendar where the page doesn't scroll (its place for scrolling pages covered the
+       tabs on phones, and the first week on computers) */
+    body.desk #pick-banner, body.fit #pick-banner { position: relative; top: 0; flex: none; }
     body.desk #calendar { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
     body.desk #calendar .cal-weekdays { flex: none; }
     body.desk #calendar .cal-weekdays > div { padding-top: 3px; padding-bottom: 3px; font-size: 11px; }
     body.desk #calendar .cal-days { flex: 1 1 auto; min-height: 0; grid-template-rows: repeat(var(--weeks, 6), minmax(0, 1fr)); }
+    body.desk #calendar .cal-pad { min-height: 0; } /* the empty squares too, or the first row grows and the last one runs off the bottom */
     body.desk #calendar .day-cell { min-height: 0; overflow: hidden; padding: 3px 4px; gap: 2px; }
     body.desk #calendar .day-cell > div:first-child span { font-size: calc(var(--desk-text, 10px) + 2px); }
     body.desk #calendar .badge { padding-top: 0; padding-bottom: 0; }
@@ -143,13 +159,12 @@
     body.desk #calendar .desk-more { margin-top: auto; padding: 0 4px; font-size: 10px; line-height: 12px; font-weight: 600; color: #57534e; }
     body.desk #rd-tabs > [role="tab"] { font-size: 15px; padding: 7px 8px 6px; }
     body.desk #rd-tabs > [aria-selected="false"] { padding-top: 5px; padding-bottom: 4px; }
-    @media (max-height: 600px) { /* short laptop windows: the left column's spacing tightens so the month buttons still show */
-      body.desk > #desk-left { padding-top: 18px; }
-      body.desk #desk-left .rd-hrow h1 { font-size: 22px; }
-      body.desk #desk-left #subtitle { font-size: 14px; margin-top: 8px; }
-      body.desk #desk-left #rd-month { margin-top: 22px; }
-      body.desk #desk-left nav { margin-top: 20px; gap: 10px; }
-      body.desk #desk-left nav .month-btn { min-height: 56px; }
+    .legend-short { display: none; }
+    @media (max-height: 699.98px) { /* small laptops: a shorter explanation and a smaller question box leave Claudia the room */
+      body.desk .legend-long { display: none; }
+      body.desk .legend-short { display: block; }
+      body.desk #rd-ask .rd-two { margin-top: 8px; gap: 3px; }
+      body.desk #rd-ask .rd-two > button { min-height: 38px; }
     }
     /* The smallest phones (320 px): a little less padding, so HOW IT WORKS, YOUR DAYS and SHARE THE APP fit on one line */
     @media (max-width: 359.98px) {
@@ -182,10 +197,14 @@
        screen at full size; the close button keeps its size */
     #modal .max-w-lg { zoom: var(--dd, 1); }
     #modal-close { zoom: calc(1 / var(--dd, 1)); }
+    /* The X of every window stays in its top right corner however far the page behind it scrolls (Adam, 2026-12-31, 8:31 AM). It takes no room of its
+       own, and has a white edge where words pass under it. A day's window keeps its X in its head, which stays at the top by itself; Traffic &
+       Weather has the same in its own styles */
+    #checkin-modal [data-checkin-close], #weather-close { position: sticky; z-index: 30; top: 8px; right: auto; float: right; margin: -8px -8px -32px 0; box-shadow: 0 0 0 3px rgba(255,255,255,.92); }
     /* The "Methodology" link keeps a 40 px tall tap area however much the window shrinks */
     #modal details details > summary { min-height: calc(40px / var(--dd, 1)); }
   </style>
-  <link rel="stylesheet" href="assets/site.css?v=2026-12-30b"><!-- prebuilt Tailwind CSS: see README, "Security" -->
+  <link rel="stylesheet" href="assets/site.css?v=2027-01-01a"><!-- prebuilt Tailwind CSS: see README, "Security" -->
 </head>
 <body class="bg-stone-100 text-stone-900 min-h-screen antialiased">
 
@@ -235,7 +254,8 @@
     <section class="mt-4 bg-white rounded-xl shadow-sm p-3" aria-label="Legend">
       <h3 class="text-xs font-semibold uppercase tracking-wide text-stone-500 mb-2">Categories</h3>
       <div id="legend" class="flex flex-wrap gap-1.5"></div>
-      <p id="legend-note" class="text-[11px] text-stone-500 mt-2">
+      <p id="legend-short" class="legend-short text-[11px] text-stone-500 mt-2">Badges show estimated market visitors. Darker days are busier. Click any day for details.</p>
+      <p id="legend-note" class="legend-long text-[11px] text-stone-500 mt-2">
         Badges show estimated attendance for that day, rounded (under 1,000 → nearest 100; 1,000+ → nearest 1K).
         Darker day shading = bigger total crowd. Tap any day for details.
       </p>
@@ -260,7 +280,7 @@
           <p id="modal-total" class="text-sm text-stone-600"></p>
           <p id="modal-downtown" class="hidden text-sm text-stone-600"></p>
           <p id="modal-occupancy" class="hidden text-sm text-stone-600"></p>
-          <p id="modal-weather" class="hidden text-sm text-stone-600"></p>
+          <div id="modal-row"><p id="modal-weather" class="hidden text-sm text-stone-600"></p></div>
           <button id="modal-close" aria-label="Close"
             class="absolute top-2 right-2 h-10 w-10 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-2xl leading-none font-bold flex items-center justify-center">×</button>
         </div>
@@ -274,13 +294,17 @@
     <div class="fixed inset-0 bg-black/40" data-weather-close></div>
     <div class="relative min-h-full flex items-end sm:items-center justify-center p-2 sm:p-6" data-weather-close>
       <div class="relative w-full max-w-sm bg-white rounded-2xl shadow-xl p-4 pr-4">
-        <h2 id="weather-title" class="text-base font-bold leading-snug pr-12"></h2>
         <button id="weather-close" aria-label="Close weather"
           class="absolute top-2 right-2 h-10 w-10 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 text-2xl leading-none font-bold flex items-center justify-center">×</button>
+        <h2 id="weather-title" class="text-base font-bold leading-snug pr-12"></h2>
         <div id="weather-body" class="mt-2"></div>
       </div>
     </div>
   </div>
+
+  <!-- Traffic & Weather: assets/traffic.js draws it -->
+  <div id="traffic-modal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="traffic-title"></div>
+  <div id="twday-modal" class="hidden fixed inset-0 z-[60] overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="twday-title"></div>
 
   <!-- Vendor check-in window -->
   <div id="checkin-modal" class="hidden fixed inset-0 z-[65] overflow-y-auto" role="dialog" aria-modal="true" aria-label="Vendor check-in">
@@ -294,13 +318,25 @@
     </div>
   </div>
 
-  <script src="assets/appmode.js?v=2026-12-30b"></script>
-  <script src="assets/shared.js?v=2026-12-30b"></script>
-  <script src="assets/weather.js?v=2026-12-30b"></script>
-  <script src="assets/app.js?v=2026-12-30b"></script>
-  <script src="assets/tour.js?v=2026-12-30b"></script>
-  <script src="assets/checkin.js?v=2026-12-30b"></script>
-  <script src="assets/redesign.js?v=2026-12-30b"></script>
-  <script src="assets/desk.js?v=2026-12-30b"></script>
+  <script src="assets/appmode.js?v=2027-01-01a"></script>
+  <script src="assets/shared.js?v=2027-01-01a"></script>
+  <script src="assets/weather.js?v=2027-01-01a"></script>
+  <script src="assets/app.js?v=2027-01-01a"></script>
+  <script src="assets/tour.js?v=2027-01-01a"></script>
+  <script src="assets/checkin.js?v=2027-01-01a"></script>
+  <script src="assets/radio.js?v=2027-01-01a"></script>
+  <script src="assets/faq.js?v=2027-01-01a"></script>
+  <script src="assets/redesign.js?v=2027-01-01a"></script>
+  <script src="assets/back.js?v=2027-01-01a"></script>
+  <script src="assets/desk.js?v=2027-01-01a"></script>
+  <script src="assets/street.js?v=2027-01-01a"></script>
+  <script src="assets/map.js?v=2027-01-01a"></script>
+  <script src="assets/radar.js?v=2027-01-01a"></script>
+  <script src="assets/routes.js?v=2027-01-01a"></script>
+  <script src="assets/traffic.js?v=2027-01-01a"></script>
+  <script src="assets/float.js?v=2027-01-01a"></script>
+  <script src="assets/ask-claudia.js?v=2027-01-01a"></script>
+  <script src="assets/crowds.js?v=2027-01-01a"></script>
+  <script src="assets/guide.js?v=2027-01-01a"></script>
 </body>
 </html>

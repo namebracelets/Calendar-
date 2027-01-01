@@ -241,3 +241,7 @@ function formatSpan(startStr, endStr) {
 function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
+
+// "Tap" on phones and tablets, "Click" on computers (Adam, 2026-12-30: "work out as many bugs, esthetics, awkward wording, etc")
+const BY_MOUSE = typeof matchMedia === "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
+const tapWords = (t) => (BY_MOUSE ? t.replace(/\bTap\b/g, "Click").replace(/\btap\b/g, "click") : t);
